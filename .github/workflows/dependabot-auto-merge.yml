@@ -41,23 +41,21 @@ name: Dependabot auto-merge
 #     which is where CLAUDE_CODE_OAUTH_TOKEN is available.
 
 on:
-  # pull_request_target, NOT pull_request. Workflow runs triggered by Dependabot
-  # get a READ-ONLY GITHUB_TOKEN by default on the `pull_request` event. A
-  # `permissions:` block CAN raise that token (GitHub: "You can use the
-  # `permissions` key in your workflow to increase the access for the token"),
+  # `pull_request`, NOT `pull_request_target`. GitHub blocks pull_request_target
+  # by default in public repos from 2026-12-02 unless an Actions event policy
+  # allows it, so this workflow would simply stop running:
+  # https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/
+  # It never needed that trigger. Dependabot-triggered `pull_request` runs get a
+  # read-only GITHUB_TOKEN by default, and the job's `permissions:` block below
+  # is the documented way to raise it ("You can use the `permissions` key in
+  # your workflow to increase the access for the token"):
   # https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-on-actions
-  # so the token alone does not force this trigger. This workflow uses
-  # pull_request_target, which runs the workflow definition from the BASE
-  # branch (main) — a PR cannot edit the copy that runs with write access —
-  # and gets its write scopes from the job's `permissions:` block below.
+  # neon-drift, wild-trails and oley-arcade already run this job this way.
   #
-  # The usual pull_request_target danger is checking out and EXECUTING PR code
-  # under that privileged token. This workflow never checks out the PR at all —
-  # there is no `actions/checkout` step, and every step is either the metadata
-  # action or a `gh` API call keyed by PR number. The PR's code is only ever
-  # executed by the ordinary `pull_request` workflows (CI, E2E, Semgrep), which
-  # run unprivileged. Keep it that way: do NOT add a checkout of the head ref.
-  pull_request_target:
+  # This workflow never checks out the PR: there is no `actions/checkout` step,
+  # and every step is either the metadata action or a `gh` API call keyed by PR
+  # number. No repo secrets are used, only github.token. Keep it that way.
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
 # Default read-only; the job below elevates to exactly what it needs.
