@@ -292,7 +292,7 @@ jobs:
           git checkout -B "$BRANCH"
           git branch --set-upstream-to="origin/$BRANCH" "$BRANCH" 2>/dev/null || true
 
-      - uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df  # v1
+      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f  # v1
         if: steps.check-author.outputs.skip != 'true'
         env:
           # Authenticate the gh CLI used by the Bash tool (gh pr comment/merge).
