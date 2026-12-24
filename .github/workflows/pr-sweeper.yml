@@ -68,7 +68,7 @@ jobs:
           rows=""
 
           prs=$(gh pr list --repo "$REPO" --state open --limit 100 \
-            --json number,title,author,isDraft,createdAt,autoMergeRequest,mergeStateStatus,statusCheckRollup)
+            --json number,title,author,isDraft,isCrossRepository,createdAt,autoMergeRequest,mergeStateStatus,statusCheckRollup)
 
           # Backstop for claude-review.yml's own approval step: runs on a
           # Claude push-back (github-actions[bot]) sit in action_required
@@ -100,7 +100,10 @@ jobs:
             [[ -z "$reason" ]] && reason="auto-merge armed, checks still pending"
 
             action="—"
-            if [[ -n "$failing" || "$armed" == "no" ]]; then
+            # The dispatched review holds a write token and secrets, so a fork's code never reaches it.
+            if [[ "$(echo "$pr" | jq -r .isCrossRepository)" != "false" ]]; then
+              action="from a fork, never reviewed automatically — needs Craig"
+            elif [[ -n "$failing" || "$armed" == "no" ]]; then
               last_commit=$(gh pr view "$n" --repo "$REPO" --json commits --jq '.commits[-1].committedDate')
               # Ignore unfinished tracking comments (spinner still showing) —
               # those come from runs that were cancelled or crashed mid-review.
