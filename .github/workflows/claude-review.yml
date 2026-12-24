@@ -130,6 +130,22 @@ jobs:
       id-token: write
     timeout-minutes: 30
     steps:
+      # Every trigger passes here first. The job's `if:` tests the head repository for `pull_request` only: a dispatch
+      # names just a number, and an `@claude` comment can sit on any pull request. This job holds a write token and
+      # secrets, and it runs the checked-out code, so it never starts on a branch from another repository.
+      - name: Refuse a pull request from a fork
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          HEAD_REPO=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.repo.full_name // ""')
+          if [[ "$HEAD_REPO" != "$REPO" ]]; then
+            echo "::error::PR #$PR_NUMBER does not come from a branch of $REPO. This review runs only on this repository's own branches."
+            exit 1
+          fi
+
       - name: Check last commit author
         id: check-author
         if: github.event_name == 'pull_request'
