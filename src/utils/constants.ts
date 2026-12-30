@@ -2138,6 +2138,9 @@ export const BOSS = {
  *  the body radius comes from ENEMY_TYPES.boss.radius so the silhouette matches
  *  the collision/clamp footprint. */
 export const BOSS_VFX = {
+  /** Glow of a landed hit at the moment of impact. It fades within the flash and lies over
+   *  the boss's own colours, so a stream of hits never turns it into a white shape. */
+  hitGlow: 0.4,
   /** WEAK-SIDE ARC (gimmick #1 tell) — a glowing FLOOR WEDGE spanning the true
    *  BOSS.vulnerableArc (120°), tracking the rotating vulnerableAngle. It replaces the
    *  old tiny orbiting box (which marked a POINT not the arc, occluded behind the body,
