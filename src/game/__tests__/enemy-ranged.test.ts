@@ -60,6 +60,15 @@ describe('Ranged enemy — kiting', () => {
     expect(distToPlayer(s, e)).toBeLessThan(d0); // moved toward its standoff
   });
 
+  it('fires when its back is to a wall, instead of standing idle', () => {
+    const s = arena();
+    s.player.x = s.player.prevX = 3.5; // close to a cultist in the corner
+    s.player.y = s.player.prevY = 3.5;
+    spawnEnemy(s.enemies, 1.34, 1.34, 1, 'ranged');
+    for (let k = 0; k < 60; k++) updateEnemies(s, DT);
+    expect(activeEnemyProjectileCount(s.enemyProjectiles)).toBe(1);
+  });
+
   it('backs off when the player crowds it (inside its standoff)', () => {
     const s = arena();
     const R = ENEMY_TYPES.ranged;

@@ -116,6 +116,21 @@ describe('room kinds — how they fight', () => {
     expect(s.activeRoom).toBe(-1);
   });
 
+  it('the dead stay dead when the player slips out before the doors shut', () => {
+    const { s, room } = enter('champion', 1);
+    const before = live(s).length;
+    const victim = live(s).find((e) => e.champion)!;
+    victim.active = false; // killed before the player left
+    const door = s.rooms[room].doorCells[0];
+    s.room.solid[door.ty * s.room.tilesX + door.tx] = false; // not shut yet
+    s.player.x = s.player.prevX = s.spawn.x;
+    s.player.y = s.player.prevY = s.spawn.y;
+    update(s, createIntent(), SIM_DT);
+    expect(s.rooms[room].phase).toBe('idle');
+    expect(s.rooms[room].spawns.length).toBe(before - 1);
+    expect(s.rooms[room].spawns.some((q) => q.champion)).toBe(false);
+  });
+
   it('nest: more beetles than a plain room has enemies', () => {
     const { s } = enter('nest', 2);
     expect(live(s).every((e) => e.type === 'swarmer')).toBe(true);

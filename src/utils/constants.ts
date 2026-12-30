@@ -833,6 +833,9 @@ export const ENEMY_TYPES = {
     /** Hysteresis band around preferredRange: the fire window + anti-jitter, world
      *  units. Inside [pref-band, pref+band] it stands and fires; outside it kites. */
     rangeBand: 0.8,
+    /** With a wall this close behind it, it stops backing off and fires: a cornered
+     *  cultist used to stand idle for as long as the player stayed near. */
+    wallGap: 0.15,
     /** Wind-up before each shot, seconds (the clear, dodgeable tell). */
     telegraph: 0.7,
     /** Release window, seconds (the single shot fires once within it). */

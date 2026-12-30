@@ -313,11 +313,11 @@ function updateRanged(e: Enemy, state: GameState, dt: number, dx: number, dy: nu
         if (d > R.preferredRange + R.rangeBand) {
           _vel.x = ux * e.moveSpeed; // too far: close in
           _vel.y = uy * e.moveSpeed;
-        } else if (d < R.preferredRange - R.rangeBand) {
+        } else if (d < R.preferredRange - R.rangeBand && !wallAt(state, e.x - ux * (R.radius + R.wallGap), e.y - uy * (R.radius + R.wallGap))) {
           _vel.x = -ux * e.moveSpeed; // too close: back off (kite away)
           _vel.y = -uy * e.moveSpeed;
         } else {
-          e.phase = 'telegraph'; // at standoff: open fire
+          e.phase = 'telegraph'; // at standoff, or its back is to a wall: open fire
           e.timer = R.telegraph;
         }
       }
@@ -350,6 +350,14 @@ function updateRanged(e: Enemy, state: GameState, dt: number, dx: number, dy: nu
       if (e.timer <= 0) e.phase = 'chase';
       break;
   }
+}
+
+/** True when the tile under (x, y) is solid, or off the map. */
+function wallAt(state: GameState, x: number, y: number): boolean {
+  const { solid, tilesX, tilesY, tileSize } = state.room;
+  const tx = Math.floor(x / tileSize);
+  const ty = Math.floor(y / tileSize);
+  return tx < 0 || ty < 0 || tx >= tilesX || ty >= tilesY || solid[ty * tilesX + tx];
 }
 
 /** Swarmer AI: FLOCK-surround (steer toward player + separate from nearby
