@@ -43,6 +43,14 @@ describe('recordRunDepth (persisted)', () => {
     expect(recordRunDepth(8).depth).toBe(8); // deeper -> updated
     expect(loadBest().depth).toBe(8);
   });
+
+  it('ROGUEDESCENT-T4 a deepest floor below zero or between two floors reads as none', () => {
+    installStorage();
+    for (const depth of [-3, 2.5]) {
+      localStorage.setItem('rogue-descent:best', JSON.stringify({ depth }));
+      expect(loadBest()).toEqual(NO_BEST);
+    }
+  });
 });
 
 describe('storage-unavailable safety (never breaks the run loop)', () => {
