@@ -108,16 +108,23 @@ jobs:
     # you widen the policy there, revisit the rationale here.
     #
     # github-actions[bot] is skipped to prevent self-loops on Claude's push-backs.
+    #
+    # remudero-fleet[bot] is skipped on EVERY trigger: the Remudero fleet reviews and merges its own work, and while it
+    # is on trial here (shadow mode) nothing may merge that work for it. The conditions below cover the pull_request and
+    # issue_comment triggers. A workflow_dispatch payload does not name the author, so "Refuse a pull request
+    # from a fork or from the fleet" reads it from the API.
     if: |
       (github.event_name == 'pull_request' &&
        github.event.pull_request.draft == false &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.pull_request.user.login != 'dependabot[bot]' &&
        github.event.pull_request.user.login != 'github-actions[bot]' &&
+       github.event.pull_request.user.login != 'remudero-fleet[bot]' &&
        !contains(github.event.pull_request.head.ref, 'claude-fix'))
       ||
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request &&
+       github.event.issue.user.login != 'remudero-fleet[bot]' &&
        (github.event.comment.author_association == 'OWNER' || github.event.comment.author_association == 'MEMBER') &&
        contains(github.event.comment.body, '@claude'))
       ||
@@ -133,16 +140,23 @@ jobs:
       # Every trigger passes here first. The job's `if:` tests the head repository for `pull_request` only: a dispatch
       # names just a number, and an `@claude` comment can sit on any pull request. This job holds a write token and
       # secrets, and it runs the checked-out code, so it never starts on a branch from another repository.
-      - name: Refuse a pull request from a fork
+      - name: Refuse a pull request from a fork or from the fleet
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
         run: |
           set -euo pipefail
-          HEAD_REPO=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.repo.full_name // ""')
+          PR_JSON=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
+          HEAD_REPO=$(jq -r '.head.repo.full_name // ""' <<<"$PR_JSON")
+          AUTHOR=$(jq -r '.user.login // ""' <<<"$PR_JSON")
           if [[ "$HEAD_REPO" != "$REPO" ]]; then
             echo "::error::PR #$PR_NUMBER does not come from a branch of $REPO. This review runs only on this repository's own branches."
+            exit 1
+          fi
+          # REST spells the login remudero-fleet[bot]; `gh pr view` would say app/remudero-fleet.
+          if [[ -z "$AUTHOR" || "$AUTHOR" == "remudero-fleet[bot]" ]]; then
+            echo "::error::PR #$PR_NUMBER belongs to the Remudero fleet, which reviews and merges its own work, or its author could not be read."
             exit 1
           fi
 
@@ -326,4 +340,4 @@ jobs:
           claude_args: |
             --model claude-opus-4-8
             --max-turns 50
-            --allowedTools "Edit,Write,Read,Bash(git:*),Bash(gh pr:*),Bash(gh api:*),Bash(npx tsc:*),Bash(npm test:*),mcp__github_inline_comment__create_inline_comment"
+            --allowedTools "Read,Bash(git:*),Bash(gh pr:*),Bash(gh api:*),Bash(npx tsc:*),Bash(npm test:*),mcp__github_inline_comment__create_inline_comment"
