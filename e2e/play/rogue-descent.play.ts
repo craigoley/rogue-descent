@@ -212,7 +212,7 @@ async function play(page: Page, recorder: PlayRecorder, clock: Clock, hands: Han
         gaveUpAt = lasted;
         recorder.saw(`stopped fighting on floor ${seen.depth}, to see how a run ends`);
       }
-      if (gaveUpAt >= 0 && lasted - gaveUpAt > LONGEST_END_MS) throw new Error('the run never ended');
+      if (gaveUpAt >= 0 && lasted - gaveUpAt > LONGEST_END_MS) throw new Error(`the run never ended (floor ${seen.depth}, seed ${seen.seed})`);
       if (seen.depth !== depth) {
         depth = seen.depth;
         recorder.saw(`went down to floor ${depth}, with ${Math.round(seen.player.health)} health`);

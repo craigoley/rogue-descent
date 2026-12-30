@@ -135,8 +135,11 @@ function stepsFrom(floor: Floor, from: Point): Int32Array {
   return steps;
 }
 
-function stepTowards(floor: Floor, from: Point, goal: Point): Point {
+function stepTowards(floor: Floor, from: Point, target: Point): Point {
   const { tilesX } = floor.room;
+  // Things can lie closer to a wall than the player's body can go. It then goes as near as it fits
+  const within = (v: number) => Math.min(Math.floor(v) + 1 - PLAYER.radius, Math.max(Math.floor(v) + PLAYER.radius, v));
+  const goal = { x: within(target.x), y: within(target.y) };
   const steps = stepsFrom(floor, goal);
   let tx = Math.floor(from.x);
   let ty = Math.floor(from.y);
@@ -243,5 +246,6 @@ function costOf(floor: Floor, room: Rect, seen: Seen, way: Point, target: Seen['
   }
   if (post) return cost + distance(there, post) * 2;
   const far = distance(there, target);
-  return cost + Math.abs(far - (target.type === 'ranged' ? 3 : 4.5)) * 0.8;
+  // The first ranged upgrade fires two shots to the left and right of the aim, and from 3 tiles on both miss
+  return cost + Math.abs(far - (target.type === 'ranged' ? 2 : 4.5)) * 0.8;
 }
