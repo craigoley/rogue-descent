@@ -81,7 +81,7 @@ import { lerp, type Vec2 } from '../utils/math';
 import { addBossWeapons, buildShape, makeFigure, type BossWeapon, type Figure } from './figures';
 import { advanceGait, attackPose, legSwing, newGait, posesFor, resetGait, walkBob, type Gait, type Pose } from './figureMotion';
 import { DROP_COLOR, POWER_TEXT } from './powerText';
-import { pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
+import { bossHitGlow, pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
 
 /** The hue of each kind: its glow, and what tells the kinds apart. */
 const ENEMY_BODY_COLOR: Record<EnemyType, number> = {
@@ -1564,13 +1564,10 @@ export class EntityRenderer {
     } else {
       paintRest(fig, PALETTE.enemyBoss, FIGURE.glow.boss);
     }
-    if (e.flashTimer > 0) {
-      const fr = e.flashTimer / ENEMY_COMMON.flash; // 1 at impact → 0 at end
-      const glow = BOSS_VFX.hitGlow * fr * fr;
-      if (glow > fig.bodyMat.emissiveIntensity) {
-        fig.bodyMat.emissive.setHex(PALETTE.hitFlash);
-        fig.bodyMat.emissiveIntensity = glow;
-      }
+    const glow = bossHitGlow(e.flashTimer);
+    if (glow > fig.bodyMat.emissiveIntensity) {
+      fig.bodyMat.emissive.setHex(PALETTE.hitFlash);
+      fig.bodyMat.emissiveIntensity = glow;
     }
     this.bossGroup.scale.setScalar(scale);
     // WEAK-SIDE ARC glow: steady green "hit HERE" (the deflect read lives on the BODY

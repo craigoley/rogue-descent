@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { pickupPopScale, shouldCueWildfire, spawnInScale } from '../feedbackFx';
-import { PICKUP_POP, SPAWN } from '../../utils/constants';
+import { bossHitGlow, pickupPopScale, shouldCueWildfire, spawnInScale } from '../feedbackFx';
+import { ENEMY_COMMON, PICKUP_POP, SPAWN, VFX } from '../../utils/constants';
 
 describe('spawnInScale (B) — enemy spawn scale-in (ease-out 0→full)', () => {
   it('starts at 0 the instant of spawn (timer full)', () => {
@@ -69,5 +69,17 @@ describe('shouldCueWildfire (A) — once-per-run discovery cue decision', () => 
 
   it('re-arms across runs: after reset (cued cleared by caller), the next first kill cues again', () => {
     expect(shouldCueWildfire(0, 1, false)).toBe(true); // run 2's first wildfire kill
+  });
+});
+
+describe('bossHitGlow: a landed hit on the boss', () => {
+  it('glows brighter than its attack warning at impact, but weaker than a flat white flash', () => {
+    expect(bossHitGlow(ENEMY_COMMON.flash)).toBeGreaterThan(VFX.stateEmissive);
+    expect(bossHitGlow(ENEMY_COMMON.flash)).toBeLessThan(VFX.invulnEmissive);
+  });
+
+  it('is below the attack warning again halfway, and gone at the end', () => {
+    expect(bossHitGlow(ENEMY_COMMON.flash / 2)).toBeLessThan(VFX.stateEmissive / 2);
+    expect(bossHitGlow(0)).toBe(0);
   });
 });
