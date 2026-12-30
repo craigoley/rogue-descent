@@ -241,17 +241,29 @@ function playerOnActiveDoorCell(state: GameState, enc: RoomEncounter): boolean {
 
 /** Revert an active room the player FLED before clearing (softlock fix): unlock its
  *  doors, set it back to idle, free the active slot, and despawn its (room-tagged)
- *  enemies — a full reset so re-entry respawns fresh from enc.spawns (deterministic).
+ *  enemies, so re-entry respawns the ones that were still standing (deterministic).
  *  A fled BOSS room also drops the boss companion so a re-entry respawns it cleanly. */
 function deactivateRoom(state: GameState, enc: RoomEncounter, idx: number): void {
   setDoors(state, enc, false); // unlock every door — the player is free
-  enc.wavesCome = 0;
   enc.phase = 'idle'; // re-arm: re-entering AND staying re-activates + re-seals
   state.activeRoom = -1;
+  const left: Spawn[] = [];
   for (const e of state.enemies) {
-    if (e.active && e.roomIndex === idx) e.active = false; // despawn this room's fight
+    if (!e.active || e.roomIndex !== idx) continue;
+    left.push({ x: e.x, y: e.y, type: e.type, champion: e.champion });
+    e.active = false; // despawn this room's fight
   }
+  // The dead stay dead: only those still standing come back. Otherwise a player could
+  // slip out through the door that is not shut yet and farm the same room for powers.
+  if (idx !== state.bossRoom && left.length < fighters(enc)) enc.spawns = left;
   if (idx === state.bossRoom) state.boss = null; // a fled boss respawns on re-entry
+}
+
+/** How many enemies this room has sent into the fight so far. */
+function fighters(enc: RoomEncounter): number {
+  let n = enc.spawns.length;
+  for (let k = 0; k < enc.wavesCome; k++) n += enc.later[k].length;
+  return n;
 }
 
 /** Index of the encounter room containing the player, or -1 (corridor). */

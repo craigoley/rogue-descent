@@ -1358,8 +1358,10 @@ export const MELEE_LEVELS = {
  *  the COUNT is the escalation (crowd DPS + pierce synergy). */
 export const RANGED_LEVELS = {
   shots: [1, 2, 3, 4],
-  /** Total fan angle (radians) the shots spread across; 1 shot ignores it. */
-  spreadAngle: 0.35,
+  /** Angle between neighbouring shots, radians. Small enough that the middle pair of an
+   *  even count still hits what the player aims at from across a room: with a wider
+   *  fan the first RANGED level sent both its shots past the target. */
+  stepAngle: 0.1,
 } as const;
 
 /** META PR2 (track-dimension UNLOCK): FIRE-RATE level → ranged shot-cooldown multiplier.

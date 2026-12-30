@@ -62,8 +62,8 @@ function emitProjectile(pool: Projectile[], x: number, y: number, dirX: number, 
 }
 
 /** Fire a shot from (x, y) along the unit direction (dirX, dirY). Phase 9 RANGED
- *  level: emits RANGED_LEVELS.shots[level] projectiles in a fan of total
- *  RANGED_LEVELS.spreadAngle (level 0 = a single straight shot, unchanged).
+ *  level: emits RANGED_LEVELS.shots[level] projectiles in a fan,
+ *  RANGED_LEVELS.stepAngle apart (level 0 = a single straight shot, unchanged).
  *  Returns true if at least one projectile fired (false only if the pool was
  *  full). Pool-full drops excess shots — never grows the pool. */
 export function fireProjectile(
@@ -75,11 +75,10 @@ export function fireProjectile(
   level = 0,
 ): boolean {
   const shots = RANGED_LEVELS.shots[level];
-  const spread = RANGED_LEVELS.spreadAngle;
   let fired = false;
   for (let s = 0; s < shots; s++) {
-    // Centred fan: 1 shot -> straight; N shots -> evenly across [-spread/2, +spread/2].
-    const a = shots === 1 ? 0 : -spread / 2 + (s * spread) / (shots - 1);
+    // Centred fan: 1 shot -> straight; N shots -> evenly to both sides of the aim.
+    const a = (s - (shots - 1) / 2) * RANGED_LEVELS.stepAngle;
     const cos = Math.cos(a);
     const sin = Math.sin(a);
     const ndx = dirX * cos - dirY * sin;
