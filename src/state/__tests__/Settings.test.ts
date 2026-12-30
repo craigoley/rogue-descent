@@ -33,21 +33,21 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Settings persistence', () => {
   it('defaults reduceMotion (and muted) to false on an empty store', () => {
     installStorage();
-    expect(loadSettings()).toEqual({ muted: false, reduceMotion: false });
+    expect(loadSettings()).toEqual({ muted: false, music: true, reduceMotion: false });
     expect(DEFAULT_SETTINGS.reduceMotion).toBe(false);
   });
 
   it('round-trips reduceMotion through save -> load', () => {
     installStorage();
-    saveSettings({ muted: false, reduceMotion: true });
+    saveSettings({ muted: false, music: true, reduceMotion: true });
     expect(loadSettings().reduceMotion).toBe(true);
-    saveSettings({ muted: false, reduceMotion: false });
+    saveSettings({ muted: false, music: true, reduceMotion: false });
     expect(loadSettings().reduceMotion).toBe(false);
   });
 
   it('toggles reduceMotion independently of muted', () => {
     installStorage();
-    saveSettings({ muted: true, reduceMotion: true });
+    saveSettings({ muted: true, music: true, reduceMotion: true });
     const s = loadSettings();
     expect(s.muted).toBe(true);
     expect(s.reduceMotion).toBe(true);
@@ -64,7 +64,7 @@ describe('Settings persistence', () => {
 
   it('Safari Private Mode: load degrades to in-memory defaults; save never throws', () => {
     installThrowingStorage();
-    expect(loadSettings()).toEqual({ muted: false, reduceMotion: false });
-    expect(() => saveSettings({ muted: true, reduceMotion: true })).not.toThrow();
+    expect(loadSettings()).toEqual({ muted: false, music: true, reduceMotion: false });
+    expect(() => saveSettings({ muted: true, music: true, reduceMotion: true })).not.toThrow();
   });
 });

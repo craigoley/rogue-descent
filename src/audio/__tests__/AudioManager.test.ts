@@ -25,11 +25,32 @@ const view = (o: {
   enemyActive?: boolean;
   enemyFlash?: number;
   projActive?: boolean;
+  power?: boolean;
+  health?: boolean;
+  tookPower?: boolean;
+  tookHealth?: boolean;
+  opened?: boolean;
+  phase?: string;
+  room?: number;
+  over?: boolean;
+  won?: boolean;
+  depth?: number;
 }): AudioView => ({
   seed: o.seed ?? 1,
   player: player(o.player),
   enemies: [{ active: o.enemyActive ?? true, flashTimer: o.enemyFlash ?? 0 }],
   projectiles: [{ active: o.projActive ?? false }],
+  pickups: [
+    { active: o.power ?? false, collected: o.tookPower ?? false, kind: 'crit' },
+    { active: o.health ?? false, collected: o.tookHealth ?? false, kind: 'health' },
+  ],
+  chests: [{ opened: o.opened ?? false }],
+  rooms: [{ phase: o.phase ?? 'idle' }, { phase: 'idle' }],
+  activeRoom: o.room ?? -1,
+  bossRoom: 1,
+  runOver: o.over ?? false,
+  runWon: o.won ?? false,
+  run: { depth: o.depth ?? 1 },
 });
 
 describe('AudioManager — rising-edge detection', () => {
@@ -62,6 +83,43 @@ describe('AudioManager — rising-edge detection', () => {
     expect(sink.calls).toContain('death');
     mgr.sync(view({ enemyActive: false, projActive: true })); // steady — no repeat
     expect(sink.calls.filter((c) => c === 'death')).toHaveLength(1);
+  });
+});
+
+describe('AudioManager — moments', () => {
+  type V = Parameters<typeof view>[0];
+  const heard = (a: V, b: V): SfxTrigger[] => {
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, view(a));
+    mgr.sync(view(b));
+    mgr.sync(view(b)); // steady: nothing twice
+    return sink.calls;
+  };
+
+  it('each moment plays its own tune, once', () => {
+    expect(heard({}, { room: 0 })).toEqual(['seal']);
+    expect(heard({}, { room: 1 })).toEqual(['boss']);
+    expect(heard({ room: 0 }, { phase: 'cleared' })).toEqual(['clear']);
+    expect(heard({ power: true }, { tookPower: true })).toEqual(['power']);
+    expect(heard({ health: true }, { tookHealth: true })).toEqual(['heal']);
+    expect(heard({}, { opened: true })).toEqual(['chest']);
+    expect(heard({}, { over: true })).toEqual(['lose']);
+    expect(heard({}, { won: true })).toEqual(['win']);
+  });
+
+  it('only what was taken is heard, not the half of a choice that was left', () => {
+    expect(heard({ power: true, health: true }, { tookPower: true })).toEqual(['power']);
+    expect(heard({ power: true, health: true }, { tookHealth: true })).toEqual(['heal']);
+    expect(heard({ power: true }, {})).toEqual([]);
+  });
+
+  it('leaving a room that is not cleared is no victory', () => {
+    expect(heard({ room: 0 }, {})).toEqual([]);
+  });
+
+  it('a new floor plays the stairs and nothing else; a new run plays nothing', () => {
+    expect(heard({ power: true, room: 0, phase: 'cleared' }, { seed: 2, depth: 2 })).toEqual(['stairs']);
+    expect(heard({ depth: 4, over: true, power: true }, { seed: 2 })).toEqual([]);
   });
 });
 

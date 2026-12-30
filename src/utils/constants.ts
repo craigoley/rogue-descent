@@ -1928,6 +1928,20 @@ export const MINIMAP = {
   },
 } as const;
 
+/** A short tune for one moment of play (see AUDIO.tunes). */
+export interface Tune {
+  /** Pitch of semitone 0, Hz. */
+  freq: number;
+  type: OscillatorType;
+  gain: number;
+  /** How long each note rings, seconds. */
+  decay: number;
+  /** Low-pass, Hz; 0 = none. */
+  cutoff: number;
+  /** [semitones, start in seconds] per note. */
+  notes: readonly (readonly [number, number])[];
+}
+
 // ============================================================================
 // AUDIO (Phase: combat-core SFX) — synthesized Web Audio voices, render-layer
 // only (src/audio/). No audio files, ever. Frequencies in Hz, times in seconds,
@@ -1990,6 +2004,31 @@ export const AUDIO = {
     /** Low-pass cutoff (Hz) to keep it soft. */
     cutoff: 1200,
   },
+
+  /** Short tunes for moments: [semitones above `freq`, start in seconds] per note. */
+  tunes: {
+    /** The doors shut: a low stone slam. */
+    seal: { freq: 73.4, type: 'sawtooth', gain: 0.2, decay: 0.45, cutoff: 420, notes: [[0, 0], [1, 0.06]] },
+    /** The boss wakes: a falling growl. */
+    boss: { freq: 73.4, type: 'sawtooth', gain: 0.26, decay: 0.9, cutoff: 620, notes: [[6, 0], [0, 0.22], [-5, 0.44]] },
+    /** The room is won: the doors open on a rising chord. */
+    clear: { freq: 293.7, type: 'triangle', gain: 0.2, decay: 0.5, cutoff: 0, notes: [[0, 0], [7, 0.08], [12, 0.16]] },
+    /** A power is yours. */
+    power: { freq: 440, type: 'triangle', gain: 0.2, decay: 0.45, cutoff: 0, notes: [[0, 0], [5, 0.07], [9, 0.14], [12, 0.21]] },
+    /** Health back. */
+    heal: { freq: 523.3, type: 'sine', gain: 0.2, decay: 0.3, cutoff: 0, notes: [[0, 0], [4, 0.09]] },
+    /** A chest opens. */
+    chest: { freq: 196, type: 'triangle', gain: 0.22, decay: 0.3, cutoff: 0, notes: [[0, 0], [5, 0.05], [12, 0.12]] },
+    /** Down the stairs to the next floor. */
+    stairs: { freq: 293.7, type: 'sine', gain: 0.24, decay: 0.8, cutoff: 0, notes: [[12, 0], [7, 0.12], [3, 0.24], [0, 0.36]] },
+    /** The run is lost. */
+    lose: { freq: 146.8, type: 'triangle', gain: 0.28, decay: 1.2, cutoff: 0, notes: [[7, 0], [3, 0.3], [0, 0.6], [-12, 0.6]] },
+    /** The run is won. */
+    win: { freq: 293.7, type: 'triangle', gain: 0.24, decay: 1.1, cutoff: 0, notes: [[0, 0], [4, 0.14], [7, 0.28], [12, 0.42], [16, 0.56], [19, 0.56]] },
+  } satisfies Record<string, Tune>,
+
+  /** The limiter at the very end: many sounds at once get softer instead of cracking. */
+  limiter: { threshold: -10, knee: 8, ratio: 12, attack: 0.003, release: 0.18 },
 } as const;
 
 // ============================================================================
@@ -2219,4 +2258,79 @@ export const MOTES = {
   /** Sideways sway, world units, and its rate, radians/sec. */
   sway: 0.5,
   swayRate: 0.6,
+} as const;
+
+/** One floor's music: a key, a mode, a tempo, four chords and a melody. */
+export interface FloorPiece {
+  fromDepth: number;
+  bpm: number;
+  /** Pitch of scale degree 0, Hz. */
+  root: number;
+  /** Semitones of the scale. */
+  scale: readonly number[];
+  /** The chord of each bar, as a scale degree. */
+  chords: readonly number[];
+  /** Boss melody over the four bars: [step, scale degree, length in steps]. */
+  melody: readonly (readonly [number, number, number])[];
+}
+
+/** How one instrument of the score sounds. */
+export interface ScoreVoice {
+  type: OscillatorType | 'noise';
+  gain: number;
+  attack: number;
+  release: number;
+  /** Keeps its level for the note's length (else it fades from the start). */
+  held: boolean;
+  /** Low-pass for tones, high-pass for noise, Hz; 0 = none. */
+  cutoff: number;
+  /** Also feeds the echo. */
+  echo: boolean;
+}
+
+/** The music (see src/audio/score.ts). The five pieces follow FLOOR_THEMES. */
+export const SCORE = {
+  stepsPerBar: 16,
+  /** Level of the music under the sound effects. */
+  volume: 0.75,
+  /** Notes are booked this far ahead, seconds: longer than a slow frame. */
+  lookaheadSec: 0.25,
+  /** Gap before the first note after a start or a pause, seconds. */
+  startSec: 0.05,
+  /** Time constant of the fade when the music is switched, seconds. */
+  fadeSec: 0.15,
+  /** A fade can't reach 0 on a curve; it ends here. */
+  silence: 0.0001,
+  /** Chance of a bell on each even step while no fight is on. */
+  bellChance: 0.42,
+  noiseSec: 0.5,
+  echo: { sec: 0.34, feedback: 0.38 },
+  kick: { from: 130, to: 44, sec: 0.09 },
+  voices: {
+    pad: { type: 'sawtooth', gain: 0.045, attack: 0.5, release: 0.9, held: true, cutoff: 520, echo: false },
+    bell: { type: 'sine', gain: 0.1, attack: 0.005, release: 0.9, held: false, cutoff: 0, echo: true },
+    arp: { type: 'triangle', gain: 0.075, attack: 0.005, release: 0.12, held: false, cutoff: 2400, echo: false },
+    bass: { type: 'sawtooth', gain: 0.17, attack: 0.008, release: 0.08, held: false, cutoff: 480, echo: false },
+    lead: { type: 'square', gain: 0.06, attack: 0.02, release: 0.2, held: true, cutoff: 1700, echo: true },
+    kick: { type: 'sine', gain: 0.4, attack: 0.002, release: 0.1, held: false, cutoff: 0, echo: false },
+    snare: { type: 'noise', gain: 0.1, attack: 0.002, release: 0.08, held: false, cutoff: 1400, echo: false },
+    hat: { type: 'noise', gain: 0.035, attack: 0.001, release: 0.03, held: false, cutoff: 7000, echo: false },
+  } as Record<'pad' | 'bell' | 'arp' | 'bass' | 'lead' | 'kick' | 'snare' | 'hat', ScoreVoice>,
+  pieces: [
+    // The Crypt: D minor, slow and hollow.
+    { fromDepth: 1, bpm: 88, root: 146.83, scale: [0, 2, 3, 5, 7, 8, 10], chords: [0, 5, 3, 4],
+      melody: [[0, 4, 6], [6, 3, 2], [8, 2, 8], [16, 5, 6], [22, 4, 2], [24, 2, 8], [32, 3, 6], [38, 4, 2], [40, 5, 8], [48, 4, 12], [60, 1, 4]] },
+    // The Overgrowth: A dorian, a little brighter and always moving.
+    { fromDepth: 3, bpm: 96, root: 110, scale: [0, 2, 3, 5, 7, 9, 10], chords: [0, 3, 6, 0],
+      melody: [[0, 7, 4], [4, 6, 4], [8, 4, 8], [16, 5, 4], [20, 6, 4], [24, 7, 8], [32, 8, 6], [38, 6, 2], [40, 4, 8], [48, 2, 4], [52, 3, 4], [56, 4, 8]] },
+    // The Foundry: C phrygian, iron and pressure.
+    { fromDepth: 5, bpm: 108, root: 130.81, scale: [0, 1, 3, 5, 7, 8, 10], chords: [0, 1, 0, 6],
+      melody: [[0, 0, 3], [3, 1, 3], [6, 0, 2], [8, 4, 8], [16, 5, 3], [19, 4, 3], [22, 3, 2], [24, 1, 8], [32, 0, 3], [35, 1, 3], [38, 4, 2], [40, 7, 8], [48, 6, 8], [56, 3, 8]] },
+    // The Frost Vault: E minor without its darkest step, high and thin.
+    { fromDepth: 7, bpm: 92, root: 164.81, scale: [0, 2, 3, 7, 10], chords: [0, 3, 4, 2],
+      melody: [[0, 5, 8], [8, 4, 8], [16, 6, 8], [24, 3, 8], [32, 7, 8], [40, 5, 8], [48, 4, 6], [54, 3, 2], [56, 2, 8]] },
+    // The Last Throne: D harmonic minor, the first floor's key come back armed.
+    { fromDepth: 8, bpm: 116, root: 146.83, scale: [0, 2, 3, 5, 7, 8, 11], chords: [0, 5, 3, 4],
+      melody: [[0, 7, 4], [4, 4, 2], [6, 7, 2], [8, 9, 8], [16, 9, 4], [20, 7, 4], [24, 5, 8], [32, 7, 4], [36, 8, 4], [40, 10, 8], [48, 11, 4], [52, 8, 4], [56, 6, 8]] },
+  ] as readonly FloorPiece[],
 } as const;

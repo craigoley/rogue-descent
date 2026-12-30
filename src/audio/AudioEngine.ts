@@ -14,11 +14,14 @@
  * keep a multi-kill frame from clipping. This layer reads nothing from the sim.
  */
 
-import { AUDIO } from '../utils/constants';
+import { AUDIO, type Tune } from '../utils/constants';
+import { Music, type MusicView } from './Music';
 
 /** The discrete SFX events the AudioManager can request (decoupling seam: the
  *  manager diffs game state and calls play(trigger); tests pass a mock sink). */
-export type SfxTrigger = 'shoot' | 'swing' | 'dash' | 'hit' | 'death' | 'hurt' | 'dodge';
+export type SfxTrigger = 'shoot' | 'swing' | 'dash' | 'hit' | 'death' | 'hurt' | 'dodge' | TuneName;
+/** The moments that have a short tune of their own. */
+export type TuneName = keyof typeof AUDIO.tunes;
 
 /** Minimal sink the AudioManager depends on — so it's unit-testable with a mock
  *  (assert the triggers, not the actual sound). */
@@ -32,6 +35,7 @@ const semis = (n: number): number => Math.pow(2, n / 12);
 export class AudioEngine implements SfxSink {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private readonly music = new Music();
   private muted = false;
   /** Live one-shot voices (for the cap) + last-played time per type (coalesce). */
   private voices = 0;
@@ -46,7 +50,13 @@ export class AudioEngine implements SfxSink {
     this.ctx = new AudioContext();
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : AUDIO.master;
-    this.master.connect(this.ctx.destination);
+    const limiter = this.ctx.createDynamicsCompressor();
+    limiter.threshold.value = AUDIO.limiter.threshold;
+    limiter.knee.value = AUDIO.limiter.knee;
+    limiter.ratio.value = AUDIO.limiter.ratio;
+    limiter.attack.value = AUDIO.limiter.attack;
+    limiter.release.value = AUDIO.limiter.release;
+    this.master.connect(limiter).connect(this.ctx.destination);
   }
 
   /** Resume the context after a user gesture (required by autoplay policy). */
@@ -60,6 +70,16 @@ export class AudioEngine implements SfxSink {
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.master) this.master.gain.value = muted ? 0 : AUDIO.master;
+  }
+
+  /** Turn the music on or off; the sound effects stay as they are. */
+  setMusic(on: boolean): void {
+    this.music.setOn(on);
+  }
+
+  /** Keep the music going. Call once per frame. */
+  syncMusic(game: MusicView): void {
+    if (this.ctx && this.master && !this.muted) this.music.sync(this.ctx, this.master, game);
   }
 
   isMuted(): boolean {
@@ -106,6 +126,32 @@ export class AudioEngine implements SfxSink {
       case 'dodge':
         this.whiff(now);
         break;
+      default:
+        this.tune(AUDIO.tunes[trigger], now);
+    }
+  }
+
+  /** A few notes in a row: a door, a power, a floor won. Never jittered, so that the
+   *  same moment always sounds the same. */
+  private tune(t: Tune, now: number): void {
+    const ctx = this.ctx!;
+    for (const [semi, start] of t.notes) {
+      const at = now + start;
+      const osc = ctx.createOscillator();
+      osc.type = t.type;
+      osc.frequency.value = t.freq * semis(semi);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(t.gain, at + AUDIO.blip.attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + t.decay);
+      if (t.cutoff > 0) {
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = t.cutoff;
+        osc.connect(lp).connect(g).connect(this.master!);
+      } else osc.connect(g).connect(this.master!);
+      osc.start(at);
+      this.spend(osc, at + t.decay + AUDIO.voiceStopPad);
     }
   }
 

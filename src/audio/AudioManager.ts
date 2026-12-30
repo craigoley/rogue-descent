@@ -13,10 +13,16 @@
  *   death  enemy.active true->false         (CONTACT — seed-guarded)
  *   hurt   player.hitFlashTimer 0->>0       (CONTACT — seed-guarded)
  *   dodge  player.dodgeFxTimer 0->>0
+ *   seal   activeRoom -1->a room            (boss for the boss room)
+ *   clear  activeRoom a room->-1, and that room is cleared
+ *   chest  chest.opened false->true
+ *   power  pickup.active true->false        (heal for health)
+ *   lose   runOver false->true;  win: runWon false->true
+ *   stairs the floor changed and the run went deeper
  *
  * FLOOR-RESET GUARD: loadFloor (descent/restart) deactivates every enemy and
  * recreates the player, which would otherwise read as a burst of death/hit/hurt
- * edges. On the frame game.seed changed we fire NOTHING and just refresh the
+ * edges. On the frame game.seed changed we fire nothing but the stairs tune and just refresh the
  * snapshot, so the next frame diffs cleanly with no phantom one-frame-late edge.
  */
 
@@ -34,6 +40,14 @@ export interface AudioView {
   };
   enemies: ReadonlyArray<{ active: boolean; flashTimer: number }>;
   projectiles: ReadonlyArray<{ active: boolean }>;
+  pickups: ReadonlyArray<{ active: boolean; collected: boolean; kind: string }>;
+  chests: ReadonlyArray<{ opened: boolean }>;
+  rooms: ReadonlyArray<{ phase: string }>;
+  activeRoom: number;
+  bossRoom: number;
+  runOver: boolean;
+  runWon: boolean;
+  run: { depth: number };
 }
 
 const rose = (prev: number, now: number): boolean => prev <= 0 && now > 0;
@@ -51,6 +65,12 @@ export class AudioManager {
   private readonly prevEnemyActive: boolean[] = [];
   private readonly prevEnemyFlash: number[] = [];
   private readonly prevProjActive: boolean[] = [];
+  private readonly prevPickup: boolean[] = [];
+  private readonly prevOpened: boolean[] = [];
+  private prevRoom = -1;
+  private prevDepth = 1;
+  private prevOver = false;
+  private prevWon = false;
 
   constructor(sink: SfxSink, initial: AudioView) {
     this.sink = sink;
@@ -91,8 +111,27 @@ export class AudioManager {
       }
     }
 
+    if (fire) this.moments(game);
+    if (!this.muted && seedChanged && game.run.depth > this.prevDepth) this.sink.play('stairs');
+
     this.snapshot(game);
     this.prevSeed = game.seed;
+  }
+
+  /** The moments between blows: doors, chests, powers, the end of a run. */
+  private moments(game: AudioView): void {
+    if (game.runOver && !this.prevOver) this.sink.play('lose');
+    if (game.runWon && !this.prevWon) this.sink.play('win');
+    if (this.prevRoom < 0 && game.activeRoom >= 0) this.sink.play(game.activeRoom === game.bossRoom ? 'boss' : 'seal');
+    if (this.prevRoom >= 0 && game.activeRoom < 0 && game.rooms[this.prevRoom]?.phase === 'cleared') this.sink.play('clear');
+    for (let i = 0; i < game.chests.length; i++) {
+      if (!this.prevOpened[i] && game.chests[i].opened) this.sink.play('chest');
+    }
+    for (let i = 0; i < game.pickups.length; i++) {
+      // The other half of a chest's choice also goes inactive, but nobody took it.
+      const p = game.pickups[i];
+      if (this.prevPickup[i] && !p.active && p.collected) this.sink.play(p.kind === 'health' ? 'heal' : 'power');
+    }
   }
 
   /** Copy this frame's observable signals into the prev* snapshot. */
@@ -109,5 +148,11 @@ export class AudioManager {
     for (let i = 0; i < game.projectiles.length; i++) {
       this.prevProjActive[i] = game.projectiles[i].active;
     }
+    for (let i = 0; i < game.pickups.length; i++) this.prevPickup[i] = game.pickups[i].active;
+    for (let i = 0; i < game.chests.length; i++) this.prevOpened[i] = game.chests[i].opened;
+    this.prevRoom = game.activeRoom;
+    this.prevDepth = game.run.depth;
+    this.prevOver = game.runOver;
+    this.prevWon = game.runWon;
   }
 }
