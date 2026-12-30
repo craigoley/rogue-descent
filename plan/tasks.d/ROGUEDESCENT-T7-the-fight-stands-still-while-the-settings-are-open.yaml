@@ -1,0 +1,68 @@
+- id: ROGUEDESCENT-T7
+  title: "The fight stands still while the settings or the unlocks are open"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/main.ts
+    - src/utils/pause.ts
+    - src/utils/__tests__/pause.test.ts
+  design: |
+    frame() in src/main.ts adds every frame's time to `accumulator` and steps the fight, whether a menu is open or not.
+    1. src/utils/pause.ts is pure and exports two functions:
+       `simTime(dt: number, menuOpen: boolean): number` returns 0 while a menu is open and dt otherwise.
+       `dropPresses(intent: InputIntent): void` sets `dash` and `melee` to false. The fight clears these two only when it steps,
+       so a press while it stands still would come out as a dash or a swing when the menu closes.
+    2. In frame(): `const menuOpen = settingsPanel.classList.contains('is-open') || unlocksOverlay.isOpen();`, then
+       `accumulator += simTime(dt, menuOpen);`, and `if (menuOpen) dropPresses(controls.intent);`.
+       Drawing goes on, and `lastMs` is still set each frame, so nothing jumps when the menu closes.
+    3. The shake is 0 while a menu is open: `menuOpen || settings.reduceMotion || game.shakeTimer <= 0`. Without this, a menu
+       opened just after a hit leaves the camera shaking, because the timer stands still too.
+    4. Escape closes the settings as it does today. When they are closed, it opens them through a new `openSettings()`, but
+       not when game.runOver or game.runWon is true, nor while a `.run-start-overlay.is-visible` is on the page. UnlocksOverlay
+       closes itself on Escape before this listener runs, so Escape there leads back to the settings, and a second one to the
+       fight.
+    5. Correct the comment above the settings that says that the game has no pause.
+    Leave the text and the look of the panel as they are: the pictures in tests/e2e/hud-baselines.spec.ts-snapshots/ show them.
+    INVARIANT play-time-unchanged: with no menu open, a frame gives the fight all of its time, as before.
+    INVARIANT escape-still-closes: Escape still closes the open settings.
+  acceptance:
+    - claim: "While a menu is open, no time passes in the fight."
+      proof: "unit test: ROGUEDESCENT-T7 an open menu gives the fight no time"
+    - claim: "A dash or a swing pressed while a menu is open does not happen afterwards."
+      proof: "unit test: ROGUEDESCENT-T7 a dash or a swing pressed in a menu is dropped"
+    - claim: "The game loop asks for the time through this rule."
+      proof: "grep: accumulator += simTime(dt, menuOpen) in src/main.ts"
+    - claim: "The game loop drops what was pressed while a menu is open."
+      proof: "grep: dropPresses(controls.intent) in src/main.ts"
+    - claim: "The camera does not shake behind an open menu."
+      proof: "grep: menuOpen || settings.reduceMotion in src/main.ts"
+    - claim: "Escape opens the settings during a run."
+      proof: "grep: openSettings() in src/main.ts"
+    - claim: "invariant:play-time-unchanged with no menu open the fight gets the whole time of the frame."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T7 without a menu the fight gets the whole frame"
+    - claim: "invariant:escape-still-closes Escape closes the open settings."
+      kind: guard
+      proof: "grep: closeSettings() in src/main.ts"
+  rationale: |
+    Improvement: a player can stop for a moment. note-0d997ac37dfbbe06. Roadmap goal 7 (proposed): there is no pause today.
+    Seen: phone-touch-2-before-the-first-run-the-settings.jpg and phone-touch-20-after-a-reload-the-settings.jpg show a bolt in
+    flight while the settings are open. The panel covers part of the right side of the scene on the phone. No picture shows the
+    settings open during a fight: the play opened them only at the start.
+    Concluded: the fight goes on behind the panel, so a player who turns the sound off, or whose doorbell rings, is hit
+    meanwhile, and death is permanent here. The report puts one run at two and a half minutes on floor 5, and the king waits on
+    floor 8, so a whole run is long enough to need a stop.
+    Settled by lookup: does anything stop the fight today? -> no; frame() in src/main.ts steps it without looking at the panel,
+    and the comment there says that the game has no pause.
+    Settled by lookup: is this already filed? -> no; none of ROGUEDESCENT-T1 to T5 is about a pause (plan/tasks.d/).
+    Settled by lookup: does the stuck-room warning take a pause for a fault? -> no; detectSoftlock in src/rendering/HUD.ts
+    counts only the fight's own time, and skips a frame in which none passed.
+    Settled by lookup: may the plan touch this file now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/main.ts or src/utils/.
