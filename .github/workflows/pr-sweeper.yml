@@ -9,7 +9,8 @@
 # tracking comment, and nothing ever retried.
 #
 # Every 6 hours this job:
-#   1. Finds open, non-draft PRs older than STUCK_HOURS.
+#   1. Finds open, non-draft PRs older than STUCK_HOURS, except the Remudero
+#      fleet's own (it reviews and merges those itself).
 #   2. For each one that has red checks or no auto-merge armed, and that
 #      Claude hasn't commented on since its last commit, dispatches
 #      claude-review.yml (workflow_dispatch runs in main's context, so it
@@ -86,6 +87,11 @@ jobs:
             (( age_h >= STUCK_HOURS )) || continue
 
             author=$(echo "$pr" | jq -r .author.login)
+            # On trial (shadow mode) the fleet's PRs stay open on purpose, so they are never stuck in this pipeline.
+            # `gh pr list` spells the login app/remudero-fleet.
+            case "$author" in
+              app/remudero-fleet|'remudero-fleet[bot]') continue ;;
+            esac
             title=$(echo "$pr" | jq -r .title)
             merge_state=$(echo "$pr" | jq -r .mergeStateStatus)
             armed=$(echo "$pr" | jq -r 'if .autoMergeRequest then "yes" else "no" end')
