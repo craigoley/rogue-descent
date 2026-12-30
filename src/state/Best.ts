@@ -28,8 +28,10 @@ export function loadBest(): BestScore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...NO_BEST };
-    const parsed = JSON.parse(raw) as Partial<BestScore>;
-    return { depth: typeof parsed.depth === 'number' ? parsed.depth : 0 };
+    const parsed = JSON.parse(raw) as { depth?: unknown } | null;
+    const depth = parsed?.depth;
+    if (typeof depth === 'number' && Number.isInteger(depth) && depth >= 0) return { depth };
+    return { ...NO_BEST };
   } catch {
     return { ...NO_BEST };
   }

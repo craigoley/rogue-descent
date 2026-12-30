@@ -67,4 +67,37 @@ describe('Settings persistence', () => {
     expect(loadSettings()).toEqual({ muted: false, music: true, reduceMotion: false });
     expect(() => saveSettings({ muted: true, music: true, reduceMotion: true })).not.toThrow();
   });
+
+  it('ROGUEDESCENT-T4 a setting of the wrong type falls back and the others are kept', () => {
+    const store = installStorage();
+    const key = 'rogue-descent:settings';
+
+    store.set(key, JSON.stringify({ muted: 'false', music: false, reduceMotion: true, extra: true }));
+    expect(loadSettings()).toEqual({ muted: false, music: false, reduceMotion: true });
+
+    store.set(key, JSON.stringify({ muted: true, music: 0, reduceMotion: true }));
+    expect(loadSettings()).toEqual({ muted: true, music: true, reduceMotion: true });
+
+    store.set(key, JSON.stringify({ muted: true, music: false, reduceMotion: 'true' }));
+    expect(loadSettings()).toEqual({ muted: true, music: false, reduceMotion: false });
+  });
+
+  it('uses only the default settings for an array-shaped save', () => {
+    const store = installStorage();
+    store.set('rogue-descent:settings', JSON.stringify([true, false, true]));
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('defaults music to on for a save from before the music toggle', () => {
+    const store = installStorage();
+    store.set('rogue-descent:settings', JSON.stringify({ muted: true, reduceMotion: true }));
+    expect(loadSettings()).toEqual({ muted: true, music: true, reduceMotion: true });
+  });
+
+  it('ROGUEDESCENT-T4 a save the game wrote loads as it was', () => {
+    installStorage();
+    const saved = { muted: false, music: false, reduceMotion: true };
+    saveSettings(saved);
+    expect(loadSettings()).toEqual(saved);
+  });
 });
