@@ -290,8 +290,10 @@ const openSettings = (): void => {
   settingsPanel.classList.add('is-open');
   settingsBtn.classList.add('is-open');
 };
+const settingsOutsidePresses = new Set<number>();
 const closeSettings = (): void => {
   dropPresses(controls.intent);
+  settingsOutsidePresses.clear();
   settingsPanel.classList.remove('is-open');
   settingsBtn.classList.remove('is-open');
 };
@@ -307,13 +309,18 @@ window.addEventListener('keydown', (e) => {
   if (game.runOver || game.runWon || document.querySelector('.run-start-overlay.is-visible')) return;
   openSettings();
 });
-// Dismiss outside on release so a dash or melee button pressed by that same gesture
-// is still handled while the fight is paused.
-window.addEventListener('pointerup', (e) => {
+// Wait for the outside press to finish so its dash or melee is dropped while paused.
+window.addEventListener('pointerdown', (e) => {
   if (!settingsPanel.classList.contains('is-open')) return;
   const t = e.target as Node;
   if (settingsPanel.contains(t) || settingsBtn.contains(t)) return;
-  closeSettings();
+  settingsOutsidePresses.add(e.pointerId);
+});
+window.addEventListener('pointerup', (e) => {
+  if (settingsOutsidePresses.delete(e.pointerId)) closeSettings();
+});
+window.addEventListener('pointercancel', (e) => {
+  settingsOutsidePresses.delete(e.pointerId);
 });
 
 // M key keeps the quick mute shortcut (desktop), routed through the same toggle.
