@@ -31,6 +31,7 @@ import { AudioManager } from './audio/AudioManager';
 import { loadSettings, saveSettings, type Settings } from './state/Settings';
 import { loadMeta, saveMeta, shouldOfferLean, shouldOfferHeat } from './state/Meta';
 import { DASH, DUNGEON, MAX_FRAME_DT, SHAKE, SIM_DT, TUNING } from './utils/constants';
+import { dropPresses, simTime } from './utils/pause';
 import { PerfMeter, type FrameStats } from './utils/perfMeter';
 import { orStartupNotice } from './utils/startupNotice';
 
@@ -186,11 +187,7 @@ const unlockAudio = (): void => {
 window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
 
-// SETTINGS surface: a single gear button opens a small panel with clearly-labelled
-// Sound + Reduce Motion toggles — decluttering the play HUD (was two bare, ambiguous
-// "SOUND" / "MOTION ON" buttons). Non-pausing (the game has no pause; this is a light
-// toggle panel). The values already persist (#64 Settings); this only relocates +
-// relabels their controls. Render/state only — the sim is unaware.
+// Settings and Unlocks pause the fight while the scene keeps drawing.
 hud.setReduceMotion(settings.reduceMotion); // apply the persisted setting at startup
 entities.setReduceMotion(settings.reduceMotion); // ...and to the chest idle motion
 dungeon.setReduceMotion(settings.reduceMotion); // ...and to the drifting specks
@@ -285,25 +282,45 @@ unlocksRow.addEventListener('pointerdown', (e) => {
 // Gear toggles the panel open/closed.
 settingsBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  settingsPanel.classList.toggle('is-open');
-  settingsBtn.classList.toggle('is-open');
+  if (settingsPanel.classList.contains('is-open')) closeSettings();
+  else openSettings();
 });
 
+const openSettings = (): void => {
+  settingsPanel.classList.add('is-open');
+  settingsBtn.classList.add('is-open');
+};
+const settingsOutsidePresses = new Set<number>();
 const closeSettings = (): void => {
+  dropPresses(controls.intent);
+  settingsOutsidePresses.clear();
   settingsPanel.classList.remove('is-open');
   settingsBtn.classList.remove('is-open');
 };
-// Dismiss the panel on Escape, or on a tap/click OUTSIDE it (taps on the gear or the
-// panel itself don't count — the gear's own toggle + the rows still work). No-op when
-// the panel is closed, so normal-play input is never touched.
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeSettings();
+  // Controls has already handled this key. Clear presses even between frames in Unlocks.
+  if (unlocksOverlay.isOpen()) dropPresses(controls.intent);
+  if (e.key !== 'Escape' || e.repeat) return;
+  if (settingsPanel.classList.contains('is-open')) {
+    closeSettings();
+    return;
+  }
+  // Unlocks handles Escape first, so this also takes the player back to Settings.
+  if (game.runOver || game.runWon || document.querySelector('.run-start-overlay.is-visible')) return;
+  openSettings();
 });
+// Wait for the outside press to finish so its dash or melee is dropped while paused.
 window.addEventListener('pointerdown', (e) => {
   if (!settingsPanel.classList.contains('is-open')) return;
   const t = e.target as Node;
   if (settingsPanel.contains(t) || settingsBtn.contains(t)) return;
-  closeSettings();
+  settingsOutsidePresses.add(e.pointerId);
+});
+window.addEventListener('pointerup', (e) => {
+  if (settingsOutsidePresses.delete(e.pointerId)) closeSettings();
+});
+window.addEventListener('pointercancel', (e) => {
+  settingsOutsidePresses.delete(e.pointerId);
 });
 
 // M key keeps the quick mute shortcut (desktop), routed through the same toggle.
@@ -419,7 +436,9 @@ function frame(nowMs: number): void {
   controls.tickFire(dt);
 
   // Step the sim in fixed slices; count steps for the debug readout.
-  accumulator += dt;
+  const menuOpen = settingsPanel.classList.contains('is-open') || unlocksOverlay.isOpen();
+  accumulator += simTime(dt, menuOpen);
+  if (menuOpen) dropPresses(controls.intent);
   let steps = 0;
   while (accumulator >= SIM_DT) {
     update(game, controls.intent, SIM_DT);
@@ -440,10 +459,8 @@ function frame(nowMs: number): void {
   }
 
   // Render the interpolated state. Renderers read prev+current; never mutate.
-  // Reduce-motion zeroes camera shake (the motion/nausea source); the sim still
-  // sets shakeTimer as always — only the render interpretation changes.
   const shake =
-    settings.reduceMotion || game.shakeTimer <= 0
+    menuOpen || settings.reduceMotion || game.shakeTimer <= 0
       ? 0
       : (game.shakeTimer / SHAKE.duration) * TUNING.shake;
   scene.setShake(shake);
