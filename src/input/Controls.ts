@@ -294,6 +294,12 @@ export class Controls {
 
   // --- Touch: move stick (left) + aim stick (right) -------------------------
   private onTouchStart = (e: TouchEvent): void => {
+    if (Controls.onMenu(e.target)) {
+      // Suppress compatibility mouse events that would switch aim to the cursor.
+      e.preventDefault();
+      return;
+    }
+
     for (const t of e.changedTouches) {
       const leftHalf = t.clientX < window.innerWidth / 2;
       if (leftHalf && this.moveTouchId === null) {
@@ -317,6 +323,11 @@ export class Controls {
       }
     }
   };
+
+  private static onMenu(target: EventTarget | null): boolean {
+    const element = target as Element | null;
+    return typeof element?.closest === 'function' && element.closest('button, .hud-settings-panel') !== null;
+  }
 
   private onTouchMove = (e: TouchEvent): void => {
     for (const t of e.changedTouches) {
