@@ -81,7 +81,7 @@ import { lerp, type Vec2 } from '../utils/math';
 import { addBossWeapons, buildShape, makeFigure, type BossWeapon, type Figure } from './figures';
 import { advanceGait, attackPose, legSwing, newGait, posesFor, resetGait, walkBob, type Gait, type Pose } from './figureMotion';
 import { DROP_COLOR, POWER_TEXT } from './powerText';
-import { pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
+import { bossHitGlow, pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
 
 /** The hue of each kind: its glow, and what tells the kinds apart. */
 const ENEMY_BODY_COLOR: Record<EnemyType, number> = {
@@ -1545,16 +1545,14 @@ export class EntityRenderer {
     fig.armL.rotation.z = pose.armL + swing;
     fig.armR.rotation.z = pose.armR - swing;
     fig.inner.rotation.z = -pose.lean;
-    // Body recolour priority: clean-hit flash > DEFLECT clink > STAGGER (interrupt
-    // payoff) > telegraph > resting tint. A clean weak-side hit white-flashes (flashTimer,
-    // set only on a landed hit); an armored hit instead white-FLASHES nothing and trips
-    // blockedFlash — so flash the whole BODY the steel SHIELD colour: a bold "CLINK / that
-    // did nothing" that reads as clearly DIFFERENT from a clean hit (the deflect teach).
+    // Body recolour priority: DEFLECT clink > STAGGER (interrupt payoff) > telegraph >
+    // resting tint. A clean weak-side hit (flashTimer, set only on a landed hit) glows on
+    // TOP of that and fades, so steady fire hides neither the boss nor its wind-up. An
+    // armored hit doesn't glow: it trips blockedFlash and turns the whole BODY the steel
+    // SHIELD colour, a bold "CLINK / that did nothing" (the deflect teach).
     // Both come off existing sim signals (flashTimer / blockedFlash) — render-only.
     let scale = 1;
-    if (e.flashTimer > 0) {
-      paint(fig, PALETTE.hitFlash, VFX.invulnEmissive);
-    } else if (boss.blockedFlash > 0) {
+    if (boss.blockedFlash > 0) {
       paint(fig, PALETTE.enemyBossShield, VFX.invulnEmissive);
     } else if (boss.staggerTimer > 0) {
       paint(fig, PALETTE.enemyBossStagger, VFX.invulnEmissive);
@@ -1565,6 +1563,12 @@ export class EntityRenderer {
       paintRest(fig, PALETTE.enemyBossPhase2, FIGURE.glow.bossPhase2);
     } else {
       paintRest(fig, PALETTE.enemyBoss, FIGURE.glow.boss);
+    }
+    const glow = bossHitGlow(e.flashTimer);
+    if (glow > 0) {
+      // Added to the glow it already has, so a hit shows in its brighter second phase too.
+      fig.bodyMat.emissive.multiplyScalar(fig.bodyMat.emissiveIntensity).addScalar(glow);
+      fig.bodyMat.emissiveIntensity = 1;
     }
     this.bossGroup.scale.setScalar(scale);
     // WEAK-SIDE ARC glow: steady green "hit HERE" (the deflect read lives on the BODY

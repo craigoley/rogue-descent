@@ -8,7 +8,7 @@
  * idiom); none mutate sim state.
  */
 
-import { PICKUP_POP, SPAWN } from '../utils/constants';
+import { BOSS_VFX, ENEMY_COMMON, PICKUP_POP, SPAWN } from '../utils/constants';
 
 /**
  * Generic POP curve (shared with the kill-pop): a fast UP-phase to 1+overshoot,
@@ -60,4 +60,11 @@ export function spawnInScale(timerRemaining: number): number {
  */
 export function shouldCueWildfire(prevKills: number, kills: number, cued: boolean): boolean {
   return kills > prevKills && !cued;
+}
+
+/** How strongly the boss glows from a landed hit: `BOSS_VFX.hitGlow` at the moment of
+ *  impact, then a quick fade to nothing by the end of the flash. */
+export function bossHitGlow(flashTimer: number): number {
+  const left = Math.max(0, flashTimer) / ENEMY_COMMON.flash; // 1 at impact → 0 at the end
+  return BOSS_VFX.hitGlow * left * left;
 }
