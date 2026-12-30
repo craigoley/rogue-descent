@@ -1,0 +1,82 @@
+- id: ROGUEDESCENT-T10
+  title: "When the picture is lost, the fight waits and the game says so"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/main.ts
+    - src/utils/pictureWatch.ts
+    - src/utils/startupNotice.ts
+    - src/utils/__tests__/pictureWatch.test.ts
+  design: |
+    A browser can take the WebGL context away from a page that is already running. three.js then draws nothing until the browser
+    gives it back, and frame() in src/main.ts goes on stepping the fight. The player sees no scene, no reason, and can die.
+    1. In src/utils/startupNotice.ts, move the making of the notice into an exported
+       `showNotice(parent: HTMLElement, text: string): HTMLElement`: the same element, role and inline style as today, appended
+       to parent and returned. orStartupNotice() uses it with its own text, word for word. startupNotice.test.ts passes
+       unchanged.
+    2. src/utils/pictureWatch.ts exports `watchPicture(parent: HTMLElement): () => boolean`. The function that it returns says
+       whether the picture is lost now.
+       It listens on parent for `webglcontextlost` and `webglcontextrestored`, both with `{ capture: true }`. These events do
+       not bubble, so without capture a listener on the parent never hears the canvas. That way src/rendering/, which the
+       roadmap holds back, needs no change.
+       On the first event it shows one notice, and a second one in a row adds no other. On the restored event it removes the
+       notice. three.js already calls preventDefault() on the lost event, which asks the browser to give the context back, and
+       sets itself up again afterwards. Do neither here. The file imports nothing from three.
+       The text: "Your device stopped drawing the game. The run waits here until the picture comes back. If it stays away,
+       reload the page to start a new run."
+    3. In src/main.ts, directly after `scene` is made: `const pictureLost = watchPicture(app);`. In frame():
+       `accumulator += simTime(dt, menuOpen || pictureLost());`, drop the presses in the same two cases, and
+       `if (!pictureLost()) scene.render();`. The loop itself goes on, so `lastMs` stays fresh and nothing jumps afterwards.
+    4. The test runs in Node: this repository has no jsdom. Use an EventTarget with an appendChild that records, and a stand-in
+       for document.createElement whose element has a `remove`. An EventTarget has no parent and child, so also check that both
+       listeners were added with capture.
+    To try it in a browser: take the first canvas in #app, then
+    `canvas.getContext('webgl2').getExtension('WEBGL_lose_context')`, keep that object, and call loseContext() and
+    restoreContext() on it.
+    INVARIANT start-notice-kept: a device that cannot start WebGL gets the same message as before.
+    INVARIANT play-time-kept: while the picture is there and no menu is open, the fight gets all of its time.
+  acceptance:
+    - claim: "Losing the picture puts a readable message on the page and marks the picture as lost."
+      proof: "unit test: ROGUEDESCENT-T10 a lost picture shows one notice and counts as lost"
+    - claim: "When the picture comes back, the message goes away."
+      proof: "unit test: ROGUEDESCENT-T10 the notice goes away when the picture comes back"
+    - claim: "The page hears the canvas lose its picture, though that event does not bubble."
+      proof: "unit test: ROGUEDESCENT-T10 both events are heard on their way down to the canvas"
+    - claim: "The game watches its picture."
+      proof: "grep: watchPicture(app) in src/main.ts"
+    - claim: "No time passes in the fight while the picture is lost."
+      proof: "grep: simTime(dt, menuOpen || pictureLost()) in src/main.ts"
+    - claim: "invariant:start-notice-kept a failed start shows the same message as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T1 a failed start shows the notice and throws the same error"
+    - claim: "invariant:play-time-kept with the picture there and no menu open, the fight gets the whole frame."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T7 without a menu the fight gets the whole frame"
+  rationale: |
+    Roadmap goal 1 (decided): it always opens and always says what is wrong. A device that cannot draw the game gets a plain
+    sentence.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: coming back from another app to a game without a picture, they read what happened, and the run is
+    still where they left it. Today the room is gone, the enemies fight on unseen, and death is permanent.
+    Found by reading the code, not seen on a phone.
+    Settled by lookup: does this happen to real players? -> yes; people report "WebGL: context lost" after Safari on an iPad
+    or iPhone went to the background (https://developer.apple.com/forums/thread/737042 and
+    https://discourse.threejs.org/t/context-lost-when-backgrounding-safari-on-ios-17-developer-beta-8/55772). Those reports are
+    mostly about iOS 17. How often it happens on today's phones is not known.
+    Settled by lookup: does anything handle it today? -> no; nothing in src/ names either event. ROGUEDESCENT-T1 covers only a
+    start that fails.
+    Settled by lookup: does three.js bring the picture back by itself? -> yes, once the browser allows it. Its WebGLRenderer
+    calls preventDefault() on the lost event, skips render() while lost and sets itself up again on the restored event
+    (https://github.com/mrdoob/three.js/blob/dev/src/renderers/WebGLRenderer.js).
+    Settled by lookup: does the event reach a parent of the canvas? -> only in the capture phase, because it does not bubble
+    (https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/webglcontextlost_event).
+    Settled by lookup: is this already filed? -> no; none of ROGUEDESCENT-T1 to T9 is about it (plan/tasks.d/).
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/main.ts or src/utils/.

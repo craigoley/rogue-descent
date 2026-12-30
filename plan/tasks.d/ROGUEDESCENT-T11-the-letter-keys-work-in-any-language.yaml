@@ -1,0 +1,67 @@
+- id: ROGUEDESCENT-T11
+  title: "The letter keys work on a keyboard set to any language"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-layout.test.ts
+  design: |
+    onKeyDown and onKeyUp in src/input/Controls.ts read only `e.key`, the character that a key types. With a Russian, Greek,
+    Hebrew or Arabic layout the W key types another letter, so WASD, J and K do nothing.
+    1. In src/input/Controls.ts, above the class, add a pure function that is not exported, because only this file needs it:
+       `function keyName(e: { key: string; code?: string }): string`.
+       - Take `e.key` in lower case. When it is one of the game's letters (w, a, s, d, j, k), return it.
+       - Otherwise, when `e.code` is `Key` and one capital letter, and that letter is one of the six, return it in lower case.
+         `code` names the place of the key and not what it types.
+       - Otherwise return the lower-case `e.key`. Space, the arrows and Escape come out as they do today.
+       The typed letter goes first on purpose. On a Colemak keyboard the key marked S sits where D is on an English one, and it
+       has to walk down, as the hint says.
+       `code` can be missing: the events in the other tests of this folder have none, and those tests pass unchanged.
+    2. onKeyDown and onKeyUp both start with `const k = keyName(e);`, so a key is let go under the name it was pressed with. Change
+       nothing else in them.
+    3. On a French keyboard the keys marked Z, Q, S and D now walk too, because they sit where W, A, S and D sit on an English
+       one. The keys marked W and A go on working as well.
+    4. The test runs in Node: this repository has no jsdom. Follow controls-release.test.ts, and send keydown and keyup with
+       both `key` and `code`. Include `key: 'Process'`, which a browser can send while a Chinese or Japanese input method is on.
+    Leave the hint's text as it is. The M key for the sound is read in src/main.ts and no text names it, so it stays as it is.
+    INVARIANT typed-letter-first: a key that types one of the game's letters does what that letter says, wherever it sits.
+    INVARIANT keyup-still-stops: a held key moves the player until its own keyup.
+  acceptance:
+    - claim: "With a Russian layout the W, A, S and D keys walk, and letting go of them stops the walk."
+      proof: "unit test: ROGUEDESCENT-T11 the walking keys work with a Russian layout"
+    - claim: "With a Russian layout J swings, and K fires until it is let go."
+      proof: "unit test: ROGUEDESCENT-T11 the attack keys work with a Russian layout"
+    - claim: "The keys work while an input method for Chinese or Japanese is on."
+      proof: "unit test: ROGUEDESCENT-T11 the keys work while an input method is on"
+    - claim: "The controls ask for the name of a key instead of reading only what it types."
+      proof: "grep: keyName(e) in src/input/Controls.ts"
+    - claim: "invariant:typed-letter-first a key that types one of the game's letters does what that letter says."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T11 a typed letter counts before the place of its key"
+    - claim: "invariant:keyup-still-stops a held key moves the player until it is let go."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T2 a held key walks until its keyup"
+  rationale: |
+    Roadmap goal 2 (decided): every control works by touch and by key, and every hint names the control that the player really
+    has.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: someone whose computer is set to Russian or Greek reads "WASD move", presses W, and the hero walks.
+    Today nothing happens until they find the arrow keys or switch the keyboard to English. A French player can also walk with
+    the keys that lie under the hand.
+    Goal 1 comes first and has its own task, ROGUEDESCENT-T10, in other files, so both can be built at the same time.
+    Found by reading the code, not tried on such a keyboard.
+    Settled by lookup: does anything read the place of a key today? -> no; nothing in src/ uses `code`. The arrow keys, Space
+    and the mouse work with every layout (MOVE_KEYS in src/game/Input.ts).
+    Settled by lookup: is `code` the right thing to ask? -> yes; it is not changed by the layout, and MDN gives WASD in a game as
+    its example (https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/code).
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T2, T6 and T8 change the same file for held keys, taps on menus
+    and the hint, and all three are merged (plan/tasks.d/).
+    Settled by lookup: does an existing test change? -> no; every test in src/input/__tests__/ sends the English letters without
+    a `code`, and those come out as before.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/input/.
