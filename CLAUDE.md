@@ -44,7 +44,8 @@ writes what it saw to `play-report/`: `report.json` and pictures. Each player cl
 chests, beats the boss of each floor, plays until the run ends and starts the next one. It takes
 about five minutes. Run it when a change touches how the game looks or plays, and look at the
 pictures. `play.yml` runs the same on GitHub for every change to the game, and the fleet can start
-it there at any time. It is not a required check. The scene is drawn in software there, so its
+it there at any time. It is not a required check, but
+a Dependabot update waits for it. The scene is drawn in software there, so its
 frame times say nothing about how smooth the game is.
 
 `e2e/play/player.ts` decides what the player does, from what `window.__validation()` shows under
@@ -56,10 +57,18 @@ Vercel auto-deploys on merge to main. Framework preset: Vite.
 No server routes, no API endpoints — this is a static client app.
 
 ## PR workflow
-Branch from latest main, PR, never commit to main directly.
-Copilot + Claude Code review on PRs; the pipeline auto-merges iterative PRs
-after review passes — including visual / game-feel PRs. Feel and visual changes
-are NO LONGER held as DRAFT: they auto-merge like any other PR and get tuned
-POST-merge against the live Vercel deploy (a follow-up tuning PR, or a revert if
-a device playtest flags a regression). Reserve DRAFT for genuinely incomplete
-work, not for feel review.
+Branch from latest main, PR, never commit to main directly. The **Remudero fleet**
+builds the tasks in `plan/tasks.d/`, reviews every pull request and merges it when
+the required checks pass: `Lint`, `Test`, `Build`, `E2E smoke` and
+`remudero-review`. A pull request needs an `Acceptance:` block (claim and proof)
+and a `Remudero-Task:` line, or that review cannot pass.
+
+The Claude review only comments. The fleet cannot push `.github/workflows/` files,
+so a person or a session opens those PRs. Dependabot's minor and patch updates
+merge themselves once every check passes. The fleet decides on a major one and on any
+update of a package that ships in the game (`three`).
+
+A change to how the game looks or feels merges like any other, and gets tuned
+afterwards against the live site. Look at the pictures of `npm run play` before you
+open its PR. They can't show how smooth the game is or how the sticks feel, so say
+in the PR when it was not tried on a phone.

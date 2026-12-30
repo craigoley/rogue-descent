@@ -2,7 +2,7 @@ name: Play
 
 # Plays whole runs of the built game in a real browser, by touch and by keyboard, and keeps what it saw:
 # play-report/report.json and pictures. The fleet can start it at any time and reads the report from the artifact.
-# It is not a required check.
+# It is not a required check, but a Dependabot update waits for it (e2e.yml).
 # It fails only when a run can't be played to the end or the page throws an error.
 on:
   workflow_dispatch:

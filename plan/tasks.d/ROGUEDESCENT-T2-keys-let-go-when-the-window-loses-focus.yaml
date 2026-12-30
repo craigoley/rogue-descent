@@ -30,7 +30,8 @@
     - claim: "The window's blur event calls it."
       proof: "grep: addEventListener('blur' in src/input/Controls.ts"
     - claim: "invariant:keys-still-hold a held key moves the player until it is let go."
-      proof: "unit test: ROGUEDESCENT-T2 a held key walks until its keyup"
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T2 a held key walks"
   rationale: |
     Roadmap goal 2 (decided): nothing keeps moving or firing after the player lets go.
     Settled by lookup: does anything clear held keys today? -> no; there is no blur or visibilitychange listener in src/. Checked

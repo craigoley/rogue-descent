@@ -33,6 +33,7 @@
     - claim: "The sound engine itself wakes the sound, so the game needs no new call."
       proof: "grep: this\\.wake( in src/audio/AudioEngine.ts"
     - claim: "invariant:mute-stays sound that is switched off is still silent after it wakes."
+      kind: guard
       proof: "unit test: ROGUEDESCENT-T3 sound that is off stays silent after it wakes"
   rationale: |
     Roadmap goal 8 (proposed). Neon Drift had the same fault (NEONDRIFT-T42).

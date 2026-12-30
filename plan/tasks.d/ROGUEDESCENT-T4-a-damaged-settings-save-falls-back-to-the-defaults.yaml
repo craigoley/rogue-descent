@@ -28,6 +28,7 @@
     - claim: "A deepest floor that no run can reach reads as none."
       proof: "unit test: ROGUEDESCENT-T4 a deepest floor below zero or between two floors reads as none"
     - claim: "invariant:good-save-kept a save that the game wrote loads as before."
+      kind: guard
       proof: "unit test: ROGUEDESCENT-T4 a save the game wrote loads as it was"
   rationale: |
     Roadmap goal 5 (decided): what was earned stays through damaged storage.
