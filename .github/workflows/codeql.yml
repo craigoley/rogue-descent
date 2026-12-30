@@ -18,11 +18,21 @@ permissions:
   contents: read
   actions: read
 
+# A newer push to a pull request cancels the older scan. Runs on main and on the schedule always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   analyze:
-    name: Analyze (javascript-typescript)
+    name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # `actions` reads the workflow files themselves.
+        language: [javascript-typescript, actions]
     permissions:
       security-events: write
       contents: read
@@ -30,14 +40,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # build-mode: none — JS/TS is interpreted, so CodeQL extracts directly
+      # build-mode: none — neither language is compiled, so CodeQL extracts directly
       # from source with no compilation step (no autobuild needed).
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4.39.7
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          languages: javascript-typescript
+          languages: ${{ matrix.language }}
           build-mode: none
           # security-extended: the full security query suite (broader coverage
           # than the default suite) without the noise of the code-quality queries.
@@ -50,6 +60,6 @@ jobs:
               - '**/__tests__/**'
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4.39.7
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          category: "/language:javascript-typescript"
+          category: "/language:${{ matrix.language }}"
