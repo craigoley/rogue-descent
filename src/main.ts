@@ -174,6 +174,7 @@ const audioMgr = new AudioManager(audio, game);
 // Apply the persisted mute setting at startup (was previously discarded).
 audio.setMuted(settings.muted);
 audioMgr.setMuted(settings.muted);
+audio.setMusic(settings.music);
 const unlockAudio = (): void => {
   void audio.resume().catch((err) => {
     console.warn('Audio resume failed:', err);
@@ -227,6 +228,23 @@ refreshSound();
 soundRow.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   toggleMute();
+});
+
+// Music row: the score on its own, so a player can keep the sound effects.
+const musicRow = document.createElement('button');
+musicRow.className = 'hud-settings-row';
+settingsPanel.appendChild(musicRow);
+const refreshMusic = (): void => {
+  musicRow.textContent = `Music: ${settings.music ? 'On' : 'Off'}`;
+  musicRow.classList.toggle('is-off', !settings.music);
+};
+refreshMusic();
+musicRow.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  settings.music = !settings.music;
+  audio.setMusic(settings.music);
+  saveSettings(settings);
+  refreshMusic();
 });
 
 // Reduce-motion row (clear "Reduce Motion: On/Off"). ON => zero camera shake (render
@@ -431,6 +449,7 @@ function frame(nowMs: number): void {
   dungeon.sync(game, alpha, dt);
   entities.sync(game, alpha, controls.intent);
   audioMgr.sync(game); // diff state -> play combat SFX (side-effect only)
+  audio.syncMusic(game);
   scene.updateFollow(game, alpha, dt);
   // Bloom auto-downgrade watchdog (keys off the always-on smoothed fps EMA) — runs
   // before render so a quality drop applies this frame.
