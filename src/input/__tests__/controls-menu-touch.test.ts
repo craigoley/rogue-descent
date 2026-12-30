@@ -13,6 +13,8 @@ function setupControls() {
   vi.stubGlobal('window', { innerWidth: 360, innerHeight: 640, addEventListener() {} });
   vi.stubGlobal('navigator', { maxTouchPoints: 1 });
   vi.stubGlobal('document', {
+    hidden: false,
+    addEventListener() {},
     createElement: () => ({
       style: {},
       classList: { add() {}, remove() {}, toggle() {} },
