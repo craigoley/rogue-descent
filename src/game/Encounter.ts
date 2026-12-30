@@ -13,7 +13,7 @@
  * at a time — so "cleared = active room with zero live enemies".
  */
 
-import { DROP, ENCOUNTER, HEAT, PLAYER, POOL, ROOM, type EnemyType } from '../utils/constants';
+import { DROP, ENCOUNTER, HEAT, PLAYER, POOL, ROOM, ROOM_KINDS, type EnemyType } from '../utils/constants';
 import {
   NO_HEAT,
   heatExtraEnemies,
@@ -29,13 +29,14 @@ import {
 } from './Difficulty';
 import { boxOverlapsTile } from './Collision';
 import type { Rng } from '../utils/rng';
-import { roomEnemyCount, spawnEnemy } from './Enemy';
+import { roomEnemyCount, spawnEnemy, type Enemy } from './Enemy';
 import { createBossState } from './Boss';
 import { currentPowerupLevel, rollDrop, spawnPickup } from './Pickup';
 import { playerMaxHealth } from './Player';
 import type { Floor, Rect } from './Dungeon';
 import type { RoomState } from './Room';
 import type { GameState } from './GameState';
+import { dealRoomKinds, spawnsForKind, type RoomKind, type Spawn } from './RoomKinds';
 
 export type RoomPhase = 'idle' | 'active' | 'cleared';
 
@@ -43,7 +44,11 @@ export interface RoomEncounter {
   rect: Rect;
   phase: RoomPhase;
   /** Enemy spawns (world-unit position + type) used when the room activates. */
-  spawns: { x: number; y: number; type: EnemyType }[];
+  spawns: Spawn[];
+  /** How this room fights, the waves that follow `spawns`, and how many have come. */
+  kind: RoomKind;
+  later: Spawn[][];
+  wavesCome: number;
   /** Corridor-mouth cells (tile coords) that lock/unlock with the room. */
   doorCells: { tx: number; ty: number }[];
   dropsSpawned: number;
@@ -79,7 +84,7 @@ function computeSpawns(
   depth: number,
   unlocked: ReadonlySet<string> = NO_UNLOCKS,
   heat: HeatConfig = NO_HEAT,
-): { x: number; y: number; type: EnemyType }[] {
+): Spawn[] {
   const cx = (rect.x + rect.w / 2) * ROOM.tileSize;
   const cy = (rect.y + rect.h / 2) * ROOM.tileSize;
   // META L3 HEAT — CROWD: extra enemies on top of the depth count, CLAMPED to the clarity
@@ -112,7 +117,7 @@ function computeSpawns(
       : 0;
   const plainChasers = chasers - armored - bruiser;
   const spread = ENCOUNTER.spawnSpread;
-  const out: { x: number; y: number; type: EnemyType }[] = [];
+  const out: Spawn[] = [];
   for (let k = 0; k < n; k++) {
     const ang = (k / n) * Math.PI * 2;
     let type: EnemyType;
@@ -129,21 +134,32 @@ function computeSpawns(
 /** Build the encounter table for a floor. Room 0 (spawn) starts cleared (safe).
  *  The BOSS room (Phase 8) gets NO normal spawns — it's boss-alone; the single
  *  boss is spawned on activation in updateEncounterEntry. `unlocked` (meta PR2) gates
- *  content additions like the armored chaser; defaults to base (none). */
+ *  content additions like the armored chaser; defaults to base (none). With a `seed` the
+ *  rooms get their kinds (RoomKinds); without one every room is a plain fight. */
 export function buildEncounters(
   floor: Floor,
   depth = 1,
   unlocked: ReadonlySet<string> = NO_UNLOCKS,
   heat: HeatConfig = NO_HEAT,
+  seed?: number,
 ): RoomEncounter[] {
-  return floor.rooms.map((rect, i) => ({
-    rect,
-    phase: i === 0 ? ('cleared' as RoomPhase) : ('idle' as RoomPhase),
-    spawns: i === floor.bossRoom ? [] : computeSpawns(rect, depth, unlocked, heat),
-    doorCells: computeDoorCells(floor.room, rect),
-    dropsSpawned: 0,
-    dropsCollected: 0,
-  }));
+  const kinds = seed === undefined ? [] : dealRoomKinds(floor.rooms, floor.bossRoom, depth, seed);
+  return floor.rooms.map((rect, i) => {
+    const kind = kinds[i] ?? 'brawl';
+    const plain = i === floor.bossRoom ? [] : computeSpawns(rect, depth, unlocked, heat);
+    const { first, later } = spawnsForKind(kind, rect, plain, depth);
+    return {
+      rect,
+      phase: i === 0 ? ('cleared' as RoomPhase) : ('idle' as RoomPhase),
+      spawns: first,
+      kind,
+      later,
+      wavesCome: 0,
+      doorCells: computeDoorCells(floor.room, rect),
+      dropsSpawned: 0,
+      dropsCollected: 0,
+    };
+  });
 }
 
 /**
@@ -225,16 +241,29 @@ function playerOnActiveDoorCell(state: GameState, enc: RoomEncounter): boolean {
 
 /** Revert an active room the player FLED before clearing (softlock fix): unlock its
  *  doors, set it back to idle, free the active slot, and despawn its (room-tagged)
- *  enemies — a full reset so re-entry respawns fresh from enc.spawns (deterministic).
+ *  enemies, so re-entry respawns the ones that were still standing (deterministic).
  *  A fled BOSS room also drops the boss companion so a re-entry respawns it cleanly. */
 function deactivateRoom(state: GameState, enc: RoomEncounter, idx: number): void {
   setDoors(state, enc, false); // unlock every door — the player is free
   enc.phase = 'idle'; // re-arm: re-entering AND staying re-activates + re-seals
   state.activeRoom = -1;
+  const left: Spawn[] = [];
   for (const e of state.enemies) {
-    if (e.active && e.roomIndex === idx) e.active = false; // despawn this room's fight
+    if (!e.active || e.roomIndex !== idx) continue;
+    left.push({ x: e.x, y: e.y, type: e.type, champion: e.champion });
+    e.active = false; // despawn this room's fight
   }
+  // The dead stay dead: only those still standing come back. Otherwise a player could
+  // slip out through the door that is not shut yet and farm the same room for powers.
+  if (idx !== state.bossRoom && left.length < fighters(enc)) enc.spawns = left;
   if (idx === state.bossRoom) state.boss = null; // a fled boss respawns on re-entry
+}
+
+/** How many enemies this room has sent into the fight so far. */
+function fighters(enc: RoomEncounter): number {
+  let n = enc.spawns.length;
+  for (let k = 0; k < enc.wavesCome; k++) n += enc.later[k].length;
+  return n;
 }
 
 /** Index of the encounter room containing the player, or -1 (corridor). */
@@ -301,9 +330,40 @@ export function updateEncounterEntry(state: GameState): void {
     }
   } else {
     // Tag each enemy with its owning room so the room clears on ITS OWN enemies.
-    for (const s of enc.spawns) spawnEnemy(state.enemies, s.x, s.y, state.run.depth, s.type, idx, hm);
+    for (const s of enc.spawns) spawnInRoom(state, s, idx);
   }
   setDoors(state, enc, true);
+}
+
+/** Put one enemy of the encounter into the room. Returns it, or null if the pool is full. */
+function spawnInRoom(state: GameState, s: Spawn, idx: number): Enemy | null {
+  const hm = heatStatMults(state.config.heat);
+  const slot = state.enemies.findIndex((e) => !e.active);
+  if (slot < 0 || !spawnEnemy(state.enemies, s.x, s.y, state.run.depth, s.type, idx, hm)) return null;
+  const e = state.enemies[slot]; // spawnEnemy takes the first free slot
+  if (s.champion) {
+    e.champion = true;
+    e.health *= ROOM_KINDS.championHealth;
+    e.attackDamage *= ROOM_KINDS.championDamage;
+  }
+  return e;
+}
+
+/** Bring in the next wave of an ambush. An enemy that would step out right beside the
+ *  hero comes from the opposite side, and each stands still for a moment first. */
+function spawnWave(state: GameState, enc: RoomEncounter, idx: number): void {
+  const wave = enc.later[enc.wavesCome++];
+  const ts = state.room.tileSize;
+  const midX = (enc.rect.x + enc.rect.w / 2) * ts;
+  const midY = (enc.rect.y + enc.rect.h / 2) * ts;
+  for (const s of wave) {
+    const near = Math.hypot(s.x - state.player.x, s.y - state.player.y) < ROOM_KINDS.waveClear;
+    const at = near ? { ...s, x: 2 * midX - s.x, y: 2 * midY - s.y } : s;
+    const e = spawnInRoom(state, at, idx);
+    if (!e) continue;
+    e.phase = 'recover';
+    e.timer = ROOM_KINDS.waveArrive;
+  }
 }
 
 /** Move the descent stairs into a room (its centre, world units). Called every
@@ -325,7 +385,12 @@ function placeStairs(state: GameState, roomIdx: number): void {
 export function updateEncounterResolve(state: GameState): void {
   if (state.activeRoom < 0) return;
   const enc = state.rooms[state.activeRoom];
-  if (enc.phase === 'active' && roomEnemyCount(state.enemies, state.activeRoom) === 0) {
+  const left = roomEnemyCount(state.enemies, state.activeRoom);
+  if (enc.phase === 'active' && enc.wavesCome < enc.later.length) {
+    if (left <= ROOM_KINDS.waveWhenLeft) spawnWave(state, enc, state.activeRoom);
+    return;
+  }
+  if (enc.phase === 'active' && left === 0) {
     const clearedIdx = state.activeRoom;
     enc.phase = 'cleared';
     setDoors(state, enc, false);

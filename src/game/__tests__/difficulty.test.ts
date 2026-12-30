@@ -60,12 +60,13 @@ describe('Difficulty — stats scale by the expected factor', () => {
 
 describe('Difficulty — applied to actually-spawned enemies (determinism preserved)', () => {
   /** Rebuild this floor's encounters at `depth` (loadFloor reads run.depth via
-   *  regenerate, which leaves run untouched), enter the first idle room, and
+   *  regenerate, which leaves run untouched), enter the first plain fight, and
    *  return the freshly-spawned enemies. */
   function activateRoomEnemies(s: GameState, depth: number): GameState['enemies'] {
     s.run.depth = depth;
     regenerate(s, s.seed); // re-arm encounters at this depth
-    const i = s.rooms.findIndex((r, idx) => idx > 0 && r.phase === 'idle');
+    const i = s.rooms.findIndex((r, idx) => idx > 0 && idx !== s.bossRoom && r.kind === 'brawl');
+    s.room.corridor = undefined; // the room's middle may lie on a corridor strip
     const r = s.rooms[i].rect;
     const ts = s.room.tileSize;
     s.player.x = (r.x + r.w / 2) * ts;

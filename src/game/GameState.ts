@@ -38,7 +38,7 @@ import {
   type Particle,
 } from './Particle';
 import { createChainArcPool, updateChainArcs, type ChainArc } from './ChainArc';
-import { createChestPool, updateChests, type Chest } from './Chest';
+import { createChestPool, popChampionLoot, updateChests, type Chest } from './Chest';
 import { createPickupPool, updatePickups, type Pickup } from './Pickup';
 import {
   buildEncounters,
@@ -281,7 +281,7 @@ function loadFloor(state: GameState, seed: number): void {
   for (const p of state.particles) p.active = false;
   for (const a of state.chainArcs) a.active = false;
   for (const pk of state.pickups) pk.active = false;
-  state.rooms = buildEncounters(floor, state.run.depth, state.config.unlocked, state.config.heat); // Phase 7c: depth-scaled spawns; meta PR2: armored gating; L3: Heat crowd
+  state.rooms = buildEncounters(floor, state.run.depth, state.config.unlocked, state.config.heat, seed); // Phase 7c: depth-scaled spawns; meta PR2: armored gating; L3: Heat crowd
   state.activeRoom = -1;
   state.bossRoom = floor.bossRoom; // Phase 8: boss room for this floor
   // GOLDEN CHESTS: place a chest at each chest room's centre (additive — chestRooms
@@ -553,7 +553,8 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
     const e = state.enemies[i];
     if (state.prevEnemyActive[i] && !e.active) {
       state.run.kills += 1;
-      rollAndSpawnDrop(state, e.x, e.y, state.dropRng);
+      if (e.champion) popChampionLoot(state, e);
+      else rollAndSpawnDrop(state, e.x, e.y, state.dropRng);
     }
   }
   // Phase 8: drop the boss companion state once the boss Enemy dies (its slot is

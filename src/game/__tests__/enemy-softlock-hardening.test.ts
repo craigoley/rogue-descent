@@ -132,6 +132,9 @@ describe('③(c) room-rect clamp — an enemy can never end a step outside its r
       doorCells: [],
       dropsSpawned: 0,
       dropsCollected: 0,
+      kind: 'brawl',
+      later: [],
+      wavesCome: 0,
     };
     s.rooms = [enc];
     s.activeRoom = 0;
@@ -154,7 +157,7 @@ describe('③(c) room-rect clamp — an enemy can never end a step outside its r
     s.room = openRoom(20);
     const rect = { x: 5, y: 5, w: 6, h: 6 };
     s.rooms = [
-      { rect, phase: 'active', spawns: [], doorCells: [], dropsSpawned: 0, dropsCollected: 0 },
+      { rect, phase: 'active', spawns: [], doorCells: [], dropsSpawned: 0, dropsCollected: 0, kind: 'brawl', later: [], wavesCome: 0 },
     ];
     s.activeRoom = 0;
     for (const e of s.enemies) e.active = false;

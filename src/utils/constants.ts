@@ -539,6 +539,8 @@ export const HUD_UI = {
   pickupNewsMs: 3500,
   /** Down to this floor the boss bar also says how to hurt the boss. */
   bossTipDepth: 2,
+  /** How long the word for a special room stays, milliseconds. */
+  roomCallMs: 1800,
 } as const;
 
 /** Debug-only frame-time meter (?debug=1 readout). Surfaces min/avg/1%-low so the
@@ -831,6 +833,9 @@ export const ENEMY_TYPES = {
     /** Hysteresis band around preferredRange: the fire window + anti-jitter, world
      *  units. Inside [pref-band, pref+band] it stands and fires; outside it kites. */
     rangeBand: 0.8,
+    /** With a wall this close behind it, it stops backing off and fires: a cornered
+     *  cultist used to stand idle for as long as the player stayed near. */
+    wallGap: 0.15,
     /** Wind-up before each shot, seconds (the clear, dodgeable tell). */
     telegraph: 0.7,
     /** Release window, seconds (the single shot fires once within it). */
@@ -1024,6 +1029,43 @@ export const ENCOUNTER = {
    *  depth → 0 bruisers → spawns identical to today. By-feel. */
   bruiserMinDepth: 5,
   bruiserPerRoom: 1,
+} as const;
+
+/** The kinds of room a floor deals out (see src/game/RoomKinds.ts). */
+export const ROOM_KINDS = {
+  /** How many rooms of each kind a floor gets, and from which depth. What is left
+   *  over stays a plain fight. A floor has about ten rooms, two of them without one. */
+  deck: [
+    { kind: 'champion', fromDepth: 1, count: 1 },
+    { kind: 'ambush', fromDepth: 1, count: 2 },
+    { kind: 'nest', fromDepth: 2, count: 1 },
+    { kind: 'crossfire', fromDepth: 3, count: 2 },
+  ],
+  /** Distance of a corner spawn from both walls, world units. */
+  cornerInset: 1.1,
+  /** How far toward the middle a second enemy in the same corner stands, 0 to 1. */
+  cornerStep: 0.35,
+  /** Ambush: the later waves as a share of the room's usual count. The next wave
+   *  comes when this many enemies are left, so there is no lull. */
+  secondWave: 0.7,
+  thirdWave: 0.5,
+  thirdWaveFromDepth: 5,
+  waveWhenLeft: 1,
+  /** From this depth every other enemy of a wave is a beetle. */
+  lightFromDepth: 2,
+  /** A later enemy stands still this long, seconds, so nobody is hit from nowhere.
+   *  It never steps out closer to the hero than `waveClear`, world units. */
+  waveArrive: 0.7,
+  waveClear: 2.6,
+  /** Nest: beetles on top of the room's usual count. */
+  nestExtra: 2,
+  /** Champion: how many usual enemies it stands in for, and what it is worth. */
+  championCosts: 2,
+  heavyChampionFromDepth: 4,
+  championHealth: 2.6,
+  championDamage: 1.25,
+  /** Drawn this much larger. Its reach and its hit circle stay those of its type. */
+  championSize: 1.35,
 } as const;
 
 /**
@@ -1319,8 +1361,10 @@ export const MELEE_LEVELS = {
  *  the COUNT is the escalation (crowd DPS + pierce synergy). */
 export const RANGED_LEVELS = {
   shots: [1, 2, 3, 4],
-  /** Total fan angle (radians) the shots spread across; 1 shot ignores it. */
-  spreadAngle: 0.35,
+  /** Angle between neighbouring shots, radians. Small enough that the middle pair of an
+   *  even count still hits what the player aims at from across a room: with a wider
+   *  fan the first RANGED level sent both its shots past the target. */
+  stepAngle: 0.1,
 } as const;
 
 /** META PR2 (track-dimension UNLOCK): FIRE-RATE level → ranged shot-cooldown multiplier.
@@ -1723,6 +1767,7 @@ export const FIGURE = {
     bowHold: 0.45,
     armEase: 22,
   },
+  championRing: { radius: 0.78, tube: 0.045 },
   /** How far a dead figure falls over while it pops, radians. */
   deathFall: 1.3,
   /** Forward lean (radians) while dashing — the figure tips into the burst. */
