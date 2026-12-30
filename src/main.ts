@@ -490,6 +490,18 @@ if (debug) {
           particles: activeCount(game.particles),
           pickups: activeCount(game.pickups),
         },
+        // What the play script (e2e/play/) needs to find its way. The canvas can't be read, so this
+        // names what a player sees on it.
+        playerOnScreen: { ...scene.worldToScreenPx(p.x, p.y) },
+        enemies: enemies.filter((e) => e.active).map(({ type, phase, x, y, health }) => ({ type, phase, x, y, health })),
+        shots: game.enemyProjectiles.filter((s) => s.active).map(({ x, y, vx, vy }) => ({ x, y, vx, vy })),
+        pickups: game.pickups.filter((d) => d.active).map(({ x, y, kind }) => ({ x, y, kind })),
+        chests: game.chests.filter((c) => c.active && !c.opened).map(({ x, y }) => ({ x, y })),
+        rooms: game.rooms.map((r) => r.phase),
+        stairs: game.stairs.active ? { x: game.stairs.x, y: game.stairs.y } : null,
+        boss: game.boss && { weakSide: game.boss.vulnerableAngle, shieldDown: game.boss.staggerTimer > 0 },
+        kills: game.run.kills,
+        won: game.runWon,
         anyNaN: !p || !finite(p.x) || !finite(p.y) || anyEnemyNaN,
       };
     } catch (err) {

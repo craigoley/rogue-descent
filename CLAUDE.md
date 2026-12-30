@@ -34,8 +34,22 @@ Loop: gather input -> game.update(dt) -> render -> repeat (fixed timestep).
 - Touch + keyboard parity is part of "done", not a follow-up
 
 ## Testing
-Vitest on the pure src/game/ layer. Tests in src/game/__tests__/.
+Vitest runs `src/**/*.test.ts`. A new test goes in an existing `__tests__` folder under src/audio,
+src/game, src/input, src/rendering, src/state or src/utils.
 No WebGL tests needed — game logic is pure and deterministic.
+
+## Playing the game
+`npm run play` plays the built game in a real browser, by touch and by mouse and keyboard, and
+writes what it saw to `play-report/`: `report.json` and pictures. Each player clears rooms, opens
+chests, beats the boss of each floor, plays until the run ends and starts the next one. It takes
+about five minutes. Run it when a change touches how the game looks or plays, and look at the
+pictures. `play.yml` runs the same on GitHub for every change to the game, and the fleet can start
+it there at any time. It is not a required check. The scene is drawn in software there, so its
+frame times say nothing about how smooth the game is.
+
+`e2e/play/player.ts` decides what the player does, from what `window.__validation()` shows under
+`?debug=1`. A change to that function, to the names of the screens it opens (`.run-summary`,
+`.hud-settings-*`, `.unlocks-*`, `.run-start-*`) or to the rules of a fight changes the player too.
 
 ## Deployment
 Vercel auto-deploys on merge to main. Framework preset: Vite.

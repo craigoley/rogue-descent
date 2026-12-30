@@ -32,3 +32,6 @@ playwright/.cache/
 
 # Lighthouse CI scratch output (autorun writes reports here)
 .lighthouseci/
+
+# What `npm run play` saw
+/play-report/

@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test --grep-invert @validation",
-    "test:e2e:validation": "playwright test --grep @validation"
+    "test:e2e:validation": "playwright test --grep @validation",
+    "play": "playwright test --config playwright.play.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
