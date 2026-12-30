@@ -1628,25 +1628,28 @@ export const VFX = {
   /** Dash afterimage count. */
   trailLength: 6,
   /** Height above the floor for projectiles / sparks, world units. */
-  projectileHeight: 0.35,
+  projectileHeight: 0.55,
+  /** The hero's crossbow bolt, drawn along its flight. */
+  boltLength: 0.6,
+  boltWidth: 0.13,
   /** Hit-spark cube size, world units. */
   particleSize: 0.12,
-  particleHeight: 0.25,
-  /** Resting emissive intensity of the player cube (no combat state). */
-  playerEmissive: 0.4,
-  /** Emissive intensity of the player cube while dash i-frames are active (vs
-   *  the resting playerEmissive) — the cube glows so invuln is unmistakable. */
-  invulnEmissive: 1.5,
+  particleHeight: 0.5,
+  /** Glow of a whole-figure state, in the state's own colour: the hero's dash
+   *  i-frames, a burning enemy, a boss that deflects or staggers. */
+  invulnEmissive: 0.85,
+  /** Glow of a wind-up, a stun or a freeze: softer, the pose tells the rest. */
+  stateEmissive: 0.28,
   /** Scale-pulse amplitude during i-frames / a dodge (a subtle "powered" throb). */
   invulnPulse: 0.14,
   /** Scale-pulse speed during i-frames / a dodge, radians per second. */
   invulnPulseRate: 16,
   /** Emissive intensity at the peak of a successful-dodge confirmation flash. */
-  dodgeEmissive: 2.4,
+  dodgeEmissive: 1.3,
   /** Dash trail afterimage peak opacity. */
   trailOpacity: 0.35,
   /** Enemy telegraph max scale boost (1 + this at full wind-up). */
-  telegraphScale: 0.3,
+  telegraphScale: 0.2,
   /** Stunned-enemy "dazed" sway: rotation.z amplitude (radians) + rate (per-ms for
    *  performance.now()). Render-only feel for the Phase 9 PR2 stun tell. */
   stunSwayAmp: 0.22,
@@ -1655,102 +1658,153 @@ export const VFX = {
   meleeArcHeight: 0.05,
   /** Melee arc indicator peak opacity. */
   meleeArcOpacity: 0.5,
-  /** Resting emissive intensity of an enemy figure. */
-  enemyEmissive: 0.25,
   /** CRISP hit-flash PEAK emissive (juice PR-2): the enemy flashes brightest at the
-   *  impact instant then decays fast (quadratic) toward enemyEmissive over the flash
+   *  impact instant then decays fast (quadratic) to rest over the flash
    *  window — a sharp, bloom-flaring punch instead of a flat white hold. Brief by
    *  design (clarity): it's the impact frame, not a wash. */
-  hitFlashPeak: 2.2,
+  hitFlashPeak: 1.2,
   /** CRIT-flare PEAK emissive (juice PR-3): brighter/hotter than a normal hit so a
    *  crit is SEEN — a strong gold (PALETTE.crit) bloom flare on the crit-struck enemy
    *  for CRIT.flashDuration, then it falls back to the normal hit-flash decay. Damped
    *  to hitFlashPeak under reduce-motion (a photosensitivity courtesy). */
-  critFlashPeak: 3.6,
+  critFlashPeak: 2,
   /** Emissive intensity of pickup meshes. */
   pickupEmissive: 0.8,
-  /** Emissive intensity of the front visor "eye" (the facing indicator) so it
-   *  reads as a bright neon glow regardless of body state. */
-  visorEmissive: 1.3,
 } as const;
 
 /**
- * Procedural humanoid FIGURE dimensions (Phase 3) — render-only, composed from
- * CylinderGeometry (body) + SphereGeometry (head) + a small front visor box (the
- * facing indicator). NO CapsuleGeometry (banned per fleet note). Distinct
- * silhouettes: the player is taller + slimmer, the enemy shorter + bulkier with
- * a bigger head. World units; the figure stands with its feet at y = 0.
+ * How the figures move and catch the light (render-only). Their shapes are drawn
+ * in src/rendering/figures.ts. Angles are radians: an arm at 0 hangs down, and a
+ * positive angle swings it forward and then up.
  */
 export const FIGURE = {
-  /** Cylinder/sphere radial segments — low enough for the faceted neon look. */
-  segments: 10,
+  /** Drawn size against the collision radii: larger reads better on a phone. */
+  size: 1.18,
+  /** Brightness at the foot of every piece, against 1 at its top. */
+  footShade: 0.55,
+  roughness: 0.75,
+  /** Glow of a figure in its own colour, so it stays readable in a dark corner. */
+  glow: { player: 0.14, enemy: 0.18, boss: 0.2, bossPhase2: 0.5 },
+  gait: {
+    /** Steps keep time with the ground: this many radians per world unit walked. */
+    radiansPerUnit: 3.4,
+    /** Speed (units per second) at which the stride is at its longest. */
+    fullSpeed: 3.2,
+    legSwing: 0.75,
+    armSwing: 0.45,
+    bob: 0.07,
+    /** Legs that turn sideways instead of swinging (the beetle). */
+    crawlSwing: 0.45,
+    ease: 14,
+    /** Shorter than this in one frame is standing still; longer is a jump. */
+    minStep: 0.0005,
+    maxStep: 1.2,
+  },
+  /** Slow rise and fall of a figure that floats. */
+  hover: { height: 0.12, amp: 0.06, rate: 0.004 },
+  cape: { rest: -0.12, perSpeed: -0.75, flutter: 0.1, flutterRate: 0.014 },
+  /** Player arms: the sword at rest, the sweep of a swing, the bow while firing. */
   player: {
-    bodyRadiusTop: 0.26,
-    bodyRadiusBottom: 0.32,
-    bodyHeight: 1.0,
-    headRadius: 0.24,
-    visorSize: 0.16,
+    armR: 0.3,
+    armL: 0.15,
+    swingFrom: -1.35,
+    swingTo: 1.15,
+    /** Part of the melee cooldown for the sweep, then for the return. */
+    sweepPart: 0.3,
+    returnPart: 0.55,
+    swingLean: 0.22,
+    bowUp: 1.45,
+    recoil: 0.35,
+    /** Seconds the bow stays up after a shot, and how fast it comes up or down. */
+    bowHold: 0.45,
+    armEase: 22,
   },
-  /** Chaser silhouette — SQUAT + wide (a charging brute). */
-  chaser: {
-    bodyRadiusTop: 0.42,
-    bodyRadiusBottom: 0.4,
-    bodyHeight: 0.72,
-    headRadius: 0.3,
-    visorSize: 0.18,
-  },
-  /** Armored silhouette (meta PR2) — a HEAVIER, bulkier chaser: wider body + bigger
-   *  head so "tanky / plated" reads at a glance (paired with the steel tint). Same
-   *  squat-brute family as the chaser, scaled up. */
-  armored: {
-    bodyRadiusTop: 0.5,
-    bodyRadiusBottom: 0.5,
-    bodyHeight: 0.82,
-    headRadius: 0.34,
-    visorSize: 0.2,
-  },
-  /** Ranged silhouette — TALL + thin with a big head/eye (a sniper). Instantly
-   *  distinct from the squat chaser at a glance, NOT a recolour. */
-  ranged: {
-    bodyRadiusTop: 0.18,
-    bodyRadiusBottom: 0.26,
-    bodyHeight: 1.18,
-    headRadius: 0.26,
-    visorSize: 0.24,
-  },
-  /** Swarmer silhouette — SMALL + low (a scuttling drone). Reads as "the fast
-   *  little one" at a glance; the size is the tell, distinct from the squat
-   *  chaser and the tall ranged. */
-  swarmer: {
-    bodyRadiusTop: 0.24,
-    bodyRadiusBottom: 0.3,
-    bodyHeight: 0.5,
-    headRadius: 0.2,
-    visorSize: 0.14,
-  },
-  /** BRUISER silhouette — the BIGGEST non-boss figure: a wide, heavy, tall body so it
-   *  reads instantly as "the slow dangerous one" (the size IS the primary tell). */
-  bruiser: {
-    bodyRadiusTop: 0.6,
-    bodyRadiusBottom: 0.64,
-    bodyHeight: 1.05,
-    headRadius: 0.4,
-    visorSize: 0.24,
-  },
-  /** Boss-add silhouette (Phase 8, gimmick #2) — SMALL + spindly with a big head:
-   *  a frail summoned thing. Reads as the weak, glowing minion (ember palette),
-   *  distinct from the squat chaser / tall ranged / low swarmer. */
-  bossadd: {
-    bodyRadiusTop: 0.16,
-    bodyRadiusBottom: 0.22,
-    bodyHeight: 0.6,
-    headRadius: 0.22,
-    visorSize: 0.16,
-  },
+  /** How far a dead figure falls over while it pops, radians. */
+  deathFall: 1.3,
   /** Forward lean (radians) while dashing — the figure tips into the burst. */
   dashLean: 0.4,
   /** Lean ease rate toward the target lean, per second (exp smoothing). */
   leanLerp: 16,
+  /** Wind-up and blow of each enemy. A wind-up must read from across the room. */
+  poses: {
+    chaser: {
+      rest: { armL: 0.75, armR: 0.6, lean: 0.12 },
+      windUp: { armL: 2.7, armR: 2.7, lean: -0.3 },
+      hit: { armL: 0.7, armR: 0.7, lean: 0.55 },
+    },
+    armored: {
+      rest: { armL: 0.1, armR: 0.35, lean: 0 },
+      windUp: { armL: -0.3, armR: 2.9, lean: -0.22 },
+      hit: { armL: -0.4, armR: 0.3, lean: 0.4 },
+    },
+    ranged: {
+      rest: { armL: 0.3, armR: 1.4, lean: 0.05 },
+      windUp: { armL: 2.3, armR: 2.1, lean: -0.22 },
+      hit: { armL: 1.5, armR: 0.75, lean: 0.3 },
+    },
+    swarmer: {
+      rest: { armL: 0, armR: 0, lean: 0 },
+      windUp: { armL: 0, armR: 0, lean: -0.5 },
+      hit: { armL: 0, armR: 0, lean: 0.25 },
+    },
+    bruiser: {
+      rest: { armL: 0.15, armR: 0.45, lean: 0.08 },
+      windUp: { armL: 2.2, armR: 3, lean: -0.32 },
+      hit: { armL: 0.6, armR: 0.35, lean: 0.55 },
+    },
+    bossadd: {
+      rest: { armL: 0, armR: 0, lean: 0 },
+      windUp: { armL: 0, armR: 0, lean: -0.6 },
+      hit: { armL: 0, armR: 0, lean: 0.6 },
+    },
+    boss: {
+      rest: { armL: 0.2, armR: 0.55, lean: 0.05 },
+      windUp: { armL: 2, armR: 2.9, lean: -0.25 },
+      hit: { armL: 0.5, armR: 0.2, lean: 0.42 },
+    },
+  },
+} as const;
+
+/** Colours of the figures. Each enemy keeps the hue its kind has in PALETTE, so
+ *  chaser red, steel, crimson, orange and violet still tell them apart. */
+export const FIGURE_COLORS = {
+  shadow: 0x0c0a12,
+  leather: 0x6b4630,
+  wood: 0x7a5636,
+  brass: 0xe0aa48,
+  steel: 0xc4d2de,
+  bone: 0xeadfc4,
+  stone: 0x8d8a94,
+  eyeHot: 0xffd24a,
+  eyeCold: 0x8fe6ff,
+  flame: 0xff8a2c,
+
+  heroCloth: 0x22c9a4,
+  heroTrim: 0x8affe4,
+  heroCape: 0x14806f,
+  heroScarf: 0xffb648,
+  heroTrousers: 0x2b3c4c,
+  heroEyes: 0xeafffa,
+  heroBlade: 0xa8fff0,
+  heroBolt: 0x66d9ff,
+
+  ghoul: 0xf04a5e,
+  ghoulDark: 0x8e2440,
+  plate: 0xaab6c8,
+  plateDark: 0x5d6a80,
+  knightPlume: 0xff4466,
+  robe: 0xb4163a,
+  robeTrim: 0x5e1030,
+  staffOrb: 0xff3c5c,
+  beetle: 0xff5a26,
+  beetleDark: 0x6e2016,
+  beetleGlow: 0xffc24a,
+  ogre: 0xa45fba,
+  ogreDark: 0x6b3a80,
+  ogreBelly: 0xc99ad6,
+  bossPlate: 0x75647c,
+  bossCloth: 0x9c1c30,
+  bossCape: 0xb81c34,
 } as const;
 
 // ============================================================================
@@ -1993,15 +2047,6 @@ export const BOSS = {
  *  the body radius comes from ENEMY_TYPES.boss.radius so the silhouette matches
  *  the collision/clamp footprint. */
 export const BOSS_VFX = {
-  /** Body cylinder height (tall, looming). */
-  bodyHeight: 1.8,
-  /** RENDER-ONLY scale on the body cylinder radius (visual width only) — decouples
-   *  the silhouette from the 1.4 gameplay radius (the hitbox / #37 clamp / slam
-   *  reach), which is deliberately left untouched. The weak-point orbit uses the
-   *  same scale so the marker stays on the slimmed body surface. */
-  bodyRadiusScale: 0.85,
-  /** Head sphere radius. */
-  headRadius: 0.4,
   /** WEAK-SIDE ARC (gimmick #1 tell) — a glowing FLOOR WEDGE spanning the true
    *  BOSS.vulnerableArc (120°), tracking the rotating vulnerableAngle. It replaces the
    *  old tiny orbiting box (which marked a POINT not the arc, occluded behind the body,
@@ -2017,8 +2062,6 @@ export const BOSS_VFX = {
   ringRadius: 1.3,
   /** Floor ring tube thickness. */
   ringTube: 0.12,
-  /** Body emissive intensity. */
-  emissive: 0.55,
   /** Extra scale at the peak of a slam telegraph (grows then strikes). */
   telegraphScale: 0.22,
   /** Weak-arc glow BREATHE: opacity floor↔ceiling the steady glow pulses between (it
