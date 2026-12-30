@@ -403,12 +403,11 @@ export const RIM_LIGHT_POS = {
  * bloom (PR-C). At exposure 1.0 this is visually identical to no tone mapping.
  */
 export const LIGHTING = {
-  /** Ambient fill intensity. Was 0.85 (flat wash) → 0.5 so the key reads as form
-   *  while the emissive self-glow keeps entities legible in shadow (clarity). */
-  ambient: 0.5,
-  /** Warm-white key intensity. Nudged up from 0.6 to keep lit faces punchy under
-   *  the lower ambient. */
-  keyIntensity: 0.68,
+  /** Ambient fill: strong enough that the dark side of a figure still reads. The
+   *  floor takes it too, on top of the light baked into it. */
+  ambient: 0.8,
+  /** Warm-white key intensity: strong enough to give each facet its own tone. */
+  keyIntensity: 1,
   /** Key tint — a barely-warm white, so lit faces feel lit (not clinical) without
    *  shifting the palette. */
   keyColor: 0xfff4e6,
