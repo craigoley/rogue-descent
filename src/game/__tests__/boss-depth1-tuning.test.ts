@@ -27,12 +27,12 @@ describe('Depth-1 boss carve-out (gentle intro)', () => {
     expect(bossDamageForDepth(1)).toBe(BOSS.depth1Damage);
   });
 
-  it('pins the gentle teaching-boss values concretely (HP 140, damage 9 — the feel tune)', () => {
+  it('pins the gentle teaching-boss values concretely (HP 210, damage 8)', () => {
     // Concrete literals (not self-referential) so an accidental drift of the carve-out
-    // constants fails here. Damage was nudged 12 -> 9 (#103 fixed readability; this gives
-    // a fresh player survival headroom to LEARN the weak-side dance). HP is unchanged.
-    expect(BOSS.depth1Health).toBe(140);
-    expect(BOSS.depth1Damage).toBe(9);
+    // constants fails here. HP rose from 140, which fell in about 6 seconds; damage went from
+    // 9 to 8 so that the longer fight still leaves room to learn the weak side.
+    expect(BOSS.depth1Health).toBe(210);
+    expect(BOSS.depth1Damage).toBe(8);
   });
 
   it('createBossState.maxHealth at depth 1 is the gentle value (HP bar / 50% gate source)', () => {
@@ -40,13 +40,13 @@ describe('Depth-1 boss carve-out (gentle intro)', () => {
   });
 });
 
-describe('Depth 2+ is BYTE-IDENTICAL to the unchanged 7c curve', () => {
+describe('Depth 2+ is follows the 7c curve', () => {
   it('depth-2 HP + damage = base × 7c mult (the carve-out does NOT flatten the curve)', () => {
     expect(bossHpForDepth(2)).toBeCloseTo(ENEMY_TYPES.boss.maxHealth * healthMultForDepth(2), 9);
     expect(bossDamageForDepth(2)).toBeCloseTo(ENEMY_TYPES.boss.attackDamage * damageMultForDepth(2), 9);
-    // And concretely: 220 × 1.18 = 259.6, 20 × 1.12 = 22.4 (today's values).
-    expect(bossHpForDepth(2)).toBeCloseTo(259.6, 9);
-    expect(bossDamageForDepth(2)).toBeCloseTo(22.4, 9);
+    // And concretely: 300 × 1.18 = 354, 14 × 1.12 = 15.68 (today's values).
+    expect(bossHpForDepth(2)).toBeCloseTo(354, 9);
+    expect(bossDamageForDepth(2)).toBeCloseTo(15.68, 9);
   });
 
   it('depth 3+ also stays on the curve (only depth 1 is carved out)', () => {
@@ -74,7 +74,7 @@ function placeInRoom(s: GameState, i: number): void {
 }
 
 describe('Spawned depth-1 boss carries the gentle stats', () => {
-  it('the live boss Enemy at depth 1 has HP 140 and damage 9 (overrides applied at spawn)', () => {
+  it('the live boss Enemy at depth 1 has HP 210 and damage 8 (overrides applied at spawn)', () => {
     const s = createGameState(); // depth 1
     expect(s.run.depth).toBe(1);
     for (let i = 1; i < s.rooms.length; i++) if (i !== s.bossRoom) s.rooms[i].phase = 'cleared';
@@ -82,8 +82,8 @@ describe('Spawned depth-1 boss carries the gentle stats', () => {
     update(s, idle(), DT);
     const bossE = s.enemies[s.boss!.slot];
     expect(bossE.type).toBe('boss');
-    expect(bossE.health).toBe(BOSS.depth1Health); // not 220 × 1.0
-    expect(bossE.attackDamage).toBe(BOSS.depth1Damage); // not 20 × 1.0
+    expect(bossE.health).toBe(BOSS.depth1Health); // not 300 × 1.0
+    expect(bossE.attackDamage).toBe(BOSS.depth1Damage); // not 14 × 1.0
     expect(s.boss!.maxHealth).toBe(BOSS.depth1Health); // bar + phase gate agree
   });
 
@@ -95,7 +95,7 @@ describe('Spawned depth-1 boss carries the gentle stats', () => {
     const bossE = s.enemies.find((e) => e.active && e.type === 'boss')!;
     bossE.health = bossHpForDepth(2);
     bossE.attackDamage = bossDamageForDepth(2);
-    expect(bossE.health).toBeCloseTo(259.6, 9);
-    expect(bossE.attackDamage).toBeCloseTo(22.4, 9);
+    expect(bossE.health).toBeCloseTo(354, 9);
+    expect(bossE.attackDamage).toBeCloseTo(15.68, 9);
   });
 });
