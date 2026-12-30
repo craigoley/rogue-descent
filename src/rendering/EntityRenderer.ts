@@ -79,6 +79,7 @@ import {
 import { lerp, type Vec2 } from '../utils/math';
 import { addBossWeapons, buildShape, makeFigure, type BossWeapon, type Figure } from './figures';
 import { advanceGait, attackPose, legSwing, newGait, posesFor, resetGait, walkBob, type Gait, type Pose } from './figureMotion';
+import { DROP_COLOR, POWER_TEXT } from './powerText';
 import { pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
 
 /** The hue of each kind: its glow, and what tells the kinds apart. */
@@ -415,28 +416,6 @@ function drawFireRate(g: CanvasRenderingContext2D, s: number, color: string): vo
   }
 }
 
-/** Per-drop-kind presentation: VERB/system colour + glyph + toast label. The
- *  verb powerups borrow their verb colour (pierce = ranged blue, knockback =
- *  melee orange); the three DASH powerups share the dash magenta and differ by
- *  glyph; health keeps its own green. */
-const DROP_COLOR: Record<PickupKind, number> = {
-  health: PALETTE.pickupHealth,
-  melee: PALETTE.melee,
-  ranged: PALETTE.projectile,
-  pierce: PALETTE.projectile,
-  knockback: PALETTE.melee,
-  extraCharge: PALETTE.dash,
-  fasterRecharge: PALETTE.dash,
-  dashStrike: PALETTE.dash,
-  lifesteal: PALETTE.lifesteal,
-  burn: PALETTE.enemyBurning,
-  chain: PALETTE.chainArc,
-  crit: PALETTE.crit,
-  freeze: PALETTE.enemyFrozen,
-  fireRate: PALETTE.fireRate,
-  maxHp: PALETTE.maxHp,
-  damageReduction: PALETTE.armor,
-};
 const DROP_GLYPH: Record<PickupKind, (g: CanvasRenderingContext2D, s: number, color: string) => void> = {
   health: drawCross,
   melee: drawSword,
@@ -454,24 +433,6 @@ const DROP_GLYPH: Record<PickupKind, (g: CanvasRenderingContext2D, s: number, co
   fireRate: drawFireRate,
   maxHp: drawCross, // +HP-capacity — the medical cross (toast label disambiguates from health)
   damageReduction: drawShield,
-};
-const DROP_LABEL: Record<PickupKind, string> = {
-  health: '+HP',
-  melee: 'MELEE',
-  ranged: 'RANGED',
-  pierce: 'PIERCE',
-  knockback: 'KNOCKBACK',
-  extraCharge: 'EXTRA DASH',
-  fasterRecharge: 'FAST DASH',
-  dashStrike: 'DASH STRIKE',
-  lifesteal: 'LIFESTEAL',
-  burn: 'BURN',
-  chain: 'CHAIN',
-  crit: 'CRIT',
-  freeze: 'FREEZE',
-  fireRate: 'FIRE RATE',
-  maxHp: 'MAX HP',
-  damageReduction: 'ARMOR',
 };
 const DROP_KINDS: PickupKind[] = [
   'health',
@@ -881,7 +842,7 @@ export class EntityRenderer {
     // independently). One shared texture per kind, swapped onto a toast on fire. ---
     this.toastTex = {} as Record<PickupKind, CanvasTexture>;
     for (const kind of DROP_KINDS) {
-      const t = textTexture(DROP_LABEL[kind], cssHex(DROP_COLOR[kind]));
+      const t = textTexture(POWER_TEXT[kind].name, cssHex(DROP_COLOR[kind]));
       this.toastTex[kind] = t.tex;
       this.toastAspect = t.aspect; // identical for all (fixed 256x64 canvas)
     }

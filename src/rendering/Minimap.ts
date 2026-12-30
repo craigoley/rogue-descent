@@ -31,7 +31,7 @@ export class Minimap {
   private rooms: Rect[] = [];
   private tileSize = 1;
   private scale = 1; // CSS px per tile
-  private originX = 0; // centring offset, CSS px
+  private originX = 0; // the floor's corner from the map's centre, CSS px
   private originY = 0;
 
   constructor(container: HTMLElement) {
@@ -68,9 +68,10 @@ export class Minimap {
     const room = state.room;
     this.tileSize = room.tileSize;
     const inner = MINIMAP.size - MINIMAP.padding * 2;
-    this.scale = Math.min(inner / room.tilesX, inner / room.tilesY);
-    this.originX = (MINIMAP.size - room.tilesX * this.scale) / 2;
-    this.originY = (MINIMAP.size - room.tilesY * this.scale) / 2;
+    // Turned an eighth like the camera's view, the floor is (w + h) / √2 across.
+    this.scale = (inner * Math.SQRT2) / (room.tilesX + room.tilesY);
+    this.originX = (-room.tilesX * this.scale) / 2;
+    this.originY = (-room.tilesY * this.scale) / 2;
     // Deterministic regeneration of the same seed yields the same rooms as the
     // live floor — read-only, used only for the rect metadata.
     this.rooms = generateDungeon(state.seed).rooms;
@@ -81,6 +82,8 @@ export class Minimap {
     g.fillStyle = MINIMAP.colors.bg;
     g.fillRect(0, 0, MINIMAP.size, MINIMAP.size);
 
+    g.save();
+    this.turn(g);
     // Walkable footprint (rooms + corridors) from the ACTUAL floor grid.
     g.fillStyle = MINIMAP.colors.corridor;
     for (let ty = 0; ty < room.tilesY; ty++) {
@@ -95,6 +98,8 @@ export class Minimap {
     for (const r of this.rooms) {
       g.fillRect(this.originX + r.x * s, this.originY + r.y * s, r.w * s, r.h * s);
     }
+
+    g.restore();
 
     // Border (painted from the constant so CSS stays colour-literal-free).
     g.strokeStyle = MINIMAP.colors.border;
@@ -111,6 +116,8 @@ export class Minimap {
     ctx.clearRect(0, 0, MINIMAP.size, MINIMAP.size);
     ctx.drawImage(this.staticCanvas, 0, 0, MINIMAP.size, MINIMAP.size);
 
+    ctx.save();
+    this.turn(ctx);
     const p = state.player;
     const wx = lerp(p.prevX, p.x, alpha);
     const wy = lerp(p.prevY, p.y, alpha);
@@ -157,6 +164,13 @@ export class Minimap {
     ctx.beginPath();
     ctx.arc(this.originX + tx * s, this.originY + ty * s, MINIMAP.dotRadius, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  /** Turn the drawing like the camera's view, so up on the map is up on the screen. */
+  private turn(g: CanvasRenderingContext2D): void {
+    g.translate(MINIMAP.size / 2, MINIMAP.size / 2);
+    g.rotate(Math.PI / 4);
   }
 }
 

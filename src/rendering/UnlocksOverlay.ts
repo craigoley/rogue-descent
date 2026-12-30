@@ -13,6 +13,17 @@
 import { loadMeta, unlockProgress, type UnlockRow } from '../state/Meta';
 import { CSS_PALETTE } from '../utils/constants';
 
+/** One row per unlock: a second way to earn the same thing joins the first one's hint. */
+export function oneRowEach(rows: readonly UnlockRow[]): UnlockRow[] {
+  const out: UnlockRow[] = [];
+  for (const row of rows) {
+    const same = out.find((r) => r.id === row.id);
+    if (same) same.hint += `. ${row.hint}`;
+    else out.push({ ...row });
+  }
+  return out;
+}
+
 export class UnlocksOverlay {
   private readonly root: HTMLDivElement;
   private readonly list: HTMLDivElement;
@@ -63,7 +74,7 @@ export class UnlocksOverlay {
 
   /** Rebuild from the persisted meta (always-fresh progress) and show. */
   show(): void {
-    this.list.replaceChildren(...unlockProgress(loadMeta()).map((row) => this.makeRow(row)));
+    this.list.replaceChildren(...oneRowEach(unlockProgress(loadMeta())).map((row) => this.makeRow(row)));
     this.root.classList.add('is-visible');
     this.open = true;
   }

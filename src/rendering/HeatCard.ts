@@ -35,7 +35,7 @@ export class HeatCard {
 
     const sub = document.createElement('div');
     sub.className = 'run-start-sub';
-    sub.textContent = `Author your challenge — harder enemies, never a weaker you. Win at Heat ${HEAT.fireRateRewardHeat}+ to unlock Fire Rate.`;
+    sub.textContent = `Make the enemies harder. You stay as strong as you are. Win at Heat ${HEAT.fireRateRewardHeat}+ to unlock Fire Rate.`;
 
     this.list = document.createElement('div');
     this.list.className = 'run-start-list';

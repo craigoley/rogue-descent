@@ -91,9 +91,9 @@ export class Controls {
     // Desktop now advertises RIGHT-CLICK melee (J still works as a fallback but
     // is no longer the taught binding — both attacks sit on the mouse hand).
     this.hint = document.createElement('div');
-    this.hint.className = 'touch-hint';
+    this.hint.className = isTouch ? 'touch-hint is-touch' : 'touch-hint';
     this.hint.textContent = isTouch
-      ? 'Left: MOVE   ·   Right: AIM'
+      ? 'Drag here to MOVE'
       : 'WASD move · Mouse aim · L-click FIRE · R-click MELEE · Space DASH';
     target.appendChild(this.hint);
 

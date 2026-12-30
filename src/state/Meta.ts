@@ -82,7 +82,7 @@ export const UNLOCKS: readonly UnlockDef[] = [
   {
     id: 'freeze',
     label: 'Freeze',
-    description: 'Your direct hits slow the enemies they strike.',
+    description: 'A new power: your hits slow enemies down.',
     statKey: 'bossKills',
     target: 1,
     binary: true,
@@ -90,8 +90,8 @@ export const UNLOCKS: readonly UnlockDef[] = [
   },
   {
     id: 'armored-chaser',
-    label: 'Armored Chaser',
-    description: 'A tougher, plated chaser variant joins the deeper floors.',
+    label: 'New foe: the Knight',
+    description: 'An enemy in heavy armor joins the deeper floors.',
     statKey: 'deepestDepth',
     target: 3,
     binary: false,
@@ -100,11 +100,11 @@ export const UNLOCKS: readonly UnlockDef[] = [
   {
     id: 'fireRate',
     label: 'Fire Rate',
-    description: 'A new upgrade track that speeds up your ranged fire.',
+    description: 'A new power: you shoot faster.',
     statKey: 'wildfireKills',
     target: 30,
     binary: false,
-    hint: 'Land 30 wildfire kills (chain-spread burn)',
+    hint: 'Kill 30 enemies with fire that CHAIN carried to them',
   },
   // META L3 — the Heat REWARD: an ALTERNATE path to the SAME fireRate content, proving
   // the L3→L1 loop (crank Heat → earn variety). A second row for the same id is fine —

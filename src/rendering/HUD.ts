@@ -12,6 +12,7 @@
  */
 
 import type { GameState } from '../game/GameState';
+import type { BossGimmick } from '../game/Boss';
 import type { RoomEncounter } from '../game/Encounter';
 import { isoRotate, type InputIntent } from '../game/Input';
 import { isSolid } from '../game/Room';
@@ -27,6 +28,8 @@ import {
 import { loadBest } from '../state/Best';
 import type { SceneManager } from './SceneManager';
 import { Minimap } from './Minimap';
+import { PickupInfo } from './PickupInfo';
+import { themeForDepth } from './floorTheme';
 import { nearestLiveEnemyInRoom } from './softlock';
 import { playerRoomIndex } from '../game/Encounter';
 import { depthFadeAction, shouldFadeTitle } from './depthFade';
@@ -69,6 +72,14 @@ function setChipLevel(c: LevelChip, level: number, now: number, reduceMotion: bo
   c.chip.classList.toggle('is-flaring-scale', flaring && !reduceMotion); // the pop (motion — gated)
   for (let i = 0; i < c.pips.length; i++) c.pips[i].classList.toggle('is-filled', i < level);
 }
+
+/** The name of each boss, by its fight. The first floors add how to hurt it. */
+const BOSS_NAME: Record<BossGimmick, string> = {
+  positioning: 'THE GATEKEEPER',
+  adds: 'THE BONE CALLER',
+  knockback: 'THE HEADSMAN',
+  final: 'THE LAST KING',
+};
 
 const f2 = (n: number): string => n.toFixed(2);
 /** Format an NDC screen delta and tag the dominant visual direction. */
@@ -133,13 +144,19 @@ export class HUD {
   private reduceMotion = false;
   // Boss HP bar (Phase 8): top-centre, shown only while a boss lives.
   private readonly bossWrap: HTMLDivElement;
+  private readonly bossLabel: HTMLDivElement;
+  private readonly bossTip: HTMLDivElement;
   private readonly bossFill: HTMLDivElement;
+  private readonly pickupInfo: PickupInfo;
   private readonly bossPhaseMark: HTMLDivElement;
   private readonly dashPips: HTMLDivElement[] = [];
   private readonly dashPipFills: HTMLDivElement[] = [];
   /** The "DEPTH N" center announce (child of `.hud-arrival`) — shown on every floor's
    *  arrival, faded on leaving the entry room. Re-shows per floor (prevDepth/depthFaded). */
   private readonly depthAnnounceEl: HTMLDivElement;
+  /** Under the depth: the name of this stretch, and on the first floor the goal. */
+  private readonly placeEl: HTMLDivElement;
+  private readonly goalEl: HTMLDivElement;
   /** The "ROGUE DESCENT" title (child of `.hud-arrival`) — a one-time game-start
    *  centerpiece (floor 1 only; display:none on later floors), faded on leaving the
    *  entry room via the titleFaded latch below. */
@@ -232,7 +249,12 @@ export class HUD {
     this.depthAnnounceEl = document.createElement('div');
     this.depthAnnounceEl.className = 'hud-arrival-depth';
     this.depthAnnounceEl.textContent = 'DEPTH 1';
-    arrival.append(this.titleEl, this.wonBadgeEl, this.depthAnnounceEl);
+    this.placeEl = document.createElement('div');
+    this.placeEl.className = 'hud-arrival-place';
+    this.goalEl = document.createElement('div');
+    this.goalEl.className = 'hud-arrival-goal';
+    this.goalEl.textContent = `Clear the rooms. Slay the boss. A king waits on floor ${HEAT.unlockDepth}.`;
+    arrival.append(this.titleEl, this.wonBadgeEl, this.depthAnnounceEl, this.placeEl, this.goalEl);
     container.appendChild(arrival);
 
     // Combat HUD (always on): labelled health bar + dash-readiness bar.
@@ -283,9 +305,8 @@ export class HUD {
     dashRow.append(dashLabel, pips);
     bars.appendChild(dashRow);
 
-    // Active-powerup chips (#30, #9 leveled) — always visible so the held build
-    // reads at a glance (powerups persist across descent). Dimmed when level 0,
-    // lit when held; each carries up to POWERUP_MAX_LEVEL pips (filled = level) so
+    // Active-powerup chips (#30, #9 leveled) — the held build at a glance (powerups
+    // persist across descent). A chip appears with its first level; each carries up to POWERUP_MAX_LEVEL pips (filled = level) so
     // the TIER reads (reusing the dash-pip idiom). Colour = the verb language
     // (melee/knockback orange, ranged/pierce blue).
     const powersRow = document.createElement('div');
@@ -349,9 +370,11 @@ export class HUD {
     this.bossWrap = document.createElement('div');
     this.bossWrap.className = 'hud-boss';
     this.bossWrap.style.display = 'none';
-    const bossLabel = document.createElement('div');
-    bossLabel.className = 'hud-boss-label';
-    bossLabel.textContent = 'BOSS';
+    this.bossLabel = document.createElement('div');
+    this.bossLabel.className = 'hud-boss-label';
+    this.bossTip = document.createElement('div');
+    this.bossTip.className = 'hud-boss-tip';
+    this.bossTip.textContent = 'Only its glowing side can be hurt';
     const bossTrack = document.createElement('div');
     bossTrack.className = 'hud-boss-track';
     this.bossFill = document.createElement('div');
@@ -359,8 +382,10 @@ export class HUD {
     this.bossPhaseMark = document.createElement('div');
     this.bossPhaseMark.className = 'hud-boss-phase-mark';
     bossTrack.append(this.bossFill, this.bossPhaseMark);
-    this.bossWrap.append(bossLabel, bossTrack);
+    this.bossWrap.append(this.bossLabel, bossTrack, this.bossTip);
     container.appendChild(this.bossWrap);
+
+    this.pickupInfo = new PickupInfo(container);
 
     if (!this.debug) return;
 
@@ -376,6 +401,12 @@ export class HUD {
     }
 
     container.appendChild(panel);
+  }
+
+  /** Reduce-motion: the arrival words come and go at once instead of fading. */
+  private setDepthTransition(): void {
+    if (!this.reduceMotion) return;
+    for (const el of [this.depthAnnounceEl, this.placeEl, this.goalEl]) el.style.transition = 'none';
   }
 
   /** One labelled slider bound to a TUNING field. Writes live on input. */
@@ -687,6 +718,10 @@ export class HUD {
     const boss = state.boss;
     const bossE = boss ? state.enemies[boss.slot] : null;
     if (boss && bossE && bossE.active) {
+      if (this.bossWrap.style.display === 'none') {
+        this.bossLabel.textContent = BOSS_NAME[boss.gimmick];
+        this.bossTip.style.display = state.run.depth <= HUD_UI.bossTipDepth ? '' : 'none';
+      }
       this.bossWrap.style.display = '';
       const frac = Math.max(0, bossE.health) / boss.maxHealth;
       this.bossFill.style.width = `${(frac * 100).toFixed(1)}%`;
@@ -711,6 +746,7 @@ export class HUD {
     // The badge only ever shows when hasWon (a fresh save never shows it → baseline clean).
     const onTitleFloor = state.run.depth <= 1;
     this.titleEl.style.display = onTitleFloor ? '' : 'none';
+    this.goalEl.style.display = onTitleFloor ? '' : 'none';
     this.wonBadgeEl.style.display = this.hasWon && onTitleFloor ? '' : 'none';
     if (shouldFadeTitle(leftEntryRoom, this.titleFaded)) {
       this.titleFaded = true;
@@ -727,17 +763,18 @@ export class HUD {
     const depthChanged = state.run.depth !== this.prevDepth;
     switch (depthFadeAction(depthChanged, leftEntryRoom, this.depthFaded)) {
       case 'show': // new floor's arrival (entry room) → display "DEPTH N" + re-arm
-        if (this.reduceMotion) this.depthAnnounceEl.style.transition = 'none'; // instant (matches #99)
+        this.setDepthTransition();
         // W=8 climax: the win-depth announces "FINAL DESCENT" (not "DEPTH 8") to prime
         // the climactic final-boss floor — same announce machinery, just the string.
         this.depthAnnounceEl.textContent =
           state.run.depth >= HEAT.unlockDepth ? 'FINAL DESCENT' : `DEPTH ${state.run.depth}`;
-        this.depthAnnounceEl.classList.remove('is-faded');
+        this.placeEl.textContent = themeForDepth(state.run.depth).name;
+        for (const el of [this.depthAnnounceEl, this.placeEl, this.goalEl]) el.classList.remove('is-faded');
         this.depthFaded = false;
         break;
       case 'fade': // left the entry room → fade out (pre-combat)
-        if (this.reduceMotion) this.depthAnnounceEl.style.transition = 'none'; // instant (matches #99)
-        this.depthAnnounceEl.classList.add('is-faded');
+        this.setDepthTransition();
+        for (const el of [this.depthAnnounceEl, this.placeEl, this.goalEl]) el.classList.add('is-faded');
         this.depthFaded = true;
         break;
     }
@@ -758,6 +795,8 @@ export class HUD {
     setChipLevel(this.fireRateChip, state.player.fireRateLevel, chipNow, this.reduceMotion);
     setChipLevel(this.maxHpChip, state.player.hpLevel, chipNow, this.reduceMotion);
     setChipLevel(this.armorChip, state.player.drLevel, chipNow, this.reduceMotion);
+
+    this.pickupInfo.update(state, chipNow);
 
     // Minimap (always on) — rebuilds itself on floor-change (seed change).
     this.minimap.update(state, alpha);
