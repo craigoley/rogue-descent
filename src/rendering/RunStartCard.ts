@@ -10,12 +10,9 @@
  * pre-selected (meta.runStart) for a quick, deliberate confirm.
  */
 
+import type { PickupKind } from '../game/Pickup';
 import { CSS_PALETTE } from '../utils/constants';
-
-/** 'fireRate' → 'Fire Rate', 'burn' → 'Burn', 'extraCharge' → 'Extra Charge'. */
-function labelize(kind: string): string {
-  return kind.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
-}
+import { POWER_TEXT } from './powerText';
 
 export class RunStartCard {
   private readonly root: HTMLDivElement;
@@ -40,7 +37,7 @@ export class RunStartCard {
 
     const sub = document.createElement('div');
     sub.className = 'run-start-sub';
-    sub.textContent = 'Steer this run — your pick drops more often and arrives first.';
+    sub.textContent = 'Pick a power: it comes first, and more often.';
 
     this.list = document.createElement('div');
     this.list.className = 'run-start-list';
@@ -55,10 +52,11 @@ export class RunStartCard {
   offer(kinds: readonly string[], current: string | null, onChoose: (lean: string | null) => void): void {
     this.onChoose = onChoose;
     const rows: HTMLButtonElement[] = [];
-    // "No Lean" first — the purist / decline path (= today exactly).
-    rows.push(this.makeRow(null, 'No Lean', 'Pure RNG — no steering.', current === null));
+    // "No lean" first: all powers equally likely.
+    rows.push(this.makeRow(null, 'NO LEAN', 'All powers equally likely', current === null));
     for (const k of kinds) {
-      rows.push(this.makeRow(k, labelize(k), '', current === k));
+      const text = POWER_TEXT[k as PickupKind];
+      rows.push(this.makeRow(k, text.name, text.what, current === k));
     }
     this.list.replaceChildren(...rows);
     this.root.classList.add('is-visible');
@@ -83,8 +81,9 @@ export class RunStartCard {
       e.stopPropagation();
       this.choose(lean);
     };
+    // Only `click`: on a phone the list is longer than the screen, and a row that
+    // answers to `touchstart` is picked by the finger that wanted to scroll.
     row.addEventListener('click', fire);
-    row.addEventListener('touchstart', fire, { passive: false });
     return row;
   }
 

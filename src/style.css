@@ -980,6 +980,7 @@ body {
   gap: 7px;
 }
 .run-start-row {
+  font-family: inherit;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -1009,8 +1010,9 @@ body {
   font-size: clamp(13px, 3.6vw, 16px);
 }
 .run-start-row-note {
-  font-size: clamp(10px, 2.8vw, 12px);
-  opacity: 0.7;
+  font-size: clamp(11px, 3vw, 13px);
+  text-align: right;
+  opacity: 0.8;
 }
 
 /* HEAT card (meta L3) — reuses the run-start modal frame; rows carry a +/- rank
@@ -1137,10 +1139,11 @@ body {
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  background: rgba(10, 10, 18, 0.85);
+  background: rgba(10, 10, 18, 0.97);
   border: 1px solid rgba(51, 255, 204, 0.25);
   border-radius: 6px;
   user-select: none;
+  z-index: 6; /* over the arrival words and the boss bar */
 }
 .hud-settings-panel.is-open {
   display: flex;
