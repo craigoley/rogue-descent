@@ -11,10 +11,6 @@
 /** Dungeon palette as 0xRRGGBB numbers for the three.js / rendering layer. */
 export const PALETTE = {
   background: 0x0a0a12,
-  floor: 0x1b1b2e,
-  floorLine: 0x2c2c4a,
-  wall: 0x35356a,
-  wallTop: 0x4a4a8c,
   player: 0x33ffcc,
   accent: 0xff3366,
   // Combat (Phase 2).
@@ -340,6 +336,10 @@ export const CAMERA = {
    * (14) so the follow actually scrolls — the room edges move past the player.
    */
   viewSize: 6,
+  /** Least HALF-WIDTH of the view, world units. A portrait phone is so narrow that
+   *  viewSize alone showed under six tiles across, and enemies in a 6-tile room stood
+   *  off screen. When the aspect gives less than this, the whole view zooms out. */
+  minHalfWidth: 4.4,
   /** Horizontal offset along world x. Equal to offsetZ => 45° camera yaw. */
   offsetX: 20,
   /** Height above the floor plane (sets the pitch together with offsetX/offsetZ). */
@@ -1474,7 +1474,11 @@ export const BARRIER = {
   /** Pooled barrier boxes (>= max doorway cells of any single room). */
   renderMax: 48,
   /** Translucency of the barrier. */
-  opacity: 0.4,
+  opacity: 0.62,
+  /** Bar height, thickness and distance from the cell centre (in tiles). */
+  height: 0.95,
+  barRadius: 0.06,
+  barOffset: 0.25,
 } as const;
 
 /** Hit-spark particles (pure, deterministic spread — no RNG in the sim). */
@@ -1779,9 +1783,6 @@ export const DUNGEON = {
   maxRooms: 16,
   /** Default floor seed used at startup. */
   defaultSeed: 1,
-  /** Max wall boxes the renderer pools. Floors whose border-wall count exceeds
-   *  this are rendered truncated and a warning is logged (see DungeonRenderer). */
-  wallRenderMax: 2400,
 } as const;
 
 /**
@@ -2026,4 +2027,98 @@ export const BOSS_VFX = {
   weakArcOpacityMax: 0.88,
   /** Weak-arc breathe rate (per-ms frequency for performance.now()). */
   weakArcPulseRate: 0.006,
+} as const;
+
+// ============================================================================
+// THE LOOK OF A FLOOR (render-only). The floor is one merged mesh whose light is
+// baked into vertex colours when the floor is built, so lamps cost nothing per
+// frame. See src/rendering/dungeonMesh.ts (pure) and DungeonRenderer.ts.
+// ============================================================================
+
+/** The colours and air of one stretch of the descent. Stone stays DARK and low in
+ *  saturation: bright, saturated colour belongs to the hero, enemies and drops. */
+export interface FloorTheme {
+  name: string;
+  /** First depth that uses this theme. */
+  fromDepth: number;
+  /** The void around the floor. */
+  background: number;
+  floor: number;
+  wall: number;
+  wallTop: number;
+  /** Thin worn edge along the top of a wall. */
+  trim: number;
+  /** Lamp glass + the light it bakes onto the stone. */
+  lamp: number;
+  /** Drifting specks. */
+  mote: number;
+  /** Vertical speed of the specks, world units/sec (negative falls). */
+  moteRise: number;
+}
+
+/** In order of depth. The last one is the final boss's floor (HEAT.unlockDepth). */
+export const FLOOR_THEMES: readonly FloorTheme[] = [
+  { name: 'THE CRYPT', fromDepth: 1, background: 0x07070f, floor: 0x4a4a68, wall: 0x4b4b78, wallTop: 0x6a6a9c, trim: 0x9a9ad0, lamp: 0x6f9bff, mote: 0x8fb0ff, moteRise: 0.12 },
+  { name: 'THE OVERGROWTH', fromDepth: 3, background: 0x050b09, floor: 0x47564a, wall: 0x43604f, wallTop: 0x5d8066, trim: 0x94b88c, lamp: 0x9be07a, mote: 0xb8f090, moteRise: 0.2 },
+  { name: 'THE FOUNDRY', fromDepth: 5, background: 0x0d0706, floor: 0x5a4c48, wall: 0x6a4c44, wallTop: 0x8a665a, trim: 0xc29a84, lamp: 0xff8038, mote: 0xff9a50, moteRise: 0.9 },
+  { name: 'THE FROST VAULT', fromDepth: 7, background: 0x050a10, floor: 0x5a6c7c, wall: 0x5a7288, wallTop: 0x86a2b8, trim: 0xc8dcec, lamp: 0x9adcff, mote: 0xe4f4ff, moteRise: -0.5 },
+  { name: 'THE LAST THRONE', fromDepth: 8, background: 0x090406, floor: 0x50424c, wall: 0x56404e, wallTop: 0x7a5a68, trim: 0xd0a468, lamp: 0xffb45a, mote: 0xffcc80, moteRise: 0.35 },
+];
+
+export const DUNGEON_LOOK = {
+  /** Height of a wall BEHIND a floor, seen from the camera. */
+  wallTall: 1.7,
+  /** Height of a wall in FRONT of a floor. Low, so it can never hide the hero, an
+   *  enemy or a wind-up behind it. */
+  wallLow: 0.32,
+  /** How far the outer walls run down into the void, world units. */
+  drop: 5,
+  /** Width of the worn edge on top of a wall and its lift above the top. */
+  trimWidth: 0.07,
+  trimLift: 0.004,
+  /** Stone-to-stone brightness variation (plus or minus). */
+  tileVariation: 0.09,
+  /** Light left in a floor corner that touches walls (1 = no shading). */
+  cornerShade: 0.5,
+  /** Light left at the foot of a wall. */
+  wallFootShade: 0.55,
+  /** Lamps: least distance between two, world units; reach and strength of the glow. */
+  lampSpacing: 5,
+  lampReach: 4.6,
+  lampStrength: 2.4,
+  /** Lamp body: height on the wall, size, distance from the wall face. */
+  lampHeight: 1.05,
+  lampSize: 0.17,
+  lampProud: 0.1,
+  /** Glow of the lamp glass. Above BLOOM.threshold, so it blooms. */
+  lampGlow: 1.7,
+  /** Light around the hero: full inside `near`, down to `far` light at `farDist`. */
+  heroLight: 1.25,
+  farLight: 0.5,
+  nearDist: 2.5,
+  farDist: 11,
+  /** Ambient light on the floor before lamps. */
+  baseLight: 0.62,
+  /** Edge length of the generated stone textures, px, and the tiles they span. */
+  textureSize: 512,
+  textureTiles: 4,
+  /** Floor markings under the spawn and in the boss room. */
+  sigilOpacity: 0.4,
+  sigilY: 0.012,
+  spawnSigilRadius: 1.6,
+  bossSigilRadius: 2.7,
+} as const;
+
+/** Drifting specks around the hero (one draw call). */
+export const MOTES = {
+  count: 90,
+  /** Side and height of the box they live in, world units. */
+  box: 22,
+  height: 5,
+  /** On-screen size in CSS px, and peak opacity. */
+  size: 2.6,
+  opacity: 0.55,
+  /** Sideways sway, world units, and its rate, radians/sec. */
+  sway: 0.5,
+  swayRate: 0.6,
 } as const;

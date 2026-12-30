@@ -27,7 +27,16 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { GameState } from '../game/GameState';
-import { BLOOM, CAMERA, KEY_LIGHT_POS, LIGHTING, PALETTE, RIM_LIGHT_POS, TUNING } from '../utils/constants';
+import {
+  BLOOM,
+  CAMERA,
+  KEY_LIGHT_POS,
+  LIGHTING,
+  PALETTE,
+  RIM_LIGHT_POS,
+  TUNING,
+  type FloorTheme,
+} from '../utils/constants';
 import { deadZoneFollow, lerp, type Vec2 } from '../utils/math';
 
 /** Bloom quality / auto-downgrade tier. 'off' bypasses the composer (the exact
@@ -90,6 +99,11 @@ export class SceneManager {
     this.initBloom();
     this.resize();
     window.addEventListener('resize', this.resize);
+  }
+
+  /** Take over the void colour of the floor that was just built. */
+  setTheme(theme: FloorTheme): void {
+    (this.scene.background as Color).setHex(theme.background);
   }
 
   /** Build the post chain: RenderPass (scene → linear RT) → UnrealBloom (threshold
@@ -249,7 +263,8 @@ export class SceneManager {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     const aspect = w / h;
-    const v = CAMERA.viewSize;
+    // A narrow (portrait) screen zooms out until it shows CAMERA.minHalfWidth.
+    const v = Math.max(CAMERA.viewSize, CAMERA.minHalfWidth / aspect);
     // Shift the frustum window up by frameBiasY*v so the focus (player) renders
     // BELOW screen centre — a pure vertical pan of the orthographic image. The
     // view direction / up vector are untouched, so the iso ANGLE is preserved.

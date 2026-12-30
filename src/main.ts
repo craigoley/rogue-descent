@@ -93,7 +93,7 @@ const settings: Settings = loadSettings();
 const controls = new Controls(app);
 const scene = new SceneManager(app);
 const dungeon = new DungeonRenderer(scene.scene);
-dungeon.build(game.room);
+scene.setTheme(dungeon.build(game));
 const entities = new EntityRenderer(scene.scene);
 const hud = new HUD(app, loadMeta().hasWon); // W=8 climax — surface the won-badge if ever won
 
@@ -191,6 +191,7 @@ window.addEventListener('keydown', unlockAudio);
 // relabels their controls. Render/state only — the sim is unaware.
 hud.setReduceMotion(settings.reduceMotion); // apply the persisted setting at startup
 entities.setReduceMotion(settings.reduceMotion); // ...and to the chest idle motion
+dungeon.setReduceMotion(settings.reduceMotion); // ...and to the drifting specks
 
 const settingsBtn = document.createElement('button');
 settingsBtn.className = 'hud-settings-btn';
@@ -243,6 +244,7 @@ motionRow.addEventListener('pointerdown', (e) => {
   settings.reduceMotion = !settings.reduceMotion;
   hud.setReduceMotion(settings.reduceMotion);
   entities.setReduceMotion(settings.reduceMotion);
+  dungeon.setReduceMotion(settings.reduceMotion);
   saveSettings(settings);
   refreshMotion();
 });
@@ -412,7 +414,7 @@ function frame(nowMs: number): void {
   // -> rebuild the 3D floor + re-frame the camera. Single rebuild authority for
   // every floor transition (also closes the 8a gap where descent didn't rebuild).
   if (game.seed !== builtSeed) {
-    dungeon.build(game.room);
+    scene.setTheme(dungeon.build(game));
     scene.snapFocus(game.spawn.x, game.spawn.y);
     logFloor(game.seed);
     builtSeed = game.seed;
@@ -426,6 +428,7 @@ function frame(nowMs: number): void {
       ? 0
       : (game.shakeTimer / SHAKE.duration) * TUNING.shake;
   scene.setShake(shake);
+  dungeon.sync(game, alpha, dt);
   entities.sync(game, alpha, controls.intent);
   audioMgr.sync(game); // diff state -> play combat SFX (side-effect only)
   scene.updateFollow(game, alpha, dt);

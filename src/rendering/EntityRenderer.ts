@@ -40,6 +40,7 @@ import {
   SpriteMaterial,
   TorusGeometry,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameState } from '../game/GameState';
 import { aimDirection } from '../game/Combat';
 import type { InputIntent } from '../game/Input';
@@ -905,7 +906,15 @@ export class EntityRenderer {
     }
 
     // --- Locked-door barriers (pooled; shared translucent material) ---
-    const barGeo = new BoxGeometry(ROOM.tileSize, ROOM.wallHeight, ROOM.tileSize);
+    // Each cell is a small grid of glowing bars over a lit floor patch: it reads as
+    // "shut" and, unlike a solid block, never hides what stands behind it.
+    const barParts: BufferGeometry[] = [];
+    const o = ROOM.tileSize * BARRIER.barOffset;
+    for (const [bx, bz] of [[-o, -o], [-o, o], [o, -o], [o, o]]) {
+      barParts.push(new CylinderGeometry(BARRIER.barRadius, BARRIER.barRadius, BARRIER.height, 6).translate(bx, BARRIER.height / 2, bz));
+    }
+    barParts.push(new BoxGeometry(ROOM.tileSize, 0.02, ROOM.tileSize).translate(0, 0.01, 0));
+    const barGeo = mergeGeometries(barParts);
     const barMat = new MeshBasicMaterial({
       color: PALETTE.barrier,
       transparent: true,
@@ -1292,7 +1301,7 @@ export class EntityRenderer {
       for (let i = 0; i < n; i++) {
         const c = cells[i];
         const m = this.barriers[i];
-        m.position.set((c.tx + 0.5) * ts, ROOM.wallHeight / 2, (c.ty + 0.5) * ts);
+        m.position.set((c.tx + 0.5) * ts, 0, (c.ty + 0.5) * ts);
         m.visible = true;
       }
     }
