@@ -1,0 +1,33 @@
+- id: ROGUEDESCENT-T4
+  title: "saved data: a damaged settings or best-floor value falls back to its default"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  priority: 2
+  files:
+    - src/state/Settings.ts
+    - src/state/Best.ts
+    - src/state/__tests__/Settings.test.ts
+    - src/state/__tests__/best.test.ts
+  design: |
+    loadSettings() copies whatever the stored object holds over the defaults, so `{"muted":"false"}` mutes the game, since a
+    text is true, and a stored list puts its positions into the settings. loadBest() takes any number, so a stored -3
+    or 2.5 is shown on the end screen as the deepest floor.
+    1. loadSettings() takes `muted` and `reduceMotion` from the stored object only when each is a boolean, and nothing else.
+    2. loadBest() takes `depth` only when it is a whole number of 0 or more (Number.isInteger).
+    Add the new tests to the existing test files and change no test that is there.
+    INVARIANT good-save-kept: a save that the game wrote itself loads exactly as before.
+  acceptance:
+    - claim: "A setting with the wrong type falls back to its default, and the other one is kept."
+      proof: "unit test: ROGUEDESCENT-T4 a setting of the wrong type falls back and the other is kept"
+    - claim: "A deepest floor that no run can reach reads as none."
+      proof: "unit test: ROGUEDESCENT-T4 a deepest floor below zero or between two floors reads as none"
+    - claim: "invariant:good-save-kept a save that the game wrote loads as before."
+      proof: "unit test: ROGUEDESCENT-T4 a save the game wrote loads as it was"
+  rationale: |
+    Roadmap goal 5 (decided): what was earned stays through damaged storage.
+    Settled by lookup: does the third store have this fault? -> no; loadMeta() in src/state/Meta.ts checks each value's type.

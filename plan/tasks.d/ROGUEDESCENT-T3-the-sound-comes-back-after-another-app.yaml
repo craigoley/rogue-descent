@@ -1,0 +1,44 @@
+- id: ROGUEDESCENT-T3
+  title: "sound: after a call, a locked screen or another app, the next tap brings it back"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  priority: 1
+  files:
+    - src/audio/AudioEngine.ts
+    - src/audio/__tests__/audioWake.test.ts
+  design: |
+    When a player on an iPhone leaves the page or turns the screen off, Safari puts the audio context in the state
+    "interrupted", and the page has to resume it. The game never does. `unlockAudio` in src/main.ts removes its two
+    listeners at the first touch, and resume() in src/audio/AudioEngine.ts acts only on the state 'suspended'.
+    The first touch has a gap too: a finger's pointerdown does not unlock sound, but its pointerup and touchend do.
+    All of the change is in src/audio/AudioEngine.ts:
+    1. A private `wake()`: when the context exists and its state is not 'running', call ctx.resume() and ignore a rejection,
+       because the next tap tries again. Compare with 'running' only, so that 'interrupted' and 'suspended' are both covered.
+       resume() calls wake() in place of its own 'suspended' check.
+    2. When init() makes the context, it also adds listeners that stay for the life of the page and call wake(): on window,
+       with `{ capture: true, passive: true }`, for keydown, pointerdown, pointerup, touchend and click; and on document for
+       visibilitychange, only when the page is visible. They are added once.
+    3. The test runs in Node: this repository has no jsdom. Stub AudioContext, window and document with vi.stubGlobal; an
+       EventTarget can stand in for the last two.
+    INVARIANT mute-stays: sound that is switched off is still silent after it wakes.
+  acceptance:
+    - claim: "After the phone took the audio away, the next tap brings it back, as often as it happens."
+      proof: "unit test: ROGUEDESCENT-T3 a tap brings the sound back after the phone took it away"
+    - claim: "When the player comes back to the page, the game asks for the sound at once."
+      proof: "unit test: ROGUEDESCENT-T3 coming back to the page asks for the sound at once"
+    - claim: "The sound engine itself wakes the sound, so the game needs no new call."
+      proof: "grep: this\\.wake( in src/audio/AudioEngine.ts"
+    - claim: "invariant:mute-stays sound that is switched off is still silent after it wakes."
+      proof: "unit test: ROGUEDESCENT-T3 sound that is off stays silent after it wakes"
+  rationale: |
+    Roadmap goal 8 (proposed). Neon Drift had the same fault (NEONDRIFT-T42).
+    Settled by lookup: does the phone really stop the audio? -> yes; MDN says that in iOS Safari, when a user leaves the page,
+    switches tabs or turns off the screen, the state becomes "interrupted" and needs to be resumed
+    (https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/state). Not tried on a device here.
+    Settled by lookup: which touches may unlock sound? -> keydown, mousedown, pointerdown from a mouse, pointerup from a
+    finger and touchend (https://developer.mozilla.org/en-US/docs/Web/Security/User_activation).
+    Settled by lookup: does the game resume later? -> no; unlockAudio in src/main.ts is the only caller of resume().

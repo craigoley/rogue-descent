@@ -1,0 +1,37 @@
+- id: ROGUEDESCENT-T2
+  title: "controls: held keys and the fire button are let go when the window loses focus"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  priority: 1
+  files:
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-release.test.ts
+  design: |
+    Hold W or the left mouse button, switch to another window and let go there. The keyup or mouseup never arrives, so the
+    player walks on and keeps firing until the same key is pressed again.
+    1. In src/input/Controls.ts add a public method `releaseKeys(): void`. It empties `pressed`, sets `leftMouseDown` and
+       `kHeld` to false, and calls applyKeys() and updateRanged(). It leaves the touch sticks alone, because the browser
+       sends touchcancel for a lost touch.
+    2. The constructor calls it on the window's `blur` event, and on the document's `visibilitychange` when
+       document.hidden is true.
+    3. The test runs in Node: this repository has no jsdom. Follow controls-aim-idle.test.ts, which calls the prototype's
+       methods on a small stand-in object. Give the stand-in the real applyKeys and updateRanged.
+    A dash or a swing that was pressed just before stays as it is: the game uses each of them up in one step.
+    INVARIANT keys-still-hold: without a blur, a held key moves the player until its own keyup.
+  acceptance:
+    - claim: "A key held when the window loses focus stops moving the player."
+      proof: "unit test: ROGUEDESCENT-T2 releaseKeys stops the walk of a held key"
+    - claim: "A fire button held when the window loses focus stops firing."
+      proof: "unit test: ROGUEDESCENT-T2 releaseKeys stops the fire of a held button"
+    - claim: "The window's blur event calls it."
+      proof: "grep: addEventListener('blur' in src/input/Controls.ts"
+    - claim: "invariant:keys-still-hold a held key moves the player until it is let go."
+      proof: "unit test: ROGUEDESCENT-T2 a held key walks until its keyup"
+  rationale: |
+    Roadmap goal 2 (decided): nothing keeps moving or firing after the player lets go.
+    Settled by lookup: does anything clear held keys today? -> no; there is no blur or visibilitychange listener in src/. Checked
+    on main 8d80ec7 in Chromium: after a blur the player went on for more than two tiles in 0.3 seconds.
