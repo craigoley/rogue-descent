@@ -40,7 +40,7 @@ describe('Depth-1 boss carve-out (gentle intro)', () => {
   });
 });
 
-describe('Depth 2+ is follows the 7c curve', () => {
+describe('Depth 2+ follows the 7c curve', () => {
   it('depth-2 HP + damage = base × 7c mult (the carve-out does NOT flatten the curve)', () => {
     expect(bossHpForDepth(2)).toBeCloseTo(ENEMY_TYPES.boss.maxHealth * healthMultForDepth(2), 9);
     expect(bossDamageForDepth(2)).toBeCloseTo(ENEMY_TYPES.boss.attackDamage * damageMultForDepth(2), 9);
