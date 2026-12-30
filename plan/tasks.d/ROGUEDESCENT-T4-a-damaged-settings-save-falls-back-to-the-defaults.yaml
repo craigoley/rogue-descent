@@ -17,13 +17,14 @@
     loadSettings() copies whatever the stored object holds over the defaults, so `{"muted":"false"}` mutes the game, since a
     text is true, and a stored list puts its positions into the settings. loadBest() takes any number, so a stored -3
     or 2.5 is shown on the end screen as the deepest floor.
-    1. loadSettings() takes `muted` and `reduceMotion` from the stored object only when each is a boolean, and nothing else.
+    1. loadSettings() takes `muted`, `music` and `reduceMotion` from the stored object only when each is a boolean, and
+       nothing else. A save from before `music` existed has no such value and gets its default, on.
     2. loadBest() takes `depth` only when it is a whole number of 0 or more (Number.isInteger).
     Add the new tests to the existing test files and change no test that is there.
-    INVARIANT good-save-kept: a save that the game wrote itself loads exactly as before.
+    INVARIANT good-save-kept: a save that the game wrote itself loads exactly as before, with music switched off too.
   acceptance:
-    - claim: "A setting with the wrong type falls back to its default, and the other one is kept."
-      proof: "unit test: ROGUEDESCENT-T4 a setting of the wrong type falls back and the other is kept"
+    - claim: "A setting with the wrong type falls back to its default, and the others are kept."
+      proof: "unit test: ROGUEDESCENT-T4 a setting of the wrong type falls back and the others are kept"
     - claim: "A deepest floor that no run can reach reads as none."
       proof: "unit test: ROGUEDESCENT-T4 a deepest floor below zero or between two floors reads as none"
     - claim: "invariant:good-save-kept a save that the game wrote loads as before."
