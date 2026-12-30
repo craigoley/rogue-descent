@@ -1,0 +1,40 @@
+- id: ROGUEDESCENT-T1
+  title: "start-up: a device without WebGL gets a message, not a blank screen"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  priority: 1
+  files:
+    - src/main.ts
+    - src/utils/startupNotice.ts
+    - src/utils/__tests__/startupNotice.test.ts
+  design: |
+    When the browser cannot create a WebGL context, `new SceneManager(app)` in src/main.ts throws and the module stops. The
+    player sees a dark page with only the hint for the controls. Checked on main 8d80ec7 in Chromium with WebGL off: the
+    console says "Error creating WebGL context".
+    1. src/utils/startupNotice.ts exports `orStartupNotice<T>(parent: HTMLElement, start: () => T): T`. It returns start().
+       If start throws, it adds one element with role="alert" to parent and throws the same error again, so the console
+       still shows the cause. The text is: "Rogue Descent needs WebGL to draw. Turn on hardware acceleration in your
+       browser settings, or open the game in another browser." Style it inline in readable light text on the page
+       background, centred, above everything else. The file imports nothing from three.
+    2. src/main.ts makes the scene with `const scene = orStartupNotice(app, () => new SceneManager(app));`.
+    3. The test runs in Node: this repository has no jsdom. Stub `document.createElement` with vi.stubGlobal and pass a
+       parent that records what is appended.
+    Change nothing else in main.ts.
+    INVARIANT normal-start-unchanged: when start succeeds, its value is returned and nothing is added to the page.
+  acceptance:
+    - claim: "A failed start puts a readable message on the page and keeps the error."
+      proof: "unit test: ROGUEDESCENT-T1 a failed start shows the notice and throws the same error"
+    - claim: "The game makes its scene through the notice."
+      proof: "grep: orStartupNotice(app, () => new SceneManager in src/main.ts"
+    - claim: "invariant:normal-start-unchanged a good start adds nothing to the page."
+      proof: "unit test: ROGUEDESCENT-T1 a good start returns its value and adds nothing"
+  rationale: |
+    Roadmap goal 1 (decided): the game always opens or says what is wrong.
+    Settled by lookup: is there a message today? -> no; nothing in src/ handles a failed WebGLRenderer.
+    Settled by lookup: does something that needs WebGL come before it? -> no; SceneManager is the first rendering object
+    that src/main.ts builds, and Controls before it needs only the page.

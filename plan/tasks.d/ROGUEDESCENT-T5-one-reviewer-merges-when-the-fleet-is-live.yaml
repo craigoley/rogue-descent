@@ -1,0 +1,51 @@
+- id: ROGUEDESCENT-T5
+  title: "ci: the Claude review only comments once the fleet merges here"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  dispatch_hold: true
+  operator_build: true
+  attempts: 0
+  origin: operator
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  priority: 1
+  files:
+    - .github/workflows/claude-review.yml
+    - .github/workflows/pr-sweeper.yml
+    - .github/workflows/dependabot-auto-merge.yml
+    - .github/workflows/e2e.yml
+    - .github/workflows/play.yml
+    - .github/workflows/main-health.yml
+    - CLAUDE.md
+  design: |
+    Today the Claude review merges pull requests, pr-sweeper.yml starts it again for old ones, and
+    dependabot-auto-merge.yml merges small updates or sends them to that review. When the fleet goes live here, it is the one
+    reviewer that merges.
+    1. claude-review.yml loses its merge step: the review posts inline comments and one summary. The job's contents
+       permission becomes read, and its tool list refuses merges and pushes.
+    2. pr-sweeper.yml is removed, because it only starts the merging review.
+    3. dependabot-auto-merge.yml queues minor and patch updates only when `E2E smoke` and `remudero-review` are required
+       checks. The fleet's review decides on a major update and on a package that ships in the game (`three`). The fleet merges
+       an update when the required checks pass, so the wait for the other checks, such as `Play`, moves into the
+       `E2E smoke` job. `Play` also starts for a change to package-lock.json alone.
+    4. The PR workflow part of CLAUDE.md says that the fleet reviews and merges here, and no longer speaks of drafts.
+    INVARIANT dependabot-waits: a Dependabot pull request still waits for every check, the browser smoke included.
+  acceptance:
+    - claim: "The review no longer merges."
+      proof: "grep-absent: gh pr merge in .github/workflows/claude-review.yml"
+    - claim: "A dependency update waits for the fleet's review."
+      proof: "grep: remudero-review in .github/workflows/dependabot-auto-merge.yml"
+    - claim: "A dependency update waits for the checks that are not required, too."
+      proof: "grep: name: Wait for the checks that are not required in .github/workflows/e2e.yml"
+    - claim: "The PR workflow part says who reviews and merges."
+      proof: "grep: The Claude review only comments in CLAUDE.md"
+    - claim: "invariant:dependabot-waits the browser smoke still runs on every pull request."
+      kind: guard
+      proof: "grep: name: E2E smoke in .github/workflows/e2e.yml"
+  rationale: |
+    Gap: two reviewers with merge rights on one pull request race each other.
+    Settled by lookup: can the review merge today? -> yes; it squash-merged pull request 207 on 2026-12-30.
+  note: |
+    HELD until the owner says that the fleet goes live here. The fleet cannot push workflow files, so a person or a Claude
+    Code session builds it then.
