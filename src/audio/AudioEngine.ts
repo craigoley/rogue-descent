@@ -2,9 +2,9 @@
  * Synthesized audio engine (combat-core SFX). Per CLAUDE.md, ALL sound is
  * generated with the Web Audio API — there are no audio files, ever.
  *
- * Lifecycle: the AudioContext is created lazily (`init`) and resumed on the
- * first user gesture (`resume`) per browser autoplay policy (wired in main.ts).
- * Until it's running, `play()` is a no-op.
+ * Lifecycle: `init` creates the AudioContext and listens for gestures and
+ * returns to the visible page so audio can recover after an interruption.
+ * Until the context is running, `play()` is a no-op.
  *
  * Voices are short synth one-shots routed through a master GainNode (the mute
  * switch). Two timbre families map to the verb language: bright square/triangle
@@ -57,12 +57,26 @@ export class AudioEngine implements SfxSink {
     limiter.attack.value = AUDIO.limiter.attack;
     limiter.release.value = AUDIO.limiter.release;
     this.master.connect(limiter).connect(this.ctx.destination);
+
+    const wake = (): void => { void this.wake(); };
+    for (const gesture of ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click']) {
+      window.addEventListener(gesture, wake, { capture: true, passive: true });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') wake();
+    });
   }
 
   /** Resume the context after a user gesture (required by autoplay policy). */
-  async resume(): Promise<void> {
-    if (this.ctx && this.ctx.state === 'suspended') {
-      await this.ctx.resume();
+  resume(): Promise<void> {
+    return this.wake();
+  }
+
+  private async wake(): Promise<void> {
+    if (this.ctx && this.ctx.state !== 'running') {
+      await this.ctx.resume().catch(() => {
+        // The browser may still require activation. The next gesture can retry.
+      });
     }
   }
 
