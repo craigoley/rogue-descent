@@ -3,7 +3,6 @@
   repo: rogue-descent
   type: implement
   status: queued
-  dispatch_hold: true
   operator_build: true
   attempts: 0
   origin: operator
@@ -11,6 +10,7 @@
   risk: high # one change across the files that must agree (Rule 19)
   priority: 1
   files:
+    - .github/claude-review/prompt.md
     - .github/workflows/claude-review.yml
     - .github/workflows/pr-sweeper.yml
     - .github/workflows/dependabot-auto-merge.yml
@@ -33,7 +33,7 @@
     INVARIANT dependabot-waits: a Dependabot pull request still waits for every check, the browser smoke included.
   acceptance:
     - claim: "The review no longer merges."
-      proof: "grep-absent: gh pr merge in .github/workflows/claude-review.yml"
+      proof: "grep-absent: gh pr merge in .github/claude-review/prompt.md"
     - claim: "A dependency update waits for the fleet's review."
       proof: "grep: remudero-review in .github/workflows/dependabot-auto-merge.yml"
     - claim: "A dependency update waits for the checks that are not required, too."
@@ -45,7 +45,8 @@
       proof: "grep: name: E2E smoke in .github/workflows/e2e.yml"
   rationale: |
     Gap: two reviewers with merge rights on one pull request race each other.
-    Settled by lookup: can the review merge today? -> yes; it squash-merged pull request 207 on 2026-12-30.
+    Settled by lookup: can the review merge today? -> yes; the Merge Phase in .github/claude-review/prompt.md says how,
+    and it squash-merged pull request 207 on 2026-12-30.
   note: |
-    HELD until the owner says that the fleet goes live here. The fleet cannot push workflow files, so a person or a Claude
-    Code session builds it then.
+    Craig said on 2026-12-30 that all pull requests here should merge by themselves. The fleet cannot push workflow files, so a
+    Claude Code session builds this one.
