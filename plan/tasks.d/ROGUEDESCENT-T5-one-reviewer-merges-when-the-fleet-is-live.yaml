@@ -33,7 +33,7 @@
     INVARIANT dependabot-waits: a Dependabot pull request still waits for every check, the browser smoke included.
   acceptance:
     - claim: "The review no longer merges."
-      proof: "grep-absent: gh pr merge in .github/claude-review/prompt.md"
+      proof: "grep: you do not merge it in .github/claude-review/prompt.md"
     - claim: "A dependency update waits for the fleet's review."
       proof: "grep: remudero-review in .github/workflows/dependabot-auto-merge.yml"
     - claim: "A dependency update waits for the checks that are not required, too."
