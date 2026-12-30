@@ -42,6 +42,8 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameState } from '../game/GameState';
+import type { BossGimmick } from '../game/Boss';
+import type { Enemy } from '../game/Enemy';
 import { aimDirection } from '../game/Combat';
 import type { InputIntent } from '../game/Input';
 import type { PickupKind } from '../game/Pickup';
@@ -75,22 +77,11 @@ import {
   type EnemyType,
 } from '../utils/constants';
 import { lerp, type Vec2 } from '../utils/math';
+import { addBossWeapons, buildShape, makeFigure, type BossWeapon, type Figure } from './figures';
+import { advanceGait, attackPose, legSwing, newGait, posesFor, resetGait, walkBob, type Gait, type Pose } from './figureMotion';
 import { pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
 
-/** Per-enemy-type render presentation: silhouette dims + body colour. Adding a
- *  type = one entry here (mirrors the ENEMY_TYPES sim table). */
-const ENEMY_FIGURE: Record<EnemyType, FigureDims> = {
-  chaser: FIGURE.chaser,
-  armored: FIGURE.armored,
-  ranged: FIGURE.ranged,
-  swarmer: FIGURE.swarmer,
-  bruiser: FIGURE.bruiser,
-  // The boss is a BESPOKE single mesh (see makeBoss / syncBoss), NOT a pooled
-  // figure — this entry only satisfies the Record<EnemyType> type; it's never
-  // built (boss is excluded from ENEMY_KINDS).
-  boss: FIGURE.chaser,
-  bossadd: FIGURE.bossadd,
-};
+/** The hue of each kind: its glow, and what tells the kinds apart. */
 const ENEMY_BODY_COLOR: Record<EnemyType, number> = {
   chaser: PALETTE.enemy,
   armored: PALETTE.enemyArmored,
@@ -501,38 +492,50 @@ const DROP_KINDS: PickupKind[] = [
   'damageReduction',
 ];
 
-/** Geometry + child Y offsets for one figure type (shared across a pool). */
-interface FigureGeos {
-  body: CylinderGeometry;
-  head: SphereGeometry;
-  visor: BoxGeometry;
-  bodyCenterY: number;
-  headCenterY: number;
-  visorX: number;
-  visorY: number;
+/** Seconds a phase lasts, to know how far into it an enemy is. A kind that lacks a
+ *  phase (the boss reads its own attack table) counts as at its end. */
+function phaseProgress(e: Enemy): number {
+  const spec = ENEMY_TYPES[e.type];
+  const total = e.phase === 'chase' ? 0 : spec[e.phase];
+  return total > 0 ? 1 - e.timer / total : 1;
 }
 
-/** One built figure: an outer group (position/facing/scale) wrapping an inner
- *  group (tilt/lean), plus the body+head material for state recolouring. */
-interface Figure {
-  group: Group;
-  inner: Group;
-  bodyMat: MeshStandardMaterial;
+/** Colour a whole figure for a combat state, glowing in that same colour. */
+function paint(fig: Figure, color: number, glow: number): void {
+  fig.bodyMat.color.setHex(color);
+  fig.bodyMat.emissive.setHex(color);
+  fig.bodyMat.emissiveIntensity = glow;
 }
 
-/** Structural dimensions for one figure type (player and enemy both satisfy it;
- *  a `typeof FIGURE.player` would bind to that variant's literal numbers). */
-interface FigureDims {
-  bodyRadiusTop: number;
-  bodyRadiusBottom: number;
-  bodyHeight: number;
-  headRadius: number;
-  visorSize: number;
+/** Back to the figure's own colours, with a faint glow in its hue. */
+function paintRest(fig: Figure, hue: number, glow: number): void {
+  fig.bodyMat.color.setHex(WHITE);
+  fig.bodyMat.emissive.setHex(hue);
+  fig.bodyMat.emissiveIntensity = glow;
 }
+const WHITE = 0xffffff;
+
+/** Which weapon the boss carries: the fight's gimmick, visible before it starts. */
+const BOSS_WEAPON: Record<BossGimmick, BossWeapon> = {
+  positioning: 'hammer',
+  adds: 'staff',
+  knockback: 'axe',
+  final: 'greatsword',
+};
+const BOSS_WEAPONS = Object.values(BOSS_WEAPON);
 
 export class EntityRenderer {
   private readonly player: Figure;
-  private readonly playerBodyCenterY: number;
+  private readonly playerGait = newGait();
+  /** Sword sweep direction flips with every swing; the bow stays up after a shot. */
+  private swingSide: 1 | -1 = 1;
+  private prevMeleeCd = 0;
+  private prevRangedCd = 0;
+  private bowTimer = 0;
+  private readonly enemyGaits: Gait[] = [];
+  private readonly bossGait = newGait();
+  /** Reused scratch for a pose — no per-frame allocation. */
+  private readonly pose: Pose = { armL: 0, armR: 0, lean: 0 };
   private playerLean = 0;
   private lastNow = 0;
 
@@ -553,8 +556,8 @@ export class EntityRenderer {
    *  WEAK-SIDE ARC (gimmick #1 tell — a floor wedge tracking the vulnerable angle)
    *  and a floor ring. Not pooled. */
   private readonly bossGroup: Group;
-  private readonly bossInner: Group;
-  private readonly bossBodyMat: MeshStandardMaterial;
+  private readonly bossFig: Figure;
+  private readonly bossWeapons: Record<BossWeapon, Group>;
   /** Weak-side floor wedge: spans BOSS.vulnerableArc, baked flat; tracks the rotating
    *  vulnerableAngle each frame via rotation.y (gimmick #1 "hit the glowing side" tell). */
   private readonly bossWeakArc: Mesh;
@@ -564,7 +567,7 @@ export class EntityRenderer {
    *  longer cleave) AND phase 2's shortened wind-up. e.timer is monotonic, so its
    *  first value on entering 'telegraph' IS the max; reset when the phase leaves. */
   private bossPrevPhase = '';
-  private bossTeleMax = 0;
+  private bossPhaseMax = 0;
   private readonly projectiles: Mesh[] = [];
   /** Ranged-enemy bolts (scarlet spheres) — own pool, distinct from player shots. */
   private readonly enemyProjectiles: Mesh[] = [];
@@ -660,17 +663,17 @@ export class EntityRenderer {
 
   constructor(scene: Scene) {
     // --- Player figure ---
-    const playerGeos = this.makeGeos(FIGURE.player);
-    this.playerBodyCenterY = playerGeos.bodyCenterY;
-    this.player = this.makeFigure(playerGeos, PALETTE.player, VFX.playerEmissive, PALETTE.invuln);
+    const heroShape = buildShape('player');
+    this.player = makeFigure(heroShape, PALETTE.player, FIGURE.glow.player);
     scene.add(this.player.group);
 
     // --- Dash trail: faded ghosts of the player BODY (shared geometry) ---
     for (let i = 0; i < VFX.trailLength; i++) {
       const m = new Mesh(
-        playerGeos.body,
+        heroShape.body.solid,
         new MeshBasicMaterial({ color: PALETTE.player, transparent: true, opacity: 0 }),
       );
+      m.scale.setScalar(FIGURE.size);
       m.visible = false;
       this.trail.push(m);
       this.trailX.push(0);
@@ -679,12 +682,12 @@ export class EntityRenderer {
     }
 
     // --- Enemy figures: one pool PER type (shared geometry per type, per-enemy
-    // materials). A pool slot has both a chaser-shaped and a ranged-shaped figure;
-    // syncEnemies shows whichever matches the enemy in that slot. ---
+    // materials). Slot i has a figure of every kind; syncEnemies shows the one that
+    // matches the enemy in that slot. ---
     for (const kind of ENEMY_KINDS) {
-      const geos = this.makeGeos(ENEMY_FIGURE[kind]);
+      const shape = buildShape(kind);
       for (let i = 0; i < POOL.enemies; i++) {
-        const fig = this.makeFigure(geos, ENEMY_BODY_COLOR[kind], VFX.enemyEmissive, PALETTE.enemyTelegraph);
+        const fig = makeFigure(shape, ENEMY_BODY_COLOR[kind], FIGURE.glow.enemy);
         fig.group.visible = false;
         this.enemyFigs[kind].push(fig);
         scene.add(fig.group);
@@ -695,10 +698,11 @@ export class EntityRenderer {
       this.enemyPrevActive.push(false);
       this.enemyDyingTimer.push(0);
       this.enemySpawnTimer.push(0);
+      this.enemyGaits.push(newGait());
     }
 
     // --- Projectiles (pooled, shared material) ---
-    const projGeo = new BoxGeometry(RANGED.radius * 2, RANGED.radius * 2, RANGED.radius * 2);
+    const projGeo = new BoxGeometry(VFX.boltLength, VFX.boltWidth, VFX.boltWidth);
     const projMat = new MeshBasicMaterial({ color: PALETTE.projectile });
     for (let i = 0; i < POOL.projectiles; i++) {
       const m = new Mesh(projGeo, projMat);
@@ -708,7 +712,7 @@ export class EntityRenderer {
     }
 
     // --- Enemy bolts (pooled, shared material): scarlet SPHERES — a distinct
-    // shape from the player's blue cube, so "incoming red ball" never reads as
+    // shape from the player's blue bolt, so "incoming red ball" never reads as
     // "my shot". ---
     const eProjGeo = new SphereGeometry(ENEMY_PROJ.radius, 10, 10);
     const eProjMat = new MeshBasicMaterial({ color: PALETTE.enemyProjectile });
@@ -943,26 +947,8 @@ export class EntityRenderer {
     // WEAK-POINT marker that orbits to the vulnerable side (gimmick #1 tell), and
     // a floor ring. One per floor (the boss room); shown only while it lives. ---
     {
-      // VISUAL radius only — scaled DOWN from the 1.4 gameplay radius (the hitbox /
-      // #37 clamp / slam reach stay at ENEMY_TYPES.boss.radius). The weak-point
-      // orbit below uses the same vr so the marker stays on the slimmed body.
-      const vr = ENEMY_TYPES.boss.radius * BOSS_VFX.bodyRadiusScale;
-      this.bossBodyMat = new MeshStandardMaterial({
-        color: PALETTE.enemyBoss,
-        emissive: PALETTE.enemyBoss,
-        emissiveIntensity: BOSS_VFX.emissive,
-        roughness: 0.6,
-      });
-      const body = new Mesh(
-        new CylinderGeometry(vr * 0.85, vr, BOSS_VFX.bodyHeight, FIGURE.segments),
-        this.bossBodyMat,
-      );
-      body.position.y = BOSS_VFX.bodyHeight / 2;
-      const head = new Mesh(
-        new SphereGeometry(BOSS_VFX.headRadius, FIGURE.segments, FIGURE.segments),
-        this.bossBodyMat,
-      );
-      head.position.y = BOSS_VFX.bodyHeight + BOSS_VFX.headRadius * 0.6;
+      this.bossFig = makeFigure(buildShape('boss'), PALETTE.enemyBoss, FIGURE.glow.boss);
+      this.bossWeapons = addBossWeapons(this.bossFig);
       // The WEAK-SIDE ARC: a bright green floor wedge spanning the TRUE vulnerable arc
       // (BOSS.vulnerableArc, 120°), so the player sees WHERE the weak side is AND HOW
       // WIDE the hittable wedge is — "stand in the glow". RingGeometry's thetaStart/
@@ -995,10 +981,8 @@ export class EntityRenderer {
         new MeshBasicMaterial({ color: PALETTE.enemyBoss, transparent: true, opacity: 0.5 }),
       );
       ring.rotation.x = -Math.PI / 2;
-      this.bossInner = new Group();
-      this.bossInner.add(body, head, this.bossWeakArc, ring);
-      this.bossGroup = new Group();
-      this.bossGroup.add(this.bossInner);
+      this.bossGroup = this.bossFig.group;
+      this.bossGroup.add(this.bossWeakArc, ring);
       this.bossGroup.visible = false;
       scene.add(this.bossGroup);
     }
@@ -1063,51 +1047,6 @@ export class EntityRenderer {
     for (let i = 0; i < POOL.pickups; i++) this.pickupBlobs.push(makeBlob(pickupMat, BLOB.pickup.radius));
   }
 
-  /** Build the shared geometry + child offsets for a figure type. Called twice
-   *  (player, enemy) at construction — never per frame. */
-  private makeGeos(d: FigureDims): FigureGeos {
-    return {
-      body: new CylinderGeometry(d.bodyRadiusTop, d.bodyRadiusBottom, d.bodyHeight, FIGURE.segments),
-      head: new SphereGeometry(d.headRadius, FIGURE.segments, FIGURE.segments),
-      // A wide-but-thin bar across the front of the face (long axis = local z).
-      visor: new BoxGeometry(d.visorSize * 0.5, d.visorSize * 0.7, d.visorSize * 1.7),
-      bodyCenterY: d.bodyHeight / 2,
-      headCenterY: d.bodyHeight + d.headRadius * 0.7,
-      visorX: d.headRadius * 0.85, // poke out the +x (front) face of the head
-      visorY: d.bodyHeight + d.headRadius * 0.7,
-    };
-  }
-
-  /** Compose one figure (outer group → inner group → body + head + visor). The
-   *  body & head share one material so combat state recolours the whole figure;
-   *  the visor has its own bright always-glowing material. Front = local +x. */
-  private makeFigure(geos: FigureGeos, bodyColor: number, bodyEmissive: number, visorColor: number): Figure {
-    const bodyMat = new MeshStandardMaterial({
-      color: bodyColor,
-      emissive: bodyColor,
-      emissiveIntensity: bodyEmissive,
-      roughness: 0.5,
-    });
-    const visorMat = new MeshStandardMaterial({
-      color: visorColor,
-      emissive: visorColor,
-      emissiveIntensity: VFX.visorEmissive,
-      roughness: 0.4,
-    });
-    const body = new Mesh(geos.body, bodyMat);
-    body.position.y = geos.bodyCenterY;
-    const head = new Mesh(geos.head, bodyMat);
-    head.position.y = geos.headCenterY;
-    const visor = new Mesh(geos.visor, visorMat);
-    visor.position.set(geos.visorX, geos.visorY, 0);
-
-    const inner = new Group();
-    inner.add(body, head, visor);
-    const group = new Group();
-    group.add(inner);
-    return { group, inner, bodyMat };
-  }
-
   /** Sync all meshes to the interpolated game state. Read-only on `state`. */
   sync(state: GameState, alpha: number, intent: InputIntent): void {
     const now = performance.now();
@@ -1134,20 +1073,10 @@ export class EntityRenderer {
     // whole figure via the shared body/head material; the cube STAYS VISIBLE.
     const invuln = p.iframeTimer > 0;
     const dodging = p.dodgeFxTimer > 0;
-    const mat = this.player.bodyMat;
-    if (p.hitFlashTimer > 0) {
-      mat.color.setHex(PALETTE.hitFlash);
-      mat.emissiveIntensity = VFX.invulnEmissive;
-    } else if (dodging) {
-      mat.color.setHex(PALETTE.dodge);
-      mat.emissiveIntensity = VFX.dodgeEmissive;
-    } else if (invuln) {
-      mat.color.setHex(PALETTE.invuln);
-      mat.emissiveIntensity = VFX.invulnEmissive;
-    } else {
-      mat.color.setHex(PALETTE.player);
-      mat.emissiveIntensity = VFX.playerEmissive;
-    }
+    if (p.hitFlashTimer > 0) paint(this.player, PALETTE.hitFlash, VFX.invulnEmissive);
+    else if (dodging) paint(this.player, PALETTE.dodge, VFX.dodgeEmissive);
+    else if (invuln) paint(this.player, PALETTE.invuln, VFX.invulnEmissive);
+    else paintRest(this.player, PALETTE.player, FIGURE.glow.player);
 
     // "Powered" throb while invulnerable / mid-dodge (render-only clock).
     const pulse =
@@ -1160,7 +1089,7 @@ export class EntityRenderer {
     // committed burst, eased so it isn't a pop.
     const targetLean = p.dashTimer > 0 ? FIGURE.dashLean : 0;
     this.playerLean += (targetLean - this.playerLean) * (1 - Math.exp(-FIGURE.leanLerp * frameDt));
-    this.player.inner.rotation.z = -this.playerLean;
+    this.movePlayer(p, px, py, now, frameDt);
 
     this.syncTrail(p, px, py);
     this.syncEnemies(state, alpha, px, py, now, frameDt);
@@ -1176,6 +1105,74 @@ export class EntityRenderer {
     this.syncToasts(frameDt);
     this.syncBarriers(state);
     this.syncStairs(state, now);
+  }
+
+  /** The hero's limbs: steps under the body, the sword sweep, the bow, the cape. */
+  private movePlayer(p: GameState['player'], px: number, py: number, now: number, dt: number): void {
+    const f = this.player;
+    const P = FIGURE.player;
+    this.walk(f, this.playerGait, px, py, now, dt);
+
+    // A cooldown that went up means the swing or the shot happened this frame.
+    if (p.meleeCdTimer > this.prevMeleeCd) this.swingSide = this.swingSide === 1 ? -1 : 1;
+    if (p.rangedCdTimer > this.prevRangedCd) this.bowTimer = P.bowHold;
+    this.prevMeleeCd = p.meleeCdTimer;
+    this.prevRangedCd = p.rangedCdTimer;
+
+    const swing = Math.sin(this.playerGait.step) * this.playerGait.amount * FIGURE.gait.armSwing;
+    let lean = this.playerLean;
+    f.armR.rotation.set(0, 0, P.armR - swing);
+    if (p.meleeCdTimer > 0) {
+      const t = 1 - p.meleeCdTimer / MELEE.cooldown;
+      const from = this.swingSide === 1 ? P.swingFrom : P.swingTo;
+      const to = this.swingSide === 1 ? P.swingTo : P.swingFrom;
+      const sweep = Math.min(1, t / P.sweepPart);
+      const back = Math.max(0, Math.min(1, (t - P.sweepPart) / P.returnPart));
+      f.armR.rotation.y = lerp(lerp(from, to, sweep), 0, back);
+      f.armR.rotation.z = P.armR;
+      f.inner.rotation.y = f.armR.rotation.y * P.swingLean;
+      lean += P.swingLean * (1 - back);
+    } else {
+      f.inner.rotation.y = 0;
+    }
+    f.inner.rotation.z = -lean;
+
+    this.bowTimer = Math.max(0, this.bowTimer - dt);
+    const kick = this.bowTimer > 0 ? P.recoil * Math.max(0, 1 - (P.bowHold - this.bowTimer) / RANGED.cooldown) : 0;
+    const armL = this.bowTimer > 0 ? P.bowUp + kick : P.armL + swing;
+    f.armL.rotation.z += (armL - f.armL.rotation.z) * (1 - Math.exp(-P.armEase * dt));
+  }
+
+  /** Steps, bob and cape, shared by the hero, the enemies and the boss. */
+  private walk(f: Figure, g: Gait, x: number, y: number, now: number, dt: number): void {
+    advanceGait(g, x, y, f.group.rotation.y, dt);
+    const swing = legSwing(g);
+    f.hips.rotation.y = g.turn;
+    f.legL.rotation.z = swing;
+    f.legR.rotation.z = -swing;
+    f.inner.position.y = walkBob(g);
+    const C = FIGURE.cape;
+    const flutter = this.reduceMotion ? 0 : Math.sin(now * C.flutterRate) * C.flutter * g.amount;
+    f.cape.rotation.z = C.rest + C.perSpeed * g.amount * Math.max(0, g.forward) + flutter;
+  }
+
+  /** An enemy's limbs: its steps, and the wind-up and blow of its attack. */
+  private moveEnemy(f: Figure, e: Enemy, g: Gait, x: number, y: number, now: number, dt: number): void {
+    this.walk(f, g, x, y, now, dt);
+    const pose = attackPose(this.pose, posesFor(e.type), e.phase, phaseProgress(e));
+    const swing = Math.sin(g.step) * g.amount * FIGURE.gait.armSwing;
+    f.armL.rotation.z = pose.armL + swing;
+    f.armR.rotation.z = pose.armR - swing;
+    f.inner.rotation.z = -pose.lean;
+    if (e.type === 'swarmer') {
+      // A beetle crawls: its legs turn sideways, and they stay on the floor.
+      const crawl = Math.sin(g.step * 2) * g.amount * FIGURE.gait.crawlSwing;
+      f.legL.rotation.set(0, crawl, 0);
+      f.legR.rotation.set(0, -crawl, 0);
+    } else if (e.type === 'ranged' || e.type === 'bossadd') {
+      const H = FIGURE.hover;
+      f.inner.position.y = H.height + (this.reduceMotion ? 0 : Math.sin(now * H.rate + x) * H.amp);
+    }
   }
 
   /** Show + pulse the descent stairs when the floor's exit is open. */
@@ -1326,7 +1323,8 @@ export class EntityRenderer {
         continue;
       }
       m.visible = true;
-      m.position.set(this.trailX[i], this.playerBodyCenterY, this.trailY[i]);
+      m.position.set(this.trailX[i], 0, this.trailY[i]);
+      m.rotation.y = this.player.group.rotation.y;
       (m.material as MeshBasicMaterial).opacity = VFX.trailOpacity * (1 - i / this.trail.length);
     }
   }
@@ -1362,8 +1360,9 @@ export class EntityRenderer {
       // Spawn SCALE-IN trigger (B): a genuine inactive→active edge (=== false, so the
       // frame-1 undefined state never false-triggers). Render-only motion → gated by
       // reduce-motion (enemies appear at full size instantly, like the kill-pop skip).
-      if (this.enemyPrevActive[i] === false && e.active && !this.reduceMotion) {
-        this.enemySpawnTimer[i] = SPAWN.scaleInDuration;
+      if (this.enemyPrevActive[i] === false && e.active) {
+        resetGait(this.enemyGaits[i], e.x, e.y);
+        if (!this.reduceMotion) this.enemySpawnTimer[i] = SPAWN.scaleInDuration;
       }
       this.enemyPrevActive[i] = e.active;
 
@@ -1390,6 +1389,7 @@ export class EntityRenderer {
           fig.group.visible = true;
           fig.group.position.set(e.x, 0, e.y);
           fig.group.scale.setScalar(killPopScale(this.enemyDyingTimer[i]));
+          fig.inner.rotation.z = FIGURE.deathFall * (1 - this.enemyDyingTimer[i] / KILL.popDuration);
         } else {
           fig.group.visible = false;
         }
@@ -1410,60 +1410,43 @@ export class EntityRenderer {
       const dy = py - ey;
       if (dx * dx + dy * dy > 1e-6) fig.group.rotation.y = Math.atan2(-dy, dx);
 
-      const mat = fig.bodyMat;
-      // Recolour priority: hit-flash > STUN > BURN > FROZEN > telegraph > resting. Sway
-      // is reset here and only re-applied by the stun branch (so a recovered enemy stops).
-      fig.inner.rotation.z = 0;
+      this.moveEnemy(fig, e, this.enemyGaits[i], ex, ey, now, frameDt);
+
+      // Recolour priority: hit-flash > STUN > BURN > FROZEN > telegraph > resting.
+      // The wind-up POSE shows under every one of them, so a burning enemy that is
+      // about to strike still says so.
+      const windUp = e.phase === 'telegraph' ? phaseProgress(e) : 0;
+      let scale = 1 + VFX.telegraphScale * windUp;
       if (e.flashTimer > 0) {
-        fig.group.scale.setScalar(1);
         if (e.critFlashTimer > 0) {
           // CRIT FLARE (juice PR-3): a hotter GOLD flash, brighter than a normal hit,
           // so a crit is SEEN — it spikes the bloom for its brief window then falls
           // back to the normal hit-flash decay. Damped to the normal peak under
           // reduce-motion (a photosensitivity courtesy; the gold colour still tells).
           const cr = e.critFlashTimer / CRIT.flashDuration; // 1 → 0
-          const peak = this.reduceMotion ? VFX.hitFlashPeak : VFX.critFlashPeak;
-          mat.color.setHex(PALETTE.crit);
-          mat.emissiveIntensity = VFX.enemyEmissive + (peak - VFX.enemyEmissive) * cr;
+          paint(fig, PALETTE.crit, (this.reduceMotion ? VFX.hitFlashPeak : VFX.critFlashPeak) * cr);
         } else {
           // Crisp PEAK (juice PR-2): brightest at the impact instant, decaying fast
-          // (quadratic) toward the resting emissive — a sharp bloom-flaring punch.
+          // (quadratic) — a sharp bloom-flaring punch.
           const fr = e.flashTimer / ENEMY_COMMON.flash; // 1 at impact → 0 at end
-          mat.color.setHex(PALETTE.hitFlash);
-          mat.emissiveIntensity = VFX.enemyEmissive + (VFX.hitFlashPeak - VFX.enemyEmissive) * fr * fr;
+          paint(fig, PALETTE.hitFlash, VFX.hitFlashPeak * fr * fr);
         }
       } else if (e.stunTimer > 0) {
-        // STUNNED (Phase 9 PR2): cold disabled tint + a dazed sway, so the CC
-        // reads. No telegraph grow (the AI — and its phase tell — is frozen).
-        mat.color.setHex(PALETTE.enemyStunned);
-        mat.emissiveIntensity = VFX.enemyEmissive;
-        fig.group.scale.setScalar(1);
-        fig.inner.rotation.z = Math.sin(now * VFX.stunSwayRate) * VFX.stunSwayAmp;
+        // STUNNED (Phase 9 PR2): cold disabled tint + a dazed sway, so the CC reads.
+        paint(fig, PALETTE.enemyStunned, VFX.stateEmissive);
+        fig.inner.rotation.z += Math.sin(now * VFX.stunSwayRate) * VFX.stunSwayAmp;
+        scale = 1;
       } else if (e.burnTimer > 0) {
-        // BURNING (synergy arc PR2): ember-orange DoT glow so "it's on fire" reads.
-        // Below stun (a stunned-and-burning enemy shows the CC) but above telegraph.
-        mat.color.setHex(PALETTE.enemyBurning);
-        mat.emissiveIntensity = VFX.invulnEmissive; // hotter glow than the resting tint
-        fig.group.scale.setScalar(1);
+        paint(fig, PALETTE.enemyBurning, VFX.invulnEmissive); // ember-orange DoT glow
       } else if (e.slowTimer > 0) {
-        // FROZEN/SLOWED (meta PR1): icy cyan so "I slowed it" reads. Below burn (a
-        // burning-and-slowed enemy shows the DoT); the enemy still acts (telegraph can
-        // still grow next frame once the slow expires).
-        mat.color.setHex(PALETTE.enemyFrozen);
-        mat.emissiveIntensity = VFX.enemyEmissive;
-        fig.group.scale.setScalar(1);
+        paint(fig, PALETTE.enemyFrozen, VFX.stateEmissive); // icy cyan: slowed
       } else if (e.phase === 'telegraph') {
-        // Wind-up tell (shared across types): warning colour + grow toward the
-        // strike. Scale uses the type's own telegraph duration.
-        mat.color.setHex(PALETTE.enemyTelegraph);
-        mat.emissiveIntensity = VFX.enemyEmissive;
-        const t = 1 - e.timer / ENEMY_TYPES[e.type].telegraph; // 0 -> 1 across wind-up
-        fig.group.scale.setScalar(1 + VFX.telegraphScale * t);
+        // Wind-up tell (shared across types): the warning colour comes up with the arm.
+        paint(fig, PALETTE.enemyTelegraph, VFX.stateEmissive * windUp);
       } else {
-        mat.color.setHex(ENEMY_BODY_COLOR[e.type]); // chaser red / ranged crimson
-        mat.emissiveIntensity = VFX.enemyEmissive;
-        fig.group.scale.setScalar(1);
+        paintRest(fig, ENEMY_BODY_COLOR[e.type], FIGURE.glow.enemy);
       }
+      fig.group.scale.setScalar(scale);
 
       // Spawn SCALE-IN (B): multiply the ease-out factor (0→1) ON TOP of whatever base
       // scale the branch above set, so the enemy scales in from nothing on spawn. Fast
@@ -1536,10 +1519,16 @@ export class EntityRenderer {
         this.bossGroup.visible = true;
         this.bossGroup.position.set(this.bossDeathX, 0, this.bossDeathY);
         this.bossGroup.scale.setScalar(bossPopScale(this.bossDyingTimer));
+        this.bossFig.inner.rotation.z = FIGURE.deathFall * (1 - this.bossDyingTimer / BOSS_DEATH.popDuration);
       } else {
         this.bossGroup.visible = false;
       }
       return;
+    }
+    if (!this.bossWasAlive) {
+      // A new fight: the weapon of this gimmick.
+      for (const w of BOSS_WEAPONS) this.bossWeapons[w].visible = w === BOSS_WEAPON[boss.gimmick];
+      resetGait(this.bossGait, e.x, e.y);
     }
     this.bossGroup.visible = true;
     this.bossWasAlive = true;
@@ -1565,41 +1554,41 @@ export class EntityRenderer {
     this.bossWeakArc.rotation.y = boss.vulnerableAngle - this.bossGroup.rotation.y;
 
     const phase2 = boss.outerPhase === 2;
-    const baseColor = phase2 ? PALETTE.enemyBossPhase2 : PALETTE.enemyBoss;
-    const mat = this.bossBodyMat;
+    const fig = this.bossFig;
     // Capture the active attack's full telegraph duration on ENTRY (slam vs the
     // longer cleave, and phase 2's shortened wind-up all differ) so the scale ramp
     // below is correct for every attack. e.timer is monotonic within a telegraph.
-    if (e.phase === 'telegraph' && this.bossPrevPhase !== 'telegraph') this.bossTeleMax = e.timer;
+    if (e.phase !== this.bossPrevPhase) this.bossPhaseMax = e.timer;
     this.bossPrevPhase = e.phase;
+    const t = this.bossPhaseMax > 0 ? 1 - e.timer / this.bossPhaseMax : 1; // 0 -> 1 across the phase
+    this.walk(fig, this.bossGait, ex, ey, now, frameDt);
+    const pose = attackPose(this.pose, posesFor('boss'), e.phase, t);
+    const swing = Math.sin(this.bossGait.step) * this.bossGait.amount * FIGURE.gait.armSwing;
+    fig.armL.rotation.z = pose.armL + swing;
+    fig.armR.rotation.z = pose.armR - swing;
+    fig.inner.rotation.z = -pose.lean;
     // Body recolour priority: clean-hit flash > DEFLECT clink > STAGGER (interrupt
     // payoff) > telegraph > resting tint. A clean weak-side hit white-flashes (flashTimer,
     // set only on a landed hit); an armored hit instead white-FLASHES nothing and trips
     // blockedFlash — so flash the whole BODY the steel SHIELD colour: a bold "CLINK / that
     // did nothing" that reads as clearly DIFFERENT from a clean hit (the deflect teach).
     // Both come off existing sim signals (flashTimer / blockedFlash) — render-only.
+    let scale = 1;
     if (e.flashTimer > 0) {
-      mat.color.setHex(PALETTE.hitFlash);
-      mat.emissiveIntensity = VFX.invulnEmissive;
-      this.bossGroup.scale.setScalar(1);
+      paint(fig, PALETTE.hitFlash, VFX.invulnEmissive);
     } else if (boss.blockedFlash > 0) {
-      mat.color.setHex(PALETTE.enemyBossShield);
-      mat.emissiveIntensity = VFX.invulnEmissive;
-      this.bossGroup.scale.setScalar(1);
+      paint(fig, PALETTE.enemyBossShield, VFX.invulnEmissive);
     } else if (boss.staggerTimer > 0) {
-      mat.color.setHex(PALETTE.enemyBossStagger);
-      mat.emissiveIntensity = VFX.invulnEmissive;
-      this.bossGroup.scale.setScalar(1);
+      paint(fig, PALETTE.enemyBossStagger, VFX.invulnEmissive);
     } else if (e.phase === 'telegraph') {
-      mat.color.setHex(PALETTE.enemyTelegraph);
-      mat.emissiveIntensity = VFX.enemyEmissive;
-      const t = this.bossTeleMax > 0 ? 1 - e.timer / this.bossTeleMax : 0; // 0 -> 1 across wind-up
-      this.bossGroup.scale.setScalar(1 + BOSS_VFX.telegraphScale * t);
+      paint(fig, PALETTE.enemyTelegraph, VFX.stateEmissive * t);
+      scale = 1 + BOSS_VFX.telegraphScale * t;
+    } else if (phase2) {
+      paintRest(fig, PALETTE.enemyBossPhase2, FIGURE.glow.bossPhase2);
     } else {
-      mat.color.setHex(baseColor);
-      mat.emissiveIntensity = BOSS_VFX.emissive;
-      this.bossGroup.scale.setScalar(1);
+      paintRest(fig, PALETTE.enemyBoss, FIGURE.glow.boss);
     }
+    this.bossGroup.scale.setScalar(scale);
     // WEAK-SIDE ARC glow: steady green "hit HERE" (the deflect read lives on the BODY
     // clink above, so the arc stays a pure WHERE indicator). It BREATHES in opacity to
     // draw the eye — cosmetic motion, so reduce-motion holds the ceiling (steady, still
@@ -1634,6 +1623,7 @@ export class EntityRenderer {
         continue;
       }
       m.visible = true;
+      m.rotation.y = Math.atan2(-pr.vy, pr.vx);
       m.position.set(lerp(pr.prevX, pr.x, alpha), VFX.projectileHeight, lerp(pr.prevY, pr.y, alpha));
     }
   }
