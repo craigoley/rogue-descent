@@ -1,0 +1,53 @@
+- id: ROGUEDESCENT-T6
+  title: "A tap on the settings no longer fires a shot on a phone"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-menu-touch.test.ts
+  design: |
+    The gear button and the settings panel are children of #app, and Controls listens for touchstart on #app. The gear and the
+    rows act on pointerdown and let the touchstart go on to #app. onTouchStart in src/input/Controls.ts looks only at which half
+    of the screen was touched, so a tap on the gear or on a row counts as a thumb on the aim stick. The hero fires, and goes on
+    for AIM.firePersistMs after the finger lifts. On a narrow phone the left edge of the panel can start the move stick.
+    1. At the top of onTouchStart: when the event's target, or an element around it, matches `button, .hud-settings-panel`
+       (use `closest`, and accept a target that has none), call e.preventDefault() and return. Put the check in a private
+       static method `onMenu(target: EventTarget | null): boolean`.
+    2. Keep that preventDefault(). Without it a phone may send mouse events after the tap. They would set `hasMouse`, and
+       src/main.ts would then aim at that point instead of by the stick.
+    3. The test runs in Node: this repository has no jsdom. Stub window, navigator and document.createElement with
+       vi.stubGlobal, give `new Controls(target)` a target that records its listeners, and call the recorded touchstart with a
+       plain object as the event.
+    Change nothing in src/main.ts, src/style.css or src/rendering/.
+    INVARIANT aim-still-fires: a thumb on the right half of the scene still aims and fires.
+    INVARIANT move-still-walks: a thumb dragged on the left half of the scene still moves the hero.
+  acceptance:
+    - claim: "A tap on the gear or on a settings row neither fires nor starts a stick."
+      proof: "unit test: ROGUEDESCENT-T6 a tap on the settings neither fires nor starts a stick"
+    - claim: "The touch handler asks whether the touch began on a menu."
+      proof: "grep: Controls.onMenu(e.target) in src/input/Controls.ts"
+    - claim: "invariant:aim-still-fires a thumb on the right half of the scene aims and fires."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T6 a thumb on the right half of the scene still fires"
+    - claim: "invariant:move-still-walks a thumb dragged on the left half of the scene moves the hero."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T6 a thumb dragged on the left half of the scene still walks"
+  rationale: |
+    note-0d997ac37dfbbe06. Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys.
+    Seen: in phone-touch-2-before-the-first-run-the-settings.jpg the settings are open, the AIM ring glows in the blue of
+    firing, and a blue bolt flies from the hero. phone-touch-20-after-a-reload-the-settings.jpg shows the same. The play had
+    only tapped the gear. In phone-touch-1-the-start.jpg, before that tap, the ring is dim and there is no bolt. The same moment
+    with a mouse, computer-keyboard-and-mouse-2-before-the-first-run-the-settings.jpg, shows no bolt.
+    Concluded: the tap on the gear is taken as a thumb on the aim stick. A person's finger sends the same touchstart, so this is
+    not a fault of the program that played.
+    Settled by lookup: do the other screens have this fault? -> no; RunSummary, RunStartCard, HeatCard and UnlocksOverlay in
+    src/rendering/ each stop the touchstart, and the gear and the panel in src/main.ts do not.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T2 changes the same file for held keys and leaves the touch
+    sticks alone (plan/tasks.d/).
+    Settled by lookup: may the plan touch this file now? -> yes; the hold under Not now in plan/roadmap.md names
+    src/rendering/, src/style.css, index.html and parts of src/game/, not src/input/.
