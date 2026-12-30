@@ -1565,9 +1565,10 @@ export class EntityRenderer {
       paintRest(fig, PALETTE.enemyBoss, FIGURE.glow.boss);
     }
     const glow = bossHitGlow(e.flashTimer);
-    if (glow > fig.bodyMat.emissiveIntensity) {
-      fig.bodyMat.emissive.setHex(PALETTE.hitFlash);
-      fig.bodyMat.emissiveIntensity = glow;
+    if (glow > 0) {
+      // Added to the glow it already has, so a hit shows in its brighter second phase too.
+      fig.bodyMat.emissive.multiplyScalar(fig.bodyMat.emissiveIntensity).addScalar(glow);
+      fig.bodyMat.emissiveIntensity = 1;
     }
     this.bossGroup.scale.setScalar(scale);
     // WEAK-SIDE ARC glow: steady green "hit HERE" (the deflect read lives on the BODY
