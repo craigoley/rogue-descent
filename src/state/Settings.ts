@@ -29,8 +29,13 @@ export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<Settings>;
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    const parsed = JSON.parse(raw) as Partial<Record<keyof Settings, unknown>> | null;
+    const { muted, music, reduceMotion } = parsed ?? {};
+    return {
+      muted: typeof muted === 'boolean' ? muted : DEFAULT_SETTINGS.muted,
+      music: typeof music === 'boolean' ? music : DEFAULT_SETTINGS.music,
+      reduceMotion: typeof reduceMotion === 'boolean' ? reduceMotion : DEFAULT_SETTINGS.reduceMotion,
+    };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
