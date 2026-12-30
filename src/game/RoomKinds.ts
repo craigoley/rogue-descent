@@ -117,7 +117,7 @@ export function spawnsForKind(
       return { first: plain, later: [] };
     case 'ambush': {
       const wave = (share: number): Spawn[] => {
-        const size = Math.min(POOL.enemies - 1, Math.max(2, Math.round(n * share)));
+        const size = Math.min(POOL.enemies - 1, Math.max(ROOM_KINDS.minWave, Math.round(n * share)));
         const light: EnemyType = depth >= ROOM_KINDS.lightFromDepth ? 'swarmer' : 'chaser';
         return inCorners(rect, Array.from({ length: size }, (_, k) => (k % 2 === 0 ? 'chaser' : light)));
       };
@@ -130,7 +130,7 @@ export function spawnsForKind(
       return { first: ring(rect, Array.from({ length: size }, () => 'swarmer'), ENCOUNTER.spawnSpread), later: [] };
     }
     case 'crossfire': {
-      const shooters = Math.max(2, Math.min(corners(rect).length, n - 1));
+      const shooters = Math.max(ROOM_KINDS.minShooters, Math.min(corners(rect).length, n - 1));
       const c = centre(rect);
       const front: Spawn = { ...c, type: depth >= ENCOUNTER.bruiserMinDepth ? 'bruiser' : 'chaser' };
       return { first: [front, ...inCorners(rect, Array.from({ length: shooters }, () => 'ranged'))], later: [] };

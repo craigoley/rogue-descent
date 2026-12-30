@@ -1051,6 +1051,7 @@ export const ROOM_KINDS = {
   thirdWave: 0.5,
   thirdWaveFromDepth: 5,
   waveWhenLeft: 1,
+  minWave: 2,
   /** From this depth every other enemy of a wave is a beetle. */
   lightFromDepth: 2,
   /** A later enemy stands still this long, seconds, so nobody is hit from nowhere.
@@ -1059,6 +1060,8 @@ export const ROOM_KINDS = {
   waveClear: 2.6,
   /** Nest: beetles on top of the room's usual count. */
   nestExtra: 2,
+  /** Crossfire: the fewest cultists in the corners. */
+  minShooters: 2,
   /** Champion: how many usual enemies it stands in for, and what it is worth. */
   championCosts: 2,
   heavyChampionFromDepth: 4,
