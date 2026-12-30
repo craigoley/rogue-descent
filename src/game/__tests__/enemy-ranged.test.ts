@@ -174,11 +174,12 @@ describe('Ranged spawn mix — deterministic count rule (no RNG)', () => {
     }
   });
 
-  /** Activate this floor's first idle room at `depth` and return the live enemies. */
+  /** Activate this floor's first plain fight at `depth` and return the live enemies. */
   function activateRoomEnemies(s: GameState, depth: number): GameState['enemies'] {
     s.run.depth = depth;
     regenerate(s, s.seed);
-    const i = s.rooms.findIndex((r, idx) => idx > 0 && r.phase === 'idle');
+    const i = s.rooms.findIndex((r, idx) => idx > 0 && idx !== s.bossRoom && r.kind === 'brawl');
+    s.room.corridor = undefined; // the room's middle may lie on a corridor strip
     const r = s.rooms[i].rect;
     const ts = s.room.tileSize;
     s.player.x = (r.x + r.w / 2) * ts;

@@ -112,6 +112,9 @@ describe('L1 integration: softlock regression guard (#39 / #42 / #43)', () => {
       doorCells: [],
       dropsSpawned: 0,
       dropsCollected: 0,
+      kind: 'brawl',
+      later: [],
+      wavesCome: 0,
     };
     const s = createGameState();
     s.room = grid;

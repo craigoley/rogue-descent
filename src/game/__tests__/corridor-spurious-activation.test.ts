@@ -42,6 +42,9 @@ function stateWithThroughCorridor(): { s: GameState; room: number; corridorRow: 
     doorCells: [],
     dropsSpawned: 0,
     dropsCollected: 0,
+    kind: 'brawl',
+    later: [],
+    wavesCome: 0,
   };
   const s = createGameState();
   s.room = grid;

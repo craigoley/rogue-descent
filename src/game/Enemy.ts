@@ -99,6 +99,9 @@ export interface Enemy {
    *  reset on spawn. */
   lungeDirX: number;
   lungeDirY: number;
+  /** The strong one of a champion room: drawn larger, and it leaves a choice of two
+   *  powers. Its stats are raised once, at its spawn. */
+  champion: boolean;
 }
 
 export function createEnemyPool(): Enemy[] {
@@ -128,6 +131,7 @@ export function createEnemyPool(): Enemy[] {
     ignitedByChain: false,
     lungeDirX: 0,
     lungeDirY: 0,
+    champion: false,
   }));
 }
 
@@ -180,6 +184,7 @@ export function spawnEnemy(
     e.ignitedByChain = false; // ...nor a stale wildfire-attribution flag
     e.lungeDirX = 0; // ...nor a stale bruiser lunge vector
     e.lungeDirY = 0;
+    e.champion = false;
     return true;
   }
   return false;

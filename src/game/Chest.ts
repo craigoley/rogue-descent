@@ -141,10 +141,18 @@ function safeSpot(state: GameState, cx: number, cy: number, x: number, y: number
  *  PICKUP.spawnGrace, so the choice is VISIBLE for a beat before either is collectable
  *  even if the player is parked on it. The player then picks by moving toward one. */
 function popLoot(state: GameState, c: Chest, ci: number): void {
-  const [a, b] = chooseChestPicks(state.player, state.chestRng, state.config.unlocked); // META PR1: unlocked pool
   // pairId = the chest's pool slot + 1 (>= 1, unique per chest) so the two pickups
   // link only to each other — collecting one despawns its sibling (exactly one taken).
-  const pairId = ci + 1;
+  popChoice(state, c, c.roomIndex, ci + 1);
+}
+
+/** A fallen champion leaves the same choice as a chest, in its own room. */
+export function popChampionLoot(state: GameState, e: { x: number; y: number; roomIndex: number }): void {
+  popChoice(state, e, e.roomIndex, POOL.chests + 1 + Math.max(0, e.roomIndex));
+}
+
+function popChoice(state: GameState, c: { x: number; y: number }, roomIndex: number, pairId: number): void {
+  const [a, b] = chooseChestPicks(state.player, state.chestRng, state.config.unlocked); // META PR1: unlocked pool
   const off = CHEST.pickupOffset;
   // Unit vector from the player TO the chest = the approach direction. Spread the pair
   // along its perpendicular. Dead-on the chest (no approach dir) → default to a
@@ -167,8 +175,8 @@ function popLoot(state: GameState, c: Chest, ci: number): void {
   // GUARANTEED: a chest's reward is never lost to a full pickup pool — evict the
   // oldest stale FLOOR drop if needed so both picks always appear (the chest's
   // "reliable reward" identity; a stale uncollected drop is what yields).
-  spawnGuaranteedPickup(state.pickups, sa.x, sa.y, a, c.roomIndex, pairId, PICKUP.spawnGrace);
-  spawnGuaranteedPickup(state.pickups, sb.x, sb.y, b, c.roomIndex, pairId, PICKUP.spawnGrace);
+  spawnGuaranteedPickup(state.pickups, sa.x, sa.y, a, roomIndex, pairId, PICKUP.spawnGrace);
+  spawnGuaranteedPickup(state.pickups, sb.x, sb.y, b, roomIndex, pairId, PICKUP.spawnGrace);
 }
 
 /** Count of live chests — for tests / pool-reuse guards. */

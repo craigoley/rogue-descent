@@ -69,6 +69,7 @@ import {
   POOL,
   RANGED,
   ROOM,
+  ROOM_KINDS,
   SPAWN,
   STAIRS,
   TOAST,
@@ -461,6 +462,9 @@ function phaseProgress(e: Enemy): number {
   return total > 0 ? 1 - e.timer / total : 1;
 }
 
+/** A champion is drawn larger than its kind. */
+const drawnSize = (e: Enemy): number => (e.champion ? ROOM_KINDS.championSize : 1);
+
 /** Colour a whole figure for a combat state, glowing in that same colour. */
 function paint(fig: Figure, color: number, glow: number): void {
   fig.bodyMat.color.setHex(color);
@@ -494,6 +498,8 @@ export class EntityRenderer {
   private prevRangedCd = 0;
   private bowTimer = 0;
   private readonly enemyGaits: Gait[] = [];
+  /** The gold ring under a room's champion (never more than one at a time). */
+  private readonly championRing: Mesh;
   private readonly bossGait = newGait();
   /** Reused scratch for a pose — no per-frame allocation. */
   private readonly pose: Pose = { armL: 0, armR: 0, lean: 0 };
@@ -654,6 +660,12 @@ export class EntityRenderer {
         scene.add(fig.group);
       }
     }
+    this.championRing = new Mesh(
+      new TorusGeometry(FIGURE.championRing.radius, FIGURE.championRing.tube, 6, 32).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: PALETTE.crit }),
+    );
+    this.championRing.visible = false;
+    scene.add(this.championRing);
     // Seed per-slot death-pop + spawn scale-in state (one entry per enemy pool slot).
     for (let i = 0; i < POOL.enemies; i++) {
       this.enemyPrevActive.push(false);
@@ -1299,6 +1311,7 @@ export class EntityRenderer {
     frameDt: number,
   ): void {
     const list = state.enemies;
+    this.championRing.visible = false;
     // WILDFIRE cue (A): captured position of a chain-lit enemy that died THIS frame
     // (the wildfire kill), used to place the one-shot label. -1 = none captured.
     let wfX = NaN;
@@ -1349,7 +1362,7 @@ export class EntityRenderer {
           this.enemyDyingTimer[i] = Math.max(0, this.enemyDyingTimer[i] - frameDt);
           fig.group.visible = true;
           fig.group.position.set(e.x, 0, e.y);
-          fig.group.scale.setScalar(killPopScale(this.enemyDyingTimer[i]));
+          fig.group.scale.setScalar(killPopScale(this.enemyDyingTimer[i]) * drawnSize(e));
           fig.inner.rotation.z = FIGURE.deathFall * (1 - this.enemyDyingTimer[i] / KILL.popDuration);
         } else {
           fig.group.visible = false;
@@ -1377,6 +1390,10 @@ export class EntityRenderer {
       // The wind-up POSE shows under every one of them, so a burning enemy that is
       // about to strike still says so.
       const windUp = e.phase === 'telegraph' ? phaseProgress(e) : 0;
+      if (e.champion) {
+        this.championRing.position.set(ex, BLOB.y, ey);
+        this.championRing.visible = true;
+      }
       let scale = 1 + VFX.telegraphScale * windUp;
       if (e.flashTimer > 0) {
         if (e.critFlashTimer > 0) {
@@ -1407,7 +1424,7 @@ export class EntityRenderer {
       } else {
         paintRest(fig, ENEMY_BODY_COLOR[e.type], FIGURE.glow.enemy);
       }
-      fig.group.scale.setScalar(scale);
+      fig.group.scale.setScalar(scale * drawnSize(e));
 
       // Spawn SCALE-IN (B): multiply the ease-out factor (0→1) ON TOP of whatever base
       // scale the branch above set, so the enemy scales in from nothing on spawn. Fast
