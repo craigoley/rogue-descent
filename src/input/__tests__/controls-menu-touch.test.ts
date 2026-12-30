@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { TOUCH } from '../../utils/constants';
+import { AIM, TOUCH } from '../../utils/constants';
 import { Controls } from '../Controls';
 
 interface TestTouchEvent {
@@ -41,11 +41,11 @@ function setupControls() {
   return { controls, touch };
 }
 
-function targetWithin(ancestor: string) {
+function targetWithin(...ancestors: string[]) {
   const element = {};
   return {
     closest(selector: string) {
-      return selector.split(',').some((part) => part.trim() === ancestor) ? element : null;
+      return selector.split(',').some((part) => ancestors.includes(part.trim())) ? element : null;
     },
   };
 }
@@ -56,7 +56,7 @@ it('ROGUEDESCENT-T6 a tap on the settings neither fires nor starts a stick', () 
   const { controls, touch } = setupControls();
   const settingsTargets = [
     { label: 'gear on the right', x: 330, target: targetWithin('button') },
-    { label: 'settings row on the left', x: 165, target: targetWithin('button') },
+    { label: 'settings row on the left', x: 165, target: targetWithin('button', '.hud-settings-panel') },
     { label: 'panel heading on the left', x: 165, target: targetWithin('.hud-settings-panel') },
   ];
 
@@ -66,7 +66,8 @@ it('ROGUEDESCENT-T6 a tap on the settings neither fires nor starts a stick', () 
     expect(controls.aimEngaged, label).toBe(false);
     expect(preventDefault, label).toHaveBeenCalledOnce();
 
-    touch('touchmove', target, x, 100 + TOUCH.range);
+    const preventDragDefault = touch('touchmove', target, x, 100 + TOUCH.range);
+    expect(preventDragDefault, label).not.toHaveBeenCalled();
     expect(controls.intent, label).toMatchObject({ moveX: 0, moveY: 0, aimX: 0, aimY: 0 });
 
     touch('touchend', target, x, 100 + TOUCH.range);
@@ -84,6 +85,11 @@ it('ROGUEDESCENT-T6 a thumb on the right half of the scene still fires', () => {
 
   touch('touchmove', scene, 270, 320 - TOUCH.range);
   expect(controls.intent).toMatchObject({ moveX: 0, moveY: 0, aimX: 0, aimY: -1, ranged: true });
+
+  touch('touchend', scene, 270, 320 - TOUCH.range);
+  expect(controls.aimEngaged).toBe(false);
+  expect(controls.firePersistRemainingMs).toBe(AIM.firePersistMs);
+  expect(controls.intent.ranged).toBe(true);
 });
 
 it('ROGUEDESCENT-T6 a thumb dragged on the left half of the scene still walks', () => {
