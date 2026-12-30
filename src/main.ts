@@ -32,6 +32,7 @@ import { loadSettings, saveSettings, type Settings } from './state/Settings';
 import { loadMeta, saveMeta, shouldOfferLean, shouldOfferHeat } from './state/Meta';
 import { DASH, DUNGEON, MAX_FRAME_DT, SHAKE, SIM_DT, TUNING } from './utils/constants';
 import { PerfMeter, type FrameStats } from './utils/perfMeter';
+import { orStartupNotice } from './utils/startupNotice';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app container not found');
@@ -91,7 +92,7 @@ const settings: Settings = loadSettings();
 
 // --- Adapters & rendering (impure; read state) ----------------------------
 const controls = new Controls(app);
-const scene = new SceneManager(app);
+const scene = orStartupNotice(app, () => new SceneManager(app));
 const dungeon = new DungeonRenderer(scene.scene);
 scene.setTheme(dungeon.build(game));
 const entities = new EntityRenderer(scene.scene);
