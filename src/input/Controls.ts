@@ -16,7 +16,7 @@
  * (cleared) by the sim, so one press = one action.
  */
 
-import { createIntent, dragAxes, keyAxes, type InputIntent } from '../game/Input';
+import { createIntent, dragAxes, keyAxes, type InputIntent, type MoveAxes } from '../game/Input';
 import { AIM, TOUCH } from '../utils/constants';
 
 export class Controls {
@@ -45,6 +45,7 @@ export class Controls {
   private moveTouchId: number | null = null;
   private moveOX = 0;
   private moveOY = 0;
+  private moveTouchAxes: MoveAxes | null = null;
   private aimTouchId: number | null = null;
   private aimOX = 0;
   private aimOY = 0;
@@ -64,6 +65,10 @@ export class Controls {
     window.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('contextmenu', this.onContextMenu);
+    window.addEventListener('blur', () => this.releaseKeys());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.releaseKeys();
+    });
     target.addEventListener('touchstart', this.onTouchStart, { passive: false });
     target.addEventListener('touchmove', this.onTouchMove, { passive: false });
     target.addEventListener('touchend', this.onTouchEnd);
@@ -156,6 +161,19 @@ export class Controls {
     b.addEventListener('touchstart', press, { passive: false });
     b.addEventListener('mousedown', press);
     this.target.appendChild(b);
+  }
+
+  releaseKeys(): void {
+    this.pressed.clear();
+    this.leftMouseDown = false;
+    this.kHeld = false;
+    this.applyKeys();
+    // Restore the active drag if a key event had overwritten the shared axes.
+    if (this.moveTouchAxes) {
+      this.intent.moveX = this.moveTouchAxes.moveX;
+      this.intent.moveY = this.moveTouchAxes.moveY;
+    }
+    this.updateRanged();
   }
 
   // --- Keyboard -------------------------------------------------------------
@@ -315,6 +333,7 @@ export class Controls {
     for (const t of e.changedTouches) {
       if (t.identifier === this.moveTouchId) {
         const a = dragAxes(t.clientX - this.moveOX, t.clientY - this.moveOY, TOUCH.range);
+        this.moveTouchAxes = a;
         this.intent.moveX = a.moveX;
         this.intent.moveY = a.moveY;
         Controls.moveThumbTo(this.moveThumb, this.moveOX, this.moveOY, a.moveX, a.moveY);
@@ -339,6 +358,7 @@ export class Controls {
     for (const t of e.changedTouches) {
       if (t.identifier === this.moveTouchId) {
         this.moveTouchId = null;
+        this.moveTouchAxes = null;
         this.intent.moveX = 0;
         this.intent.moveY = 0;
         Controls.hideStick(this.moveBase, this.moveThumb);
