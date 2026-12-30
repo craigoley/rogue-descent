@@ -2090,6 +2090,8 @@ export const DUNGEON_LOOK = {
   lampHeight: 1.05,
   lampSize: 0.17,
   lampProud: 0.1,
+  /** Vertical stretch of the lamp gem (taller than wide, like a hung lantern). */
+  lampStretch: 1.6,
   /** Glow of the lamp glass. Above BLOOM.threshold, so it blooms. */
   lampGlow: 1.7,
   /** Light around the hero: full inside `near`, down to `far` light at `farDist`. */

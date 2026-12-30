@@ -172,7 +172,7 @@ export class DungeonRenderer {
     this.lamps = new InstancedMesh(this.lampGeo, this.lampMat, mesh.lamps.length);
     const m = new Matrix4();
     mesh.lamps.forEach((l, i) => {
-      m.makeScale(1, 1.6, 1);
+      m.makeScale(1, LOOK.lampStretch, 1);
       m.setPosition(l.x + l.nx * LOOK.lampProud, LOOK.lampHeight, l.y + l.ny * LOOK.lampProud);
       this.lamps!.setMatrixAt(i, m);
     });
