@@ -30,9 +30,10 @@ import { AudioEngine } from './audio/AudioEngine';
 import { AudioManager } from './audio/AudioManager';
 import { loadSettings, saveSettings, type Settings } from './state/Settings';
 import { loadMeta, saveMeta, shouldOfferLean, shouldOfferHeat } from './state/Meta';
-import { DASH, DUNGEON, MAX_FRAME_DT, SHAKE, SIM_DT, TUNING } from './utils/constants';
+import { DASH, MAX_FRAME_DT, SHAKE, SIM_DT, TUNING } from './utils/constants';
 import { dropPresses, simTime } from './utils/pause';
 import { PerfMeter, type FrameStats } from './utils/perfMeter';
+import { runSeeds } from './utils/runSeed';
 import { orStartupNotice } from './utils/startupNotice';
 
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -49,6 +50,7 @@ const runConfig = (lean: string | null = null, heat: HeatConfig = NO_HEAT): RunC
   heat: normalizeHeat(heat), // L3: defensively clamp the chosen ranks
 });
 const game = createGameState(runConfig());
+const freshRunSeed = runSeeds(() => Date.now());
 
 // E2E / screenshot SEAM (entry-layer only — src/game/ stays pure). Deterministic
 // boot scenes from URL params so Playwright (L2) can baseline stable frames:
@@ -67,6 +69,7 @@ if (hasValidSeedParam) startNewRun(game, Number(seedParam) >>> 0, runConfig());
 // E2E seam boots (deterministic baselines) bypass the run-start lean card; real-play
 // boots route through beginRun() below (the card shows only once something's unlocked).
 const isE2EBoot = hasValidSeedParam || bootParams.get('scene') === 'boss' || bootParams.get('still') === '1';
+if (!isE2EBoot) startNewRun(game, freshRunSeed(), runConfig());
 if (bootParams.get('scene') === 'boss') {
   const rect = game.rooms[game.bossRoom]?.rect;
   if (rect) {
@@ -98,11 +101,6 @@ const dungeon = new DungeonRenderer(scene.scene);
 scene.setTheme(dungeon.build(game));
 const entities = new EntityRenderer(scene.scene);
 const hud = new HUD(app, loadMeta().hasWon); // W=8 climax — surface the won-badge if ever won
-
-// Fresh per-run seed (impure — keeps the sim pure). The counter guarantees
-// distinct seeds even on rapid restarts within the same millisecond.
-let runSeedCounter = 0;
-const freshRunSeed = (): number => (Date.now() + Math.imul(++runSeedCounter, 0x9e3779b9)) >>> 0;
 
 // META L2 — run-start LEAN ritual. Shown before a run begins ONCE the player has
 // unlocked something (shouldOfferLean); a fresh save skips it → today exactly. The last
@@ -144,7 +142,7 @@ const beginRun = (seed: number): void => {
 const summary = new RunSummary(app, () => beginRun(freshRunSeed()));
 
 // Real-play boot: offer the lean before floor 1 (E2E seam boots keep their fixed setup).
-if (!isE2EBoot) beginRun(DUNGEON.defaultSeed);
+if (!isE2EBoot) beginRun(game.seed);
 
 // Start the camera framed on the player's spawn — no slide-in on frame 1.
 scene.snapFocus(game.spawn.x, game.spawn.y);
