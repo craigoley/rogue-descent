@@ -1,0 +1,64 @@
+name: Main health
+
+# When a check fails on main, opens one issue for that workflow. The next run that passes closes it. The Remudero
+# fleet polls this repo's issues, so a red main becomes fleet work with no person watching. Live check is
+# not listed: it keeps its own issue.
+#
+# This job reads no code from the run it reports on, so it checks nothing out. Runs of pull requests are ignored.
+on:
+  workflow_run:
+    types: [completed]
+    branches: [main]
+    workflows:
+      - CI
+      - CodeQL
+      - E2E (Playwright)
+      - Lighthouse (productionization gate)
+      - OSV-Scanner
+      - Play
+      - Semgrep (architectural-invariant gate)
+      - Validation sweep (live soak)
+
+permissions: {}
+
+concurrency:
+  group: main-health-${{ github.event.workflow_run.workflow_id }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Open or close the issue
+    if: >-
+      github.event.workflow_run.event != 'pull_request'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && contains(fromJSON('["success", "failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+        run: |
+          set -euo pipefail
+          # The newest finished run decides, not the one that started this job: two runs can finish close together.
+          read -r conclusion number sha url < <(gh api \
+            "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?branch=main&status=completed&per_page=20" --jq '
+            [.workflow_runs[] | select(.event != "pull_request")
+              | select(.conclusion | IN("success", "failure", "timed_out", "startup_failure"))][0] // empty
+            | "\(.conclusion) \(.run_number) \(.head_sha) \(.html_url)"')
+          title="$WORKFLOW is failing on main"
+          # The issues API, not a search: the search index can miss an issue that is open (see live-check.yml).
+          open="$(gh api "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" |
+            jq -r --arg title "$title" '[.[] | select(.title == $title)][0].number // empty')"
+          echo "$WORKFLOW run $number: $conclusion. Open issue: ${open:-none}." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$conclusion" == success && -n "$open" ]]; then
+            gh issue close "$open" --repo "$REPO" --comment "Run $number passes again: $url"
+          elif [[ "$conclusion" != success && -z "$open" ]]; then
+            printf '**%s** ended as `%s` on main at %s.\n\nFirst failing run: %s\n\nRead the log of the step that failed, then the commits since the last run that passed. This issue closes by itself when a later run on main passes.\n' \
+              "$WORKFLOW" "$conclusion" "$sha" "$url" | gh issue create --repo "$REPO" --title "$title" --body-file -
+          fi

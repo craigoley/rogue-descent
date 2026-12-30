@@ -1,0 +1,35 @@
+name: Live check
+
+# Probes rogue-descent.vercel.app every hour. One failing run opens one issue; a later healthy run closes it. The fleet
+# polls this repo's issues, so a fault becomes fleet work with no person watching.
+on:
+  schedule:
+    - cron: "37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-check
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Probe the live site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Probe, then open or close the outage issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          healthy=true
+          report="$(scripts/live-check.sh)" || healthy=false
+          echo "$report" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'The live check failed.\n\n```\n%s\n```\n\nReproduce it with `scripts/live-check.sh`.\n' "$report" |
+            scripts/report-issue.sh "$healthy" "Live check failing on rogue-descent.vercel.app"
