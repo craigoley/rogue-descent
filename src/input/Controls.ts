@@ -16,8 +16,11 @@
  * (cleared) by the sim, so one press = one action.
  */
 
-import { createIntent, dragAxes, keyAxes, type InputIntent, type MoveAxes } from '../game/Input';
+import { createIntent, dragAxes, keyAxes, MOVE_KEYS, type InputIntent, type MoveAxes } from '../game/Input';
 import { AIM, TOUCH } from '../utils/constants';
+
+const KEYS_HINT = 'WASD move · Mouse aim · L-click FIRE · R-click MELEE · Space DASH';
+const MOVEMENT_KEYS = new Set<string>(Object.values(MOVE_KEYS).flat());
 
 export class Controls {
   readonly intent: InputIntent = createIntent();
@@ -54,7 +57,9 @@ export class Controls {
   private readonly moveThumb: HTMLDivElement;
   private readonly aimBase: HTMLDivElement;
   private readonly aimThumb: HTMLDivElement;
-  private readonly hint: HTMLDivElement | null = null;
+  private readonly hint: HTMLDivElement;
+  private readonly byFinger: boolean;
+  private fingerHint: boolean;
   private readonly target: HTMLElement;
 
   constructor(target: HTMLElement = document.body) {
@@ -89,17 +94,20 @@ export class Controls {
     target.append(this.moveBase, this.moveThumb, this.aimBase, this.aimThumb);
 
     const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const keysFirst = typeof window.matchMedia === 'function'
+      && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const byFinger = isTouch && !keysFirst;
     this.isTouch = isTouch;
+    this.byFinger = byFinger;
+    this.fingerHint = byFinger;
 
     // Controls only — the dodge lesson lives solely in the transient centre
     // banner (HUD .combat-tutorial), so we don't teach "dash = dodge" twice.
     // Desktop now advertises RIGHT-CLICK melee (J still works as a fallback but
     // is no longer the taught binding — both attacks sit on the mouse hand).
     this.hint = document.createElement('div');
-    this.hint.className = isTouch ? 'touch-hint is-touch' : 'touch-hint';
-    this.hint.textContent = isTouch
-      ? 'Drag here to MOVE'
-      : 'WASD move · Mouse aim · L-click FIRE · R-click MELEE · Space DASH';
+    this.hint.className = byFinger ? 'touch-hint is-touch' : 'touch-hint';
+    this.hint.textContent = byFinger ? 'Drag here to MOVE' : KEYS_HINT;
     target.appendChild(this.hint);
 
     if (isTouch) {
@@ -115,18 +123,19 @@ export class Controls {
         },
         'DODGE',
       );
-      this.placeAimHome(); // show the ranged stick at rest, always visible
       window.addEventListener('resize', this.onResize);
-    } else {
-      // Desktop has no touch sticks; auto-fade the controls hint after a beat.
-      this.aimBase.classList.remove('is-home');
-      window.setTimeout(() => this.hint?.classList.add('is-hidden'), TOUCH.hintFadeMs);
     }
+    if (byFinger) this.placeAimHome();
+    else this.fadeHint();
   }
 
   private onResize = (): void => {
-    if (this.aimTouchId === null) this.placeAimHome();
+    if (this.aimTouchId === null && this.aimBase.classList.contains('is-home')) this.placeAimHome();
   };
+
+  private fadeHint(): void {
+    window.setTimeout(() => this.hint.classList.add('is-hidden'), TOUCH.hintFadeMs);
+  }
 
   private static makeStick(className: string): HTMLDivElement {
     const el = document.createElement('div');
@@ -182,11 +191,20 @@ export class Controls {
     this.pressed.add(k);
     this.applyKeys();
     if (e.repeat) return; // edge actions ignore OS key-repeat
-    if (k === ' ' || k === 'spacebar') this.intent.dash = true;
-    if (k === 'j') this.intent.melee = true;
-    if (k === 'k') {
+    const dash = k === ' ' || k === 'spacebar';
+    const melee = k === 'j';
+    const ranged = k === 'k';
+    if (dash) this.intent.dash = true;
+    if (melee) this.intent.melee = true;
+    if (ranged) {
       this.kHeld = true;
       this.updateRanged();
+    }
+    if (this.fingerHint && (dash || melee || ranged || MOVEMENT_KEYS.has(k))) {
+      this.fingerHint = false;
+      this.hint.textContent = KEYS_HINT;
+      this.hint.classList.remove('is-touch', 'is-hidden');
+      this.fadeHint();
     }
   };
 
@@ -307,7 +325,7 @@ export class Controls {
         this.moveOX = t.clientX;
         this.moveOY = t.clientY;
         Controls.showStick(this.moveBase, this.moveThumb, t.clientX, t.clientY);
-        if (this.hint) this.hint.classList.add('is-hidden');
+        this.hint.classList.add('is-hidden');
         e.preventDefault();
       } else if (!leftHalf && this.aimTouchId === null) {
         this.aimTouchId = t.identifier;
@@ -388,14 +406,13 @@ export class Controls {
     this.aimThumb.classList.add('is-active');
   }
 
-  /** Release the aim stick: hide the thumb and return the base to its home. */
+  /** Release the aim stick and restore its home on touch-first devices. */
   private restAim(): void {
-    this.aimThumb.classList.remove('is-active');
-    this.aimBase.classList.remove('is-active');
-    this.placeAimHome();
+    Controls.hideStick(this.aimBase, this.aimThumb);
+    if (this.byFinger) this.placeAimHome();
   }
 
-  /** Park the (always-visible) aim base at the lower-right home position. */
+  /** Park the aim base at the lower-right home position. */
   private placeAimHome(): void {
     this.aimBase.style.left = `${window.innerWidth - TOUCH.range - TOUCH.aimHomeMargin}px`;
     this.aimBase.style.top = `${Math.round(window.innerHeight * TOUCH.aimHomeY)}px`;
