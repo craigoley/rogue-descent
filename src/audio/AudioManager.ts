@@ -40,7 +40,7 @@ export interface AudioView {
   };
   enemies: ReadonlyArray<{ active: boolean; flashTimer: number }>;
   projectiles: ReadonlyArray<{ active: boolean }>;
-  pickups: ReadonlyArray<{ active: boolean; kind: string }>;
+  pickups: ReadonlyArray<{ active: boolean; collected: boolean; kind: string }>;
   chests: ReadonlyArray<{ opened: boolean }>;
   rooms: ReadonlyArray<{ phase: string }>;
   activeRoom: number;
@@ -128,7 +128,9 @@ export class AudioManager {
       if (!this.prevOpened[i] && game.chests[i].opened) this.sink.play('chest');
     }
     for (let i = 0; i < game.pickups.length; i++) {
-      if (this.prevPickup[i] && !game.pickups[i].active) this.sink.play(game.pickups[i].kind === 'health' ? 'heal' : 'power');
+      // The other half of a chest's choice also goes inactive, but nobody took it.
+      const p = game.pickups[i];
+      if (this.prevPickup[i] && !p.active && p.collected) this.sink.play(p.kind === 'health' ? 'heal' : 'power');
     }
   }
 

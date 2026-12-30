@@ -27,6 +27,8 @@ const view = (o: {
   projActive?: boolean;
   power?: boolean;
   health?: boolean;
+  tookPower?: boolean;
+  tookHealth?: boolean;
   opened?: boolean;
   phase?: string;
   room?: number;
@@ -38,7 +40,10 @@ const view = (o: {
   player: player(o.player),
   enemies: [{ active: o.enemyActive ?? true, flashTimer: o.enemyFlash ?? 0 }],
   projectiles: [{ active: o.projActive ?? false }],
-  pickups: [{ active: o.power ?? false, kind: 'crit' }, { active: o.health ?? false, kind: 'health' }],
+  pickups: [
+    { active: o.power ?? false, collected: o.tookPower ?? false, kind: 'crit' },
+    { active: o.health ?? false, collected: o.tookHealth ?? false, kind: 'health' },
+  ],
   chests: [{ opened: o.opened ?? false }],
   rooms: [{ phase: o.phase ?? 'idle' }, { phase: 'idle' }],
   activeRoom: o.room ?? -1,
@@ -95,11 +100,17 @@ describe('AudioManager — moments', () => {
     expect(heard({}, { room: 0 })).toEqual(['seal']);
     expect(heard({}, { room: 1 })).toEqual(['boss']);
     expect(heard({ room: 0 }, { phase: 'cleared' })).toEqual(['clear']);
-    expect(heard({ power: true }, {})).toEqual(['power']);
-    expect(heard({ health: true }, {})).toEqual(['heal']);
+    expect(heard({ power: true }, { tookPower: true })).toEqual(['power']);
+    expect(heard({ health: true }, { tookHealth: true })).toEqual(['heal']);
     expect(heard({}, { opened: true })).toEqual(['chest']);
     expect(heard({}, { over: true })).toEqual(['lose']);
     expect(heard({}, { won: true })).toEqual(['win']);
+  });
+
+  it('only what was taken is heard, not the half of a choice that was left', () => {
+    expect(heard({ power: true, health: true }, { tookPower: true })).toEqual(['power']);
+    expect(heard({ power: true, health: true }, { tookHealth: true })).toEqual(['heal']);
+    expect(heard({ power: true }, {})).toEqual([]);
   });
 
   it('leaving a room that is not cleared is no victory', () => {
