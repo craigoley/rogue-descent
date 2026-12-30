@@ -1,0 +1,65 @@
+- id: ROGUEDESCENT-T9
+  title: "The first run after opening the game is a new dungeon each time"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/main.ts
+    - src/utils/runSeed.ts
+    - src/utils/__tests__/runSeed.test.ts
+  design: |
+    src/main.ts starts the first run of every visit with `beginRun(DUNGEON.defaultSeed)`, and that seed is always 1. Each later
+    floor's seed comes from the one before it. So the first run of every visit has the same rooms, chests and boss room on
+    every floor. Only RESTART takes a fresh seed.
+    1. src/utils/runSeed.ts exports `runSeeds(now: () => number): () => number`. It holds the counter and the sum that
+       `freshRunSeed` in src/main.ts has today: `(now() + Math.imul(++counter, 0x9e3779b9)) >>> 0`. The file touches no page.
+    2. In src/main.ts, `const freshRunSeed = runSeeds(() => Date.now());` replaces the old counter and function. Put it above
+       the reading of the page's address, because step 3 needs it there.
+    3. Directly after `isE2EBoot` is set: `if (!isE2EBoot) startNewRun(game, freshRunSeed(), runConfig());`.
+       This has to come before `dungeon.build(game)`. The loop builds the floor again only when `game.seed` differs from
+       `builtSeed`, and `builtSeed` is read after the first run began. A fresh seed handed to beginRun() at that later place
+       would leave the player in one dungeon with the walls of another on the screen.
+    4. The later line becomes `if (!isE2EBoot) beginRun(game.seed);`. The lean card then stands in front of the floor that the
+       player is about to enter, and the pick starts the run on that same floor.
+    5. Take DUNGEON out of the import when nothing else in the file uses it. Leave DUNGEON.defaultSeed as it is: createGameState
+       and the tests in src/game/ use it.
+    Change nothing in src/game/.
+    INVARIANT seed-link-kept: an address with `?seed=<n>` still starts on that seed.
+    INVARIANT restarts-differ: two restarts within the same millisecond still get different seeds.
+  acceptance:
+    - claim: "Two visits get different seeds for their first run."
+      proof: "unit test: ROGUEDESCENT-T9 two visits start with different seeds"
+    - claim: "The game takes a fresh seed for the first run, before the floor is built."
+      proof: "grep: startNewRun(game, freshRunSeed(), runConfig()) in src/main.ts"
+    - claim: "The run after the lean card is on the floor that is already built."
+      proof: "grep: beginRun(game.seed) in src/main.ts"
+    - claim: "invariant:seed-link-kept an address with a seed starts on that seed."
+      kind: guard
+      proof: "grep: startNewRun(game, Number(seedParam) in src/main.ts"
+    - claim: "invariant:restarts-differ two restarts within the same millisecond get different seeds."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T9 two restarts in the same millisecond still differ"
+  rationale: |
+    Roadmap goal 4 (decided): every run takes another shape.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: someone who opens the game for five minutes and plays one run gets a new dungeon each day. Today
+    they walk through the same one on every visit, and index.html promises that "every run is different".
+    Goal 2 comes first and has its own task, ROGUEDESCENT-T8, in other files. Goal 3 has work left only in files that the
+    roadmap holds back today.
+    Settled by lookup: is the seed of the first run fixed? -> yes; `beginRun(DUNGEON.defaultSeed)` in src/main.ts, and
+    `defaultSeed: 1` in src/utils/constants.ts. nextFloorSeed in src/game/GameState.ts makes each next floor from it.
+    Settled by lookup: is seed 1 an easier start for new players? -> no; the enemies of a floor get harder with its depth
+    (src/game/Difficulty.ts), and RESTART already gives any seed.
+    Settled by lookup: does a test need seed 1 at the start of the page? -> no; every page that tests/e2e/ opens has a seed in
+    its address. `npm run play` opens the page without one, so its reports will be about different dungeons. The console
+    names the seed of each floor.
+    Settled by lookup: is this already filed? -> no; none of ROGUEDESCENT-T1 to T7 is about seeds. T7 changes other lines of
+    src/main.ts, and this task does not need it (plan/tasks.d/).
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/main.ts or src/utils/.

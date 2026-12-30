@@ -1,0 +1,69 @@
+- id: ROGUEDESCENT-T8
+  title: "A laptop with a touch screen shows the keys and the mouse in its hint"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-hint.test.ts
+  design: |
+    The constructor in src/input/Controls.ts picks the hint by `'ontouchstart' in window || navigator.maxTouchPoints > 0`. That
+    is true on every laptop with a touch screen. Its player has a mouse and keys, but reads "Drag here to MOVE", which stays
+    until a finger touches the left half. The keys, the mouse buttons and the dash are never named. src/style.css hides the
+    MELEE and DASH buttons there already, by `(hover: hover) and (pointer: fine)`. Use the same question for the hint.
+    1. Keep `isTouch` as it is: a finger on such a laptop still moves, aims and fires. Add a constant
+       `byFinger = isTouch && !keysFirst`. `keysFirst` is true when window.matchMedia is a function and
+       `window.matchMedia('(hover: hover) and (pointer: fine)').matches` is true. Without matchMedia it is false, because the
+       stand-in window in controls-menu-touch.test.ts has none, and that test must pass unchanged.
+    2. `byFinger` decides the hint's text, its `is-touch` class, whether the AIM ring rests on the screen, and whether the hint
+       fades by itself after TOUCH.hintFadeMs. The two buttons and the resize listener still go by `isTouch`.
+    3. onResize puts the ring back at its rest only when the ring has the class `is-home`. Otherwise the first resize of the
+       window would show the ring on the laptop.
+    4. A tablet or a phone with a keyboard starts with the finger's hint. The first time that a key which moves, dashes, swings
+       or fires is pressed while the finger's hint is in use, change the text to the one for keys, take `is-touch` and
+       `is-hidden` off, and let it fade after TOUCH.hintFadeMs. Do this once. Do not listen to the mouse for it: a phone sends
+       mouse events after a tap.
+    5. Both texts stay word for word as they are. Change nothing in src/style.css or src/rendering/.
+    6. The test runs in Node: this repository has no jsdom. Follow controls-menu-touch.test.ts, with a stand-in for matchMedia
+       and for window.setTimeout, and elements that remember their text and classes.
+    INVARIANT phone-hint-kept: a phone without a keyboard shows "Drag here to MOVE" and the resting AIM ring.
+    INVARIANT desktop-hint-kept: a computer without a touch screen shows the hint for keys and mouse, and no ring.
+    INVARIANT laptop-touch-kept: a thumb on the right half of a laptop's touch screen still fires.
+  acceptance:
+    - claim: "A laptop with a touch screen shows the hint for keys and mouse, and no AIM ring."
+      proof: "unit test: ROGUEDESCENT-T8 a laptop with a touch screen shows the keys and the mouse"
+    - claim: "The controls ask the browser whether a mouse or a trackpad leads, as the style sheet does for the buttons."
+      proof: "grep: window.matchMedia( in src/input/Controls.ts"
+    - claim: "That hint fades by itself."
+      proof: "unit test: ROGUEDESCENT-T8 the hint on a laptop with a touch screen fades by itself"
+    - claim: "A tablet with a keyboard shows the keys once the player uses them."
+      proof: "unit test: ROGUEDESCENT-T8 the first key on a tablet brings the hint for the keys"
+    - claim: "invariant:phone-hint-kept a phone shows the hint for the finger and the resting ring."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T8 a phone still shows where to drag"
+    - claim: "invariant:desktop-hint-kept a computer without a touch screen shows the hint for keys and mouse."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T8 a computer without a touch screen still shows the keys and the mouse"
+    - claim: "invariant:laptop-touch-kept a thumb on a laptop's touch screen fires."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T8 a thumb on the screen of a laptop still fires"
+  rationale: |
+    Roadmap goal 2 (decided): every hint names the control that the player really has.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on a laptop with a touch screen the first line on the screen says how to move, aim, fire, swing
+    and dash with what is under their hands. Today it tells them to drag, and the way to dash is named nowhere.
+    Found by reading the code, not tried on such a laptop.
+    Settled by lookup: does another text name the keys? -> no; the hint in src/input/Controls.ts is the only one, and the
+    lesson in src/rendering/HUD.ts says "DASH through attacks to DODGE" without a key.
+    Settled by lookup: does the media query tell the two apart? -> `pointer: fine` is about the primary pointing device, so a
+    laptop led by its trackpad or mouse should match it, while a phone does not
+    (https://developer.mozilla.org/en-US/docs/Web/CSS/@media/pointer).
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T2 changes the same file for held keys and leaves the hint
+    alone. This task does not need it (plan/tasks.d/).
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts runs without a touch screen.
+    Settled by lookup: may the plan touch this file now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/input/.
