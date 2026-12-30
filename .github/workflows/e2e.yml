@@ -2,7 +2,8 @@ name: E2E (Playwright)
 
 # L2 visual smoke, separate from the CI lint/test/build jobs. It runs the Playwright smoke (the app boots, renders and logs
 # no console errors) and compares the HUD with its stored pictures, on every pull request and nightly.
-# It becomes a required check on main when the Remudero fleet starts to merge here, so keep the job name "E2E smoke".
+# It is a required check on main, beside Lint, Test, Build and `remudero-review`. Keep the job name "E2E smoke": the rules of main
+# and dependabot-auto-merge.yml look for it.
 on:
   pull_request:
     branches: [main]
@@ -23,7 +24,11 @@ jobs:
     # PRs + nightly only; manual dispatch is reserved for the baseline-update job below.
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45 # the last step may wait 25 of them
+    permissions:
+      contents: read
+      checks: read
+      statuses: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -44,6 +49,43 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+      # Auto-merge and the fleet wait for required checks only. An update can pass those and still break the picture, which
+      # `Play` shows, so on a Dependabot pull request this required check passes only when all the others have.
+      - name: Wait for the checks that are not required
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 25 * 60))
+          while :; do
+            # Leaves out this job, and `Auto-merge`, which only queues the merge.
+            gh api --paginate "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
+              --jq '.check_runs[] | select(.name != "E2E smoke" and .name != "Auto-merge")
+                | [.status, (.conclusion // "-"), .name, .id] | @tsv' > runs.tsv
+            # Dependabot opens and labels a pull request at once, and each label starts this workflow again and cancels the
+            # run before it. So a cancelled run does not count when a newer run of the same check exists.
+            awk -F'\t' 'NR == FNR { if ($4 + 0 > newest[$3]) newest[$3] = $4 + 0; next }
+              $2 != "cancelled" || $4 + 0 == newest[$3]' runs.tsv runs.tsv > checks.tsv
+            # Vercel reports a commit status, not a check run. `remudero-review` is one too, and is required by itself.
+            gh api --paginate "repos/$REPO/commits/$SHA/status?per_page=100" \
+              --jq '.statuses[] | select(.context != "remudero-review")
+                | [(if .state == "pending" then "pending" else "completed" end), .state, .context] | @tsv' >> checks.tsv
+            failed=$(awk -F'\t' '$1 == "completed" && $2 !~ /^(success|skipped|neutral)$/ {print $3}' checks.tsv)
+            if [[ -n "$failed" ]]; then
+              echo "::error::The browser smoke passed, but these checks failed: ${failed//$'\n'/, }"
+              exit 1
+            fi
+            pending=$(awk -F'\t' '$1 != "completed" {print $3}' checks.tsv)
+            [[ -z "$pending" && -s checks.tsv ]] && break
+            if ((SECONDS > deadline)); then
+              echo "::error::The browser smoke passed, but these checks still run after 25 minutes: ${pending//$'\n'/, }"
+              exit 1
+            fi
+            sleep 20
+          done
 
   # Manual (workflow_dispatch): (re)generate the committed L2 HUD baselines ON UBUNTU —
   # the platform CI compares against. Local macOS/Windows PNGs are font-rasterised
