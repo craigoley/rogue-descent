@@ -1479,6 +1479,8 @@ export const BARRIER = {
   height: 0.95,
   barRadius: 0.06,
   barOffset: 0.25,
+  /** Thickness of the thin lit floor patch the bars stand on, world units. */
+  patchThickness: 0.02,
 } as const;
 
 /** Hit-spark particles (pure, deterministic spread — no RNG in the sim). */

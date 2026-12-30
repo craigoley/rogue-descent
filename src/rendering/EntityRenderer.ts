@@ -913,7 +913,9 @@ export class EntityRenderer {
     for (const [bx, bz] of [[-o, -o], [-o, o], [o, -o], [o, o]]) {
       barParts.push(new CylinderGeometry(BARRIER.barRadius, BARRIER.barRadius, BARRIER.height, 6).translate(bx, BARRIER.height / 2, bz));
     }
-    barParts.push(new BoxGeometry(ROOM.tileSize, 0.02, ROOM.tileSize).translate(0, 0.01, 0));
+    barParts.push(
+      new BoxGeometry(ROOM.tileSize, BARRIER.patchThickness, ROOM.tileSize).translate(0, BARRIER.patchThickness / 2, 0),
+    );
     const barGeo = mergeGeometries(barParts);
     const barMat = new MeshBasicMaterial({
       color: PALETTE.barrier,
