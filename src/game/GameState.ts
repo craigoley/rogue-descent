@@ -117,6 +117,9 @@ export interface RunConfig {
    *  enemy/rule difficulty. NO_HEAT (all 0) = today exactly. Power-neutral INVERTED:
    *  hardens the world, never the player. */
   heat: HeatConfig;
+  /** The day ('YYYY-MM-DD') of a dungeon-of-the-day run; absent on a normal run. Set by
+   *  startDayRun (src/game/DayRun.ts). The simulation never reads it. */
+  day?: string;
 }
 
 /** Base config: nothing unlocked + no lean + no heat → a clean save plays EXACTLY like

@@ -14,8 +14,11 @@
 import type { GameState } from '../game/GameState';
 import { heatTotal } from '../game/Heat';
 import { recordRunDepth } from '../state/Best';
+import { loadDayBest, recordDayResult } from '../state/DayBest';
+import { dayOf } from '../game/DayRun';
 import { applyRunResult, loadMeta, newlyUnlocked, saveMeta, UNLOCKS } from '../state/Meta';
 import { CSS_PALETTE, HEAT } from '../utils/constants';
+import { DAY_NAME, dayNote } from './dayText';
 import { deathText } from './foeText';
 import { DROP_COLOR, heldPowers, POWER_TEXT } from './powerText';
 
@@ -41,11 +44,18 @@ export class RunSummary {
   private readonly powersEl: HTMLDivElement;
   /** Meta unlock line ("🔓 UNLOCKED: Freeze") — shown only when a run earns one. */
   private readonly unlockEl: HTMLDivElement;
+  /** After a day's run: DAY_NAME and the day. Empty (no room) after a normal run. */
+  private readonly dayEl: HTMLDivElement;
+  /** The button of the dungeon of the day, and the note under its name. */
+  private readonly dayBtn: HTMLButtonElement;
+  private readonly dayBtnNote: HTMLSpanElement;
   private shown = false;
   private readonly onRestart: () => void;
+  private readonly onDay: () => void;
 
-  constructor(container: HTMLElement, onRestart: () => void) {
+  constructor(container: HTMLElement, onRestart: () => void, onDay: () => void = () => {}) {
     this.onRestart = onRestart;
+    this.onDay = onDay;
 
     this.root = document.createElement('div');
     this.root.className = 'run-summary';
@@ -59,6 +69,9 @@ export class RunSummary {
     title.textContent = 'RUN OVER';
     title.style.color = CSS_PALETTE.accent;
     this.titleEl = title;
+
+    this.dayEl = document.createElement('div');
+    this.dayEl.className = 'run-summary-day';
 
     this.causeEl = document.createElement('div');
     this.causeEl.className = 'run-summary-cause';
@@ -108,7 +121,28 @@ export class RunSummary {
     btn.addEventListener('click', fire);
     btn.addEventListener('touchstart', fire, { passive: false });
 
-    this.root.append(title, this.causeEl, this.tipEl, stats, this.powersEl, this.bestEl, this.unlockEl, btn);
+    const dayBtn = document.createElement('button');
+    dayBtn.className = 'run-summary-day-btn';
+    const dayName = document.createElement('span');
+    dayName.className = 'run-summary-day-name';
+    dayName.textContent = DAY_NAME;
+    this.dayBtnNote = document.createElement('span');
+    this.dayBtnNote.className = 'run-summary-day-note';
+    dayBtn.append(dayName, this.dayBtnNote);
+    const fireDay = (e: Event): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.onDay();
+    };
+    dayBtn.addEventListener('click', fireDay);
+    dayBtn.addEventListener('touchstart', fireDay, { passive: false });
+    this.dayBtn = dayBtn;
+
+    const buttons = document.createElement('div');
+    buttons.className = 'run-summary-buttons';
+    buttons.append(btn, dayBtn);
+
+    this.root.append(title, this.dayEl, this.causeEl, this.tipEl, stats, this.powersEl, this.bestEl, this.unlockEl, buttons);
     container.appendChild(this.root);
 
     window.addEventListener('keydown', this.onKey);
@@ -120,7 +154,9 @@ export class RunSummary {
     if (!this.shown) return;
     if (e.key === 'Enter') {
       e.preventDefault();
-      this.onRestart();
+      // The day button has the focus: Enter presses it. Any other Enter restarts.
+      if (document.activeElement === this.dayBtn) this.onDay();
+      else this.onRestart();
     }
   };
 
@@ -156,6 +192,15 @@ export class RunSummary {
       // Record + display the personal best (DISPLAY ONLY — never fed to the sim).
       const best = recordRunDepth(state.run.depth);
       this.bestEl.textContent = `BEST: DEPTH ${best.depth}`;
+      // The day's result is recorded BEFORE the note is written, so the note shows it.
+      const ranDay = state.config.day;
+      if (ranDay !== undefined) {
+        recordDayResult({ day: ranDay, depth: state.run.depth, kills: state.run.kills, won });
+        this.dayEl.textContent = `${DAY_NAME} · ${ranDay}`;
+      } else {
+        this.dayEl.textContent = '';
+      }
+      this.dayBtnNote.textContent = dayNote(loadDayBest(dayOf(new Date())));
       // META: apply this run's outcome to the unlock state + show any new unlock. The
       // "beat a boss" signal without new sim state: floorsCleared >= 1 (descent gates
       // on the boss being dead) OR the current floor's boss is dead (killed-but-died-

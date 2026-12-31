@@ -1,10 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createBossState } from '../../game/Boss';
 import { damagePlayer } from '../../game/Combat';
-import { createGameState, startNewRun } from '../../game/GameState';
+import { dayOf, startDayRun } from '../../game/DayRun';
+import { BASE_RUN_CONFIG, createGameState, startNewRun } from '../../game/GameState';
 import { NO_HEAT } from '../../game/Heat';
 import { applyPickup } from '../../game/Pickup';
 import { loadBest } from '../../state/Best';
+import { loadDayBest, recordDayResult } from '../../state/DayBest';
 import { loadMeta } from '../../state/Meta';
 import { BOSS_NAME, deathText } from '../foeText';
 import { HeatCard } from '../HeatCard';
@@ -58,7 +60,7 @@ function setupDocument() {
   return new ElementStub();
 }
 
-function setup() {
+function setup(onRestart: () => void = () => {}, onDay: () => void = () => {}) {
   const app = setupDocument();
   const storage = new Map<string, string>();
   vi.stubGlobal('localStorage', {
@@ -67,7 +69,7 @@ function setup() {
   });
   vi.stubGlobal('window', new EventTarget());
 
-  const summary = new RunSummary(app as unknown as HTMLElement, () => {});
+  const summary = new RunSummary(app as unknown as HTMLElement, onRestart, onDay);
   return { summary, root: app.child('run-summary'), state: createGameState() };
 }
 
@@ -194,4 +196,139 @@ it('ROGUEDESCENT-T31 the heat card keeps its own shape', () => {
   const card = overlay.child('run-start-card heat-card');
   expect(card.child('run-start-list').children[0].className).toBe('run-start-row heat-row');
   expect(card.child('heat-footer').child('heat-confirm').textContent).toBe('DESCEND');
+});
+
+const press = (target: EventTarget): void => void target.dispatchEvent(new Event('click', { cancelable: true }));
+const enter = (): void => {
+  const e = new Event('keydown', { cancelable: true });
+  Object.assign(e, { key: 'Enter' });
+  window.dispatchEvent(e);
+};
+const today = (): string => dayOf(new Date());
+
+it('ROGUEDESCENT-T34 the end screen offers the dungeon of the day', () => {
+  const onRestart = vi.fn();
+  const onDay = vi.fn();
+  const { summary, root, state } = setup(onRestart, onDay);
+  const dayBtn = root.child('run-summary-buttons').child('run-summary-day-btn');
+  expect(dayBtn.child('run-summary-day-name').textContent).toBe('DUNGEON OF THE DAY');
+
+  state.runOver = true;
+  summary.update(state);
+  expect(dayBtn.child('run-summary-day-note').textContent).toBe('Same for everyone');
+  expect(root.child('run-summary-day').textContent).toBe('');
+
+  press(dayBtn);
+  expect(onDay).toHaveBeenCalledTimes(1);
+  dayBtn.dispatchEvent(new Event('touchstart', { cancelable: true }));
+  expect(onDay).toHaveBeenCalledTimes(2);
+  expect(onRestart).not.toHaveBeenCalled();
+
+  // Enter with the focus on the day button starts the day; the shown note is the best of today.
+  vi.stubGlobal('document', { activeElement: dayBtn });
+  enter();
+  expect(onDay).toHaveBeenCalledTimes(3);
+  expect(onRestart).not.toHaveBeenCalled();
+
+  // After a day's run: the result is recorded first, then written in the note.
+  state.runOver = false;
+  summary.update(state);
+  startDayRun(state, today());
+  state.run.depth = 4;
+  state.run.kills = 63;
+  state.runOver = true;
+  summary.update(state);
+  expect(root.child('run-summary-day').textContent).toBe(`DUNGEON OF THE DAY · ${today()}`);
+  expect(dayBtn.child('run-summary-day-note').textContent).toBe('Best: floor 4, 63 kills');
+  expect(loadDayBest(today())).toEqual({ day: today(), depth: 4, kills: 63, won: false });
+});
+
+it('ROGUEDESCENT-T34 restart still starts a normal run', () => {
+  const onRestart = vi.fn();
+  const onDay = vi.fn();
+  const { summary, root, state } = setup(onRestart, onDay);
+  state.runOver = true;
+  summary.update(state);
+
+  const restart = root.child('run-summary-buttons').child('run-summary-restart');
+  press(restart);
+  expect(onRestart).toHaveBeenCalledTimes(1);
+  vi.stubGlobal('document', { activeElement: undefined });
+  enter();
+  expect(onRestart).toHaveBeenCalledTimes(2);
+  vi.stubGlobal('document', { activeElement: restart });
+  enter();
+  expect(onRestart).toHaveBeenCalledTimes(3);
+  expect(onDay).not.toHaveBeenCalled();
+
+  // And a normal start drops the day from the config.
+  startDayRun(state, today());
+  expect(state.config.day).toBe(today());
+  startNewRun(state, 1234, BASE_RUN_CONFIG);
+  expect(state.config.day).toBeUndefined();
+});
+
+it('ROGUEDESCENT-T34 a normal run leaves the day alone', () => {
+  const { summary, root, state } = setup();
+  recordDayResult({ day: today(), depth: 5, kills: 77, won: false });
+  state.run.depth = 2;
+  state.run.kills = 9;
+  state.runOver = true;
+  summary.update(state);
+  expect(loadDayBest(today())).toEqual({ day: today(), depth: 5, kills: 77, won: false });
+  expect(root.child('run-summary-day').textContent).toBe('');
+  expect(root.child('run-summary-buttons').child('run-summary-day-btn').child('run-summary-day-note').textContent)
+    .toBe('Best: floor 5, 77 kills');
+});
+
+it("ROGUEDESCENT-T34 a day's run counts like any other", () => {
+  const { summary, state } = setup();
+  startDayRun(state, today());
+  state.run.depth = 2;
+  state.run.floorsCleared = 1;
+  state.run.kills = 12;
+  state.runOver = true;
+  summary.update(state);
+  expect(loadBest().depth).toBe(2);
+  expect(loadMeta().unlocked).toContain('freeze');
+  expect(loadDayBest(today())?.kills).toBe(12);
+
+  // A win is recorded as a win, and the note says so.
+  const won = setup();
+  startDayRun(won.state, today());
+  won.state.run.depth = 8;
+  won.state.run.kills = 210;
+  won.state.runWon = true;
+  won.summary.update(won.state);
+  expect(loadDayBest(today())).toEqual({ day: today(), depth: 8, kills: 210, won: true });
+  expect(won.root.child('run-summary-buttons').child('run-summary-day-btn').child('run-summary-day-note').textContent)
+    .toBe('Best: won, 210 kills');
+});
+
+it('ROGUEDESCENT-T34 the choice before a run offers the dungeon of the day', () => {
+  const app = setupDocument();
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+  const choice = new RunStartCard(app as unknown as HTMLElement);
+  const overlay = app.child('run-start-overlay');
+  const list = overlay.child('run-start-card is-lean').child('run-start-list');
+  const onChoose = vi.fn();
+  const onDay = vi.fn();
+
+  choice.offer(['freeze', 'damageReduction'], 'freeze', onChoose);
+  expect(list.children).toHaveLength(3);
+
+  choice.offer(['freeze', 'damageReduction'], 'freeze', onChoose, onDay);
+  const names = list.children.map((row) => row.child('run-start-row-name').textContent);
+  expect(names).toEqual(['NO LEAN', 'FREEZE', 'ARMOR', 'DUNGEON OF THE DAY']);
+  const last = list.children[3];
+  expect(last.child('run-start-row-note').textContent).toBe('Same for everyone');
+  expect(list.children[1].classList.contains('is-selected')).toBe(true);
+
+  // Only `click` answers; the lean is not chosen.
+  last.dispatchEvent(new Event('touchstart', { cancelable: true }));
+  expect(onDay).not.toHaveBeenCalled();
+  press(last);
+  expect(onDay).toHaveBeenCalledTimes(1);
+  expect(onChoose).not.toHaveBeenCalled();
+  expect(overlay.classList.contains('is-visible')).toBe(false);
 });

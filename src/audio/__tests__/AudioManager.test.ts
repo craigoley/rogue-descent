@@ -156,6 +156,19 @@ describe('AudioManager — moments', () => {
     expect(heard({ power: true, room: 0, phase: 'cleared' }, { seed: 2, depth: 2 })).toEqual(['stairs']);
     expect(heard({ depth: 4, over: true, power: true }, { seed: 2 })).toEqual([]);
   });
+
+  it('ROGUEDESCENT-T34 a new try at the same dungeon starts in silence', () => {
+    // Same seed, the run end goes back to false, and the enemies are cleared away.
+    expect(heard({ depth: 1, over: true, enemyActive: true }, { over: false, enemyActive: false })).toEqual([]);
+    expect(heard({ depth: 1, won: true, enemyActive: true, power: true }, { won: false })).toEqual([]);
+    // The frame after it is heard again.
+    const game = view({ over: true });
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, game);
+    mgr.sync(view({ over: false }));
+    mgr.sync(view({ over: false, player: { meleeAnimTimer: 1 } }));
+    expect(sink.calls).toEqual(['swing']);
+  });
 });
 
 describe('AudioManager — ambush waves', () => {
