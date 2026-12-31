@@ -16,6 +16,7 @@ import { createGameState, regenerate, startNewRun, update, type RunConfig } from
 import { generateDungeon, isConnected } from './game/Dungeon';
 import { playerRoomIndex } from './game/Encounter';
 import { Controls } from './input/Controls';
+import { nextRow, onPress } from './input/menuKeys';
 import { SceneManager } from './rendering/SceneManager';
 import { DungeonRenderer } from './rendering/DungeonRenderer';
 import { EntityRenderer } from './rendering/EntityRenderer';
@@ -223,10 +224,7 @@ const toggleMute = (): void => {
   refreshSound();
 };
 refreshSound();
-soundRow.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  toggleMute();
-});
+onPress(soundRow, toggleMute);
 
 // Music row: the score on its own, so a player can keep the sound effects.
 const musicRow = document.createElement('button');
@@ -237,8 +235,7 @@ const refreshMusic = (): void => {
   musicRow.classList.toggle('is-off', !settings.music);
 };
 refreshMusic();
-musicRow.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
+onPress(musicRow, () => {
   settings.music = !settings.music;
   audio.setMusic(settings.music);
   saveSettings(settings);
@@ -255,8 +252,7 @@ const refreshMotion = (): void => {
   motionRow.classList.toggle('is-off', !settings.reduceMotion);
 };
 refreshMotion();
-motionRow.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
+onPress(motionRow, () => {
   settings.reduceMotion = !settings.reduceMotion;
   hud.setReduceMotion(settings.reduceMotion);
   entities.setReduceMotion(settings.reduceMotion);
@@ -273,11 +269,11 @@ const unlocksRow = document.createElement('button');
 unlocksRow.className = 'hud-settings-row';
 unlocksRow.textContent = 'Unlocks…';
 settingsPanel.appendChild(unlocksRow);
-unlocksRow.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
+onPress(unlocksRow, () => {
   closeSettings();
   unlocksOverlay.show();
 });
+const settingsRows = [soundRow, musicRow, motionRow, unlocksRow];
 
 // Gear toggles the panel open/closed.
 settingsBtn.addEventListener('pointerdown', (e) => {
@@ -294,20 +290,33 @@ const settingsOutsidePresses = new Set<number>();
 const closeSettings = (): void => {
   dropPresses(controls.intent);
   settingsOutsidePresses.clear();
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && settingsPanel.contains(focused)) focused.blur();
   settingsPanel.classList.remove('is-open');
   settingsBtn.classList.remove('is-open');
 };
 window.addEventListener('keydown', (e) => {
   // Controls has already handled this key. Clear presses even between frames in Unlocks.
   if (unlocksOverlay.isOpen()) dropPresses(controls.intent);
+  const settingsOpen = settingsPanel.classList.contains('is-open');
+  if (settingsOpen) {
+    const current = settingsRows.findIndex((row) => row === document.activeElement);
+    const next = nextRow(current, e.key, settingsRows.length);
+    if (next !== null) {
+      e.preventDefault();
+      settingsRows[next].focus();
+      return;
+    }
+  }
   if (e.key !== 'Escape' || e.repeat) return;
-  if (settingsPanel.classList.contains('is-open')) {
+  if (settingsOpen) {
     closeSettings();
     return;
   }
   // Unlocks handles Escape first, so this also takes the player back to Settings.
   if (game.runOver || game.runWon || document.querySelector('.run-start-overlay.is-visible')) return;
   openSettings();
+  soundRow.focus();
 });
 // Wait for the outside press to finish so its dash or melee is dropped while paused.
 window.addEventListener('pointerdown', (e) => {
