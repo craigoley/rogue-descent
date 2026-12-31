@@ -22,6 +22,14 @@ import { AIM, TOUCH } from '../utils/constants';
 const KEYS_HINT = 'WASD move · Mouse aim · L-click FIRE · R-click MELEE · Space DASH';
 const MOVEMENT_KEYS = new Set<string>(Object.values(MOVE_KEYS).flat());
 
+function keyName(e: { key: string; code?: string }): string {
+  const key = e.key.toLowerCase();
+  if (/^[wasdjk]$/.test(key)) return key;
+
+  const code = e.code ?? '';
+  return /^Key[WASDJK]$/.test(code) ? code.slice('Key'.length).toLowerCase() : key;
+}
+
 export class Controls {
   readonly intent: InputIntent = createIntent();
 
@@ -187,7 +195,7 @@ export class Controls {
 
   // --- Keyboard -------------------------------------------------------------
   private onKeyDown = (e: KeyboardEvent): void => {
-    const k = e.key.toLowerCase();
+    const k = keyName(e);
     this.pressed.add(k);
     this.applyKeys();
     if (e.repeat) return; // edge actions ignore OS key-repeat
@@ -209,7 +217,7 @@ export class Controls {
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {
-    const k = e.key.toLowerCase();
+    const k = keyName(e);
     this.pressed.delete(k);
     this.applyKeys();
     if (k === 'k') {
