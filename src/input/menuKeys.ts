@@ -15,3 +15,29 @@ export function nextRow(current: number, key: string, count: number): number | n
   if (key === 'ArrowUp') return current <= 0 ? count - 1 : current - 1;
   return null;
 }
+
+export function onChoiceKey(
+  e: Pick<KeyboardEvent, 'key' | 'repeat' | 'preventDefault' | 'stopPropagation'>,
+  buttons: readonly Pick<HTMLButtonElement, 'focus' | 'click'>[],
+  focused: number,
+  preferred: number,
+): void {
+  if (e.key.toLowerCase() === 'm') return;
+  e.stopPropagation();
+
+  if (e.key === 'Enter') {
+    if (e.repeat) {
+      e.preventDefault();
+    } else if (focused < 0 && preferred >= 0) {
+      e.preventDefault();
+      buttons[preferred].click();
+    }
+    return;
+  }
+
+  const next = nextRow(focused < 0 ? preferred : focused, e.key, buttons.length);
+  if (next !== null) {
+    e.preventDefault();
+    buttons[next].focus();
+  }
+}

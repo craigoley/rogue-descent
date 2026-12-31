@@ -16,7 +16,7 @@ import { createGameState, regenerate, startNewRun, update, type RunConfig } from
 import { generateDungeon, isConnected } from './game/Dungeon';
 import { playerRoomIndex } from './game/Encounter';
 import { Controls } from './input/Controls';
-import { nextRow, onPress } from './input/menuKeys';
+import { nextRow, onChoiceKey, onPress } from './input/menuKeys';
 import { SceneManager } from './rendering/SceneManager';
 import { DungeonRenderer } from './rendering/DungeonRenderer';
 import { EntityRenderer } from './rendering/EntityRenderer';
@@ -116,7 +116,20 @@ const runStartCard = new RunStartCard(app);
 // the chosen ranks flow in as config.heat. Suppressed until the win-depth → before that,
 // the pre-run flow is exactly L2 (lean only).
 const heatCard = new HeatCard(app);
+const choiceOverlays = app.querySelectorAll('.run-start-overlay');
+const openChoice = (): Element | null => {
+  for (let i = 0; i < choiceOverlays.length; i++) {
+    const card = choiceOverlays[i];
+    if (card.classList.contains('is-visible')) return card;
+  }
+  return null;
+};
 const beginRun = (seed: number): void => {
+  const start = (lean: string | null, heat: HeatConfig = NO_HEAT): void => {
+    // A press and the restart can arrive between the same two frames.
+    dropPresses(controls.intent);
+    startNewRun(game, seed, runConfig(lean, heat));
+  };
   // Resolve the lean (card or null), THEN the heat (card or NO_HEAT), then start.
   const afterLean = (lean: string | null): void => {
     if (shouldOfferHeat(loadMeta())) {
@@ -124,10 +137,10 @@ const beginRun = (seed: number): void => {
         const m = loadMeta();
         m.heat = normalizeHeat(heat); // persist the chosen ranks as next run's default
         saveMeta(m);
-        startNewRun(game, seed, runConfig(lean, heat));
+        start(lean, heat);
       });
     } else {
-      startNewRun(game, seed, runConfig(lean));
+      start(lean);
     }
   };
   const meta = loadMeta();
@@ -186,12 +199,22 @@ const unlockAudio = (): void => {
     console.warn('Audio resume failed:', err);
   });
   window.removeEventListener('pointerdown', unlockAudio);
-  window.removeEventListener('keydown', unlockAudio);
+  window.removeEventListener('keydown', unlockAudio, true);
 };
 window.addEventListener('pointerdown', unlockAudio);
-window.addEventListener('keydown', unlockAudio);
+window.addEventListener('keydown', unlockAudio, { capture: true });
 
-// Settings and Unlocks pause the fight while the scene keeps drawing.
+// Capture before the run summary and gameplay can handle the same key.
+window.addEventListener('keydown', (e) => {
+  const card = openChoice();
+  if (!card) return;
+  const buttons = Array.from(card.querySelectorAll('button'));
+  const focused = buttons.findIndex((button) => button === document.activeElement);
+  const preferred = buttons.findIndex((button) => button.matches('.run-start-row.is-selected, .heat-confirm'));
+  onChoiceKey(e, buttons, focused, preferred);
+}, { capture: true });
+
+// Menus pause the fight while the scene keeps drawing.
 hud.setReduceMotion(settings.reduceMotion); // apply the persisted setting at startup
 entities.setReduceMotion(settings.reduceMotion); // ...and to the chest idle motion
 dungeon.setReduceMotion(settings.reduceMotion); // ...and to the drifting specks
@@ -317,7 +340,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   // Unlocks handles Escape first, so this also takes the player back to Settings.
-  if (game.runOver || game.runWon || document.querySelector('.run-start-overlay.is-visible')) return;
+  if (game.runOver || game.runWon || openChoice()) return;
   openSettings();
   soundRow.focus();
 });
@@ -448,9 +471,9 @@ function frame(nowMs: number): void {
   controls.tickFire(dt);
 
   // Step the sim in fixed slices; count steps for the debug readout.
-  const menuOpen = settingsPanel.classList.contains('is-open') || unlocksOverlay.isOpen();
+  const menuOpen = settingsPanel.classList.contains('is-open') || unlocksOverlay.isOpen() || openChoice() !== null;
   accumulator += simTime(dt, menuOpen || pictureLost());
-  if (menuOpen || pictureLost()) dropPresses(controls.intent);
+  if (menuOpen || pictureLost() || game.runOver || game.runWon) dropPresses(controls.intent);
   let steps = 0;
   while (accumulator >= SIM_DT) {
     update(game, controls.intent, SIM_DT);
