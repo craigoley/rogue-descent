@@ -1,8 +1,7 @@
 /**
  * META-PROGRESSION state, backed by localStorage — the between-run UNLOCK set (Phase
- * 10 / meta arc). Extends the exact pattern Best.ts established: an app/state-layer
- * module, every access wrapped in try/catch (Safari Private Mode throws), degrading to
- * the BASE default so the run loop NEVER breaks on storage failure.
+ * 10 / meta arc). Storage access can fail, so rejected saves stay in memory until a
+ * later write succeeds or the page closes. A load with no usable save starts fresh.
  *
  * DESIGN BOUNDARY (the crux): nothing in the pure sim (src/game/) imports this. The
  * app layer (main.ts) reads it, builds a RunConfig (the unlocked-content set), and
@@ -20,6 +19,7 @@ import { NO_HEAT, normalizeHeat, type HeatConfig } from '../game/Heat';
 
 const STORAGE_KEY = 'rogue-descent:meta';
 const VERSION = 1;
+let unsaved: string | null = null;
 
 export interface MetaState {
   version: number;
@@ -191,9 +191,9 @@ export function shouldOfferHeat(meta: MetaState): boolean {
 }
 
 /** A display row for the UNLOCKS surface — the unlock's identity + its LIVE progress
- *  toward the milestone, read from a (persisted) meta. PURE; the view renders these.
- *  `current` clamps to `target` so a counted bar never overshoots. `unlocked` is the
- *  persisted truth (meta.unlocked), not a re-derivation. */
+ *  toward the milestone, read from the loaded meta. PURE; the view renders these.
+ *  `current` clamps to `target` so a counted bar never overshoots. `unlocked` comes
+ *  directly from meta.unlocked. */
 export interface UnlockRow {
   id: string;
   label: string;
@@ -236,10 +236,10 @@ export function newlyUnlocked(before: MetaState, after: MetaState): string[] {
   return after.unlocked.filter((id) => !had.has(id));
 }
 
-/** Load the stored meta, or the base default if absent/unavailable/corrupt. Never throws. */
+/** Load a fresh copy of the latest unsaved or stored meta. Defaults to a clean slate. */
 export function loadMeta(): MetaState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = unsaved ?? localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultMeta();
     const parsed = JSON.parse(raw) as Partial<MetaState>;
     const base = defaultMeta();
@@ -264,12 +264,14 @@ export function loadMeta(): MetaState {
   }
 }
 
-/** Persist meta. Never throws — a storage failure just means it isn't saved. */
+/** Persist meta. If storage refuses it, the snapshot stays available to later runs. */
 export function saveMeta(meta: MetaState): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(meta));
+    unsaved = JSON.stringify(meta);
+    localStorage.setItem(STORAGE_KEY, unsaved);
+    unsaved = null;
   } catch {
-    // Private-mode / quota failure: keep running with the in-memory meta.
+    // Keep the last serialized snapshot available for the rest of this visit.
   }
 }
 
