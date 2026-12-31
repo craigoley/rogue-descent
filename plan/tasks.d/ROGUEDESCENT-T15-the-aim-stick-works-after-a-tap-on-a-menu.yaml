@@ -1,0 +1,63 @@
+- id: ROGUEDESCENT-T15
+  title: "The aim stick still aims after a tap on the choice before a run"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 1
+  files:
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-hint.test.ts
+  design: |
+    After a tap that nobody cancelled, a phone also sends mousemove, mousedown, mouseup and click. A row of the choice before a
+    run (src/rendering/RunStartCard.ts) answers only to click, so that a finger can scroll the list, and it does not cancel the
+    touch. onMouseMove in src/input/Controls.ts hears that mousemove on the window and sets `hasMouse`, which nothing ever sets
+    back. From then on frame() in src/main.ts aims at the point of the tap in every frame, over what the aim stick says.
+    1. In onTouchStart, directly after the onMenu() check: when `hasMouse` is true, set it to false and set intent.aimX and
+       intent.aimY to 0. A finger on the scene takes the aim over. Without the zeros the last aim of the mouse would stay, and
+       a swing would go there and not where the hero walks.
+       When `hasMouse` is already false, touch nothing: the first thumb may be aiming when the second one lands.
+    2. Leave onMouseMove as it is. A mouse that moves takes the aim back, so a laptop with a touch screen can change between the
+       two at any time.
+    3. Correct the comment above mouseX, which says that `hasMouse` tells whether a mouse has ever moved.
+    4. The tests run in Node: this repository has no jsdom. Add them to controls-hint.test.ts, which already has an EventTarget
+       as the window and as the target. Its touch() helper always sends identifier 1: give it an optional identifier, because
+       the second guard needs two thumbs. Change no test that is there, and add no new file.
+    Change nothing in src/main.ts or src/rendering/. The rows need their click, and stopping the mousemove on each screen would
+    leave the same trap for the next one.
+    INVARIANT mouse-takes-aim-back: a mouse that moves after a touch aims again.
+    INVARIANT first-thumb-keeps-aim: a second thumb that lands does not change where the first one aims.
+  acceptance:
+    - claim: "After a mouse event from a tap, a thumb on the aim stick decides where the shots go."
+      proof: "unit test: ROGUEDESCENT-T15 a thumb takes the aim over after a mouse event"
+    - claim: "The last aim of the mouse is gone once a finger walks, so a swing goes where the hero walks."
+      proof: "unit test: ROGUEDESCENT-T15 the last aim of the mouse does not stay"
+    - claim: "invariant:mouse-takes-aim-back a mouse that moves after a touch aims again."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T15 a mouse that moves after a touch aims again"
+    - claim: "invariant:first-thumb-keeps-aim a second thumb that lands leaves the aim of the first."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T15 a second thumb leaves the aim of the first"
+  rationale: |
+    Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys, and every control works by touch.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on a phone, the shots go where the thumb points in every run. Today, once the first power is
+    unlocked, each run starts with the choice of a power. The tap on it fixes the aim on that point of the screen, and the aim
+    stick fires but no longer aims until the page is loaded again. That is every run of a player who has beaten one boss.
+    A tap beside RESTART on the end screen does the same. On a laptop with a touch screen, so does any move of the mouse.
+    Found by reading the code, not tried on a phone. `npm run play` stops soon after the tap on that choice and does not fight in
+    the second run, so its report cannot show it.
+    Settled by lookup: does a tap send a mousemove? -> yes; after a tap a browser should dispatch mousemove, mousedown, mouseup
+    and click, in that order, unless preventDefault was called on the touch (https://www.w3.org/TR/touch-events/).
+    Settled by lookup: does the choice cancel its touch? -> no; RunStartCard and RunSummary in src/rendering/ only stop the
+    touchstart from going further, and stop the mousedown. Neither stops the mousemove. RESTART itself does cancel its touch.
+    Settled by lookup: does anything set hasMouse back? -> no; src/input/Controls.ts sets it to true in onMouseMove, and
+    src/main.ts only reads it.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T6 names this danger for the gear and the settings only, and
+    cancels the touch there. ROGUEDESCENT-T8 changed the hint and not the aim (plan/tasks.d/).
+    Settled by lookup: does an existing test change? -> no; the only one that sends a mousemove, in controls-hint.test.ts, does
+    not look at the aim. That file is listed because the new tests go there, next to the stand-ins that they need.
+    Settled by lookup: may the plan touch this file now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/input/.
