@@ -1,8 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { AIM, CAMERA, TOUCH } from '../../utils/constants';
+import { spawnEnemy } from '../../game/Enemy';
+import { createGameState, update } from '../../game/GameState';
+import { AIM, CAMERA, RANGED, SIM_DT, TOUCH, TUNING } from '../../utils/constants';
 import { Controls } from '../Controls';
 
 const KEYS_HINT = 'WASD move · Mouse aim · L-click FIRE · R-click MELEE · Space DASH';
+const KEYS_ONLY_HINT = 'WASD move and aim · K FIRE · J MELEE · Space DASH';
 
 class TestElement extends EventTarget {
   className = '';
@@ -57,8 +60,16 @@ function setupControls(maxTouchPoints: number, finePointer: boolean) {
   const hint = app.childWithClass('touch-hint');
   const aim = app.childWithClass('touch-aim');
 
-  function pressKey(key: string) {
-    window.dispatchEvent(Object.assign(new Event('keydown'), { key, repeat: false }));
+  function pressKey(key: string, repeat = false) {
+    window.dispatchEvent(Object.assign(new Event('keydown'), { key, repeat }));
+  }
+
+  function releaseKey(key: string) {
+    window.dispatchEvent(Object.assign(new Event('keyup'), { key }));
+  }
+
+  function mouse(type: 'mousemove' | 'mousedown' | 'mouseup', clientX: number, clientY: number, button = 0) {
+    window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { clientX, clientY, button }));
   }
 
   function touch(type: 'touchstart' | 'touchmove' | 'touchend', clientX: number, clientY = 200, identifier = 1) {
@@ -67,7 +78,7 @@ function setupControls(maxTouchPoints: number, finePointer: boolean) {
     }));
   }
 
-  return { app, controls, window, hint, aim, pressKey, touch };
+  return { app, controls, window, hint, aim, pressKey, releaseKey, mouse, touch };
 }
 
 afterEach(() => {
@@ -109,7 +120,7 @@ it('ROGUEDESCENT-T8 the first key on a tablet brings the hint for the keys', () 
 
   pressKey('ArrowUp');
   expect(controls.intent.moveY).toBe(-1);
-  expect(hint.textContent).toBe(KEYS_HINT);
+  expect(hint.textContent).toBe(KEYS_ONLY_HINT);
   expect(hint.classList.contains('is-touch')).toBe(false);
   expect(hint.classList.contains('is-hidden')).toBe(false);
   expect(aim.classList.contains('is-home')).toBe(true);
@@ -130,7 +141,7 @@ it('ROGUEDESCENT-T8 the first key on a tablet brings the hint for the keys', () 
   ] as const) {
     const tablet = setupControls(1, false);
     tablet.pressKey(key);
-    expect(tablet.hint.textContent, key).toBe(KEYS_HINT);
+    expect(tablet.hint.textContent, key).toBe(KEYS_ONLY_HINT);
     expect(tablet.controls.intent, key).toMatchObject(intent);
     vi.advanceTimersByTime(TOUCH.hintFadeMs);
     expect(tablet.hint.classList.contains('is-hidden'), key).toBe(true);
@@ -227,6 +238,160 @@ it('ROGUEDESCENT-T15 a second thumb leaves the aim of the first', () => {
   expect(controls.intent).toMatchObject({ aimX: 0, aimY: -1, ranged: true });
   touch('touchmove', 100 + TOUCH.range, 200, 2);
   expect(controls.intent).toMatchObject({ aimX: 0, aimY: -1, moveX: 1, moveY: 0, ranged: true });
+});
+
+it('ROGUEDESCENT-T26 the keys take the aim from a mouse that rests', () => {
+  for (const key of ['J', 'K']) {
+    const { controls, mouse, pressKey, releaseKey } = setupControls(0, true);
+    const game = createGameState();
+    for (const enemy of game.enemies) enemy.active = false;
+
+    pressKey('D');
+    update(game, controls.intent, SIM_DT);
+    releaseKey('D');
+    const { x, y, facingX, facingY } = game.player;
+
+    mouse('mousemove', 120, 100);
+    // The frame loop writes the cursor direction. Here it points away from D.
+    Object.assign(controls.intent, { aimX: -0.8, aimY: 0.6 });
+    vi.advanceTimersByTime(1500);
+    pressKey(key);
+    expect(controls.hasMouse, key).toBe(false);
+    expect(controls.intent, key).toMatchObject({ aimX: 0, aimY: 0, moveX: 0, moveY: 0 });
+
+    if (key === 'J') {
+      spawnEnemy(game.enemies, x + facingX, y + facingY);
+      const enemy = game.enemies.find((enemy) => enemy.active)!;
+      const health = enemy.health;
+      update(game, controls.intent, SIM_DT);
+      expect(enemy.health).toBe(health - TUNING.meleeDamage);
+    } else {
+      update(game, controls.intent, SIM_DT);
+      const shot = game.projectiles.find((shot) => shot.active)!;
+      expect(shot.vx).toBeCloseTo(facingX * RANGED.speed);
+      expect(shot.vy).toBeCloseTo(facingY * RANGED.speed);
+    }
+  }
+});
+
+it('ROGUEDESCENT-T26 the mouse takes the aim back when it is used', () => {
+  const { controls, mouse, pressKey, releaseKey } = setupControls(0, true);
+  mouse('mousemove', 120, 100);
+  vi.advanceTimersByTime(AIM.mouseRestMs);
+  pressKey('J');
+  releaseKey('J');
+  expect(controls.hasMouse).toBe(false);
+
+  mouse('mousemove', 120, 100);
+  expect(controls.hasMouse).toBe(false);
+  mouse('mousemove', 120, 101);
+  expect(controls).toMatchObject({ hasMouse: true, mouseX: 120, mouseY: 101 });
+
+  for (const button of [0, 2]) {
+    vi.advanceTimersByTime(AIM.mouseRestMs);
+    pressKey('J');
+    releaseKey('J');
+    expect(controls.hasMouse, `before button ${button}`).toBe(false);
+    controls.intent.melee = false;
+    mouse('mousedown', 150, 140, button);
+    expect(controls, `button ${button}`).toMatchObject({ hasMouse: true, mouseX: 150, mouseY: 140 });
+    expect(controls.intent).toMatchObject({ ranged: button === 0, melee: button === 2 });
+    mouse('mouseup', 150, 140, button);
+  }
+});
+
+it('ROGUEDESCENT-T26 the first key on a tablet names the keys that fight', () => {
+  const { hint, pressKey } = setupControls(1, false);
+  pressKey('W');
+  expect(hint.textContent).toBe(KEYS_ONLY_HINT);
+  expect(hint.classList.contains('is-hidden')).toBe(false);
+});
+
+it('ROGUEDESCENT-T26 a computer names the keys that fight when no button was used', () => {
+  const { hint, mouse, pressKey, window } = setupControls(0, true);
+  mouse('mousemove', 120, 100);
+  pressKey('W');
+  expect(hint.textContent).toBe(KEYS_HINT);
+  vi.advanceTimersByTime(TOUCH.hintFadeMs);
+  expect(hint.classList.contains('is-hidden')).toBe(true);
+  pressKey('W', true);
+  pressKey(' ');
+  expect(hint.classList.contains('is-hidden')).toBe(true);
+
+  pressKey('ArrowUp');
+  expect(hint.textContent).toBe(KEYS_ONLY_HINT);
+  vi.advanceTimersByTime(TOUCH.hintFadeMs - 1);
+  expect(hint.classList.contains('is-hidden')).toBe(false);
+  vi.advanceTimersByTime(1);
+  expect(hint.classList.contains('is-hidden')).toBe(true);
+  pressKey('D');
+  expect(hint.classList.contains('is-hidden')).toBe(true);
+  expect(window.setTimeout).toHaveBeenCalledTimes(2);
+});
+
+it('ROGUEDESCENT-T26 no second hint for a player who already attacks', () => {
+  for (const attack of [0, 2, 1, 'J', 'K', 'menu click']) {
+    const { hint, mouse, pressKey, window } = setupControls(0, true);
+    if (typeof attack === 'number') {
+      mouse('mousedown', 120, 100, attack);
+      mouse('mouseup', 120, 100, attack);
+    } else if (attack === 'menu click') {
+      window.dispatchEvent(Object.assign(new Event('pointerdown', { cancelable: true }), { pointerType: 'mouse' }));
+    } else {
+      pressKey(attack);
+    }
+    vi.advanceTimersByTime(TOUCH.hintFadeMs);
+    pressKey('W');
+    expect(hint.textContent, String(attack)).toBe(KEYS_HINT);
+    expect(hint.classList.contains('is-hidden'), String(attack)).toBe(true);
+    expect(window.setTimeout).toHaveBeenCalledOnce();
+  }
+});
+
+it('ROGUEDESCENT-T26 a mouse in use keeps the aim', () => {
+  const { controls, mouse, pressKey, releaseKey } = setupControls(0, true);
+  mouse('mousemove', 120, 100);
+  Object.assign(controls.intent, { aimX: 0.6, aimY: 0.8 });
+
+  pressKey('J');
+  vi.advanceTimersByTime(AIM.mouseRestMs);
+  pressKey('J', true);
+  expect(controls.hasMouse).toBe(true);
+  releaseKey('J');
+
+  for (const event of ['mousemove', 'mousedown', 'mouseup'] as const) {
+    vi.advanceTimersByTime(AIM.mouseRestMs);
+    mouse(event, 120, 100, 2);
+    vi.advanceTimersByTime(1499);
+    pressKey('K');
+    expect(controls.hasMouse, event).toBe(true);
+    expect(controls.intent, event).toMatchObject({ aimX: 0.6, aimY: 0.8 });
+    releaseKey('K');
+  }
+});
+
+it('ROGUEDESCENT-T26 a held mouse button keeps the aim', () => {
+  const { controls, mouse, pressKey } = setupControls(0, true);
+  mouse('mousemove', 120, 100);
+  mouse('mousedown', 120, 100);
+  Object.assign(controls.intent, { aimX: 0.6, aimY: 0.8 });
+  vi.advanceTimersByTime(AIM.mouseRestMs);
+
+  pressKey('J');
+  expect(controls.hasMouse).toBe(true);
+  expect(controls.intent).toMatchObject({ aimX: 0.6, aimY: 0.8, melee: true, ranged: true });
+});
+
+it('ROGUEDESCENT-T26 a key leaves the aim of a thumb alone', () => {
+  const { controls, mouse, pressKey, touch } = setupControls(1, false);
+  mouse('mousemove', 120, 100);
+  touch('touchstart', 600);
+  touch('touchmove', 600, 200 - TOUCH.range);
+  vi.advanceTimersByTime(AIM.mouseRestMs);
+
+  pressKey('J');
+  expect(controls.hasMouse).toBe(false);
+  expect(controls.intent).toMatchObject({ aimX: 0, aimY: -1, melee: true, ranged: true });
 });
 
 it('ROGUEDESCENT-T19 the ring rests below the hero on an upright phone', () => {

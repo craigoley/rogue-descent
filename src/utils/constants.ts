@@ -492,6 +492,8 @@ export const TOUCH = {
 export const AIM = {
   /** Fire persists this long (ms) after the aim thumb lifts before it stops. */
   firePersistMs: 500,
+  /** Time without a mouse event (ms) before an attack key can take over aim. */
+  mouseRestMs: 1500,
 } as const;
 
 // ============================================================================
