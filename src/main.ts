@@ -31,6 +31,7 @@ import { AudioEngine } from './audio/AudioEngine';
 import { AudioManager } from './audio/AudioManager';
 import { loadSettings, saveSettings, type Settings } from './state/Settings';
 import { loadMeta, saveMeta, shouldOfferLean, shouldOfferHeat } from './state/Meta';
+import { bankKeptRun, createRunKeeper } from './state/KeptRun';
 import { DASH, MAX_FRAME_DT, SHAKE, SIM_DT, TUNING } from './utils/constants';
 import { dropPresses, simTime } from './utils/pause';
 import { PerfMeter, type FrameStats } from './utils/perfMeter';
@@ -51,7 +52,9 @@ const runConfig = (lean: string | null = null, heat: HeatConfig = NO_HEAT): RunC
   runStart: lean,
   heat: normalizeHeat(heat), // L3: defensively clamp the chosen ranks
 });
+bankKeptRun();
 const game = createGameState(runConfig());
+const runKeeper = createRunKeeper();
 const freshRunSeed = runSeeds(() => Date.now());
 
 // E2E / screenshot SEAM (entry-layer only — src/game/ stays pure). Deterministic
@@ -484,6 +487,7 @@ function frame(nowMs: number): void {
   if (!pictureLost()) scene.render();
   hud.update(game, fps, steps, alpha, controls.intent, scene, controls, perfStats);
   summary.update(game);
+  runKeeper.sync(game);
   if (debug) {
     logEncounters();
     if (!pictureLost()) validationFrame++; // advances the still-rendering canary the validation seam reads
@@ -501,6 +505,9 @@ function frame(nowMs: number): void {
   requestAnimationFrame(frame);
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) runKeeper.save(game);
+});
 requestAnimationFrame(frame);
 
 // VALIDATION SEAM (debug-only, READ-ONLY). Exposes a structured live-state snapshot for the
