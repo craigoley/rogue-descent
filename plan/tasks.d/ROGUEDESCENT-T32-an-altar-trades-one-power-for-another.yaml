@@ -1,0 +1,118 @@
+- id: ROGUEDESCENT-T32
+  title: "Reaching floor 5 opens an altar that trades one power for another"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/Altar.ts
+    - src/game/GameState.ts
+    - src/game/__tests__/altar.test.ts
+    - src/state/Meta.ts
+    - src/state/__tests__/Meta.test.ts
+    - src/state/__tests__/riposte-progression.test.ts
+    - src/rendering/PickupInfo.ts
+    - src/rendering/__tests__/pickupInfo.test.ts
+    - src/rendering/EntityRenderer.ts
+    - src/audio/AudioManager.ts
+    - src/audio/__tests__/AudioManager.test.ts
+    - src/utils/constants.ts
+  design: |
+    Once it is unlocked, one room on each floor from floor 2 holds an altar. After the fight there, it offers one trade: the player's
+    strongest power for another at the same level. Standing on it takes the trade, and walking on refuses it. It needs no new button.
+    A. The rule, in a new pure file src/game/Altar.ts.
+    1. In src/utils/constants.ts add `ALTAR = { fromDepth: 2, radius: 0.9, holdSec: 1.2 }`, and the sizes and colours the renderer needs,
+       with a comment each. Take the colours from PALETTE.
+    2. Only the ten powers with levels that change how one fights can be traded: melee, ranged, pierce, knockback, lifesteal, burn, chain,
+       crit, freeze and fireRate. A constant map from each kind to its field in PlayerState holds them ('melee' to 'meleeLevel'). Leave out
+       EXTRA DASH, MAX HP and ARMOR, and the powers without levels: health and dash charges then never need a correction.
+    3. GameState gets `altar`: x, y, roomIndex (-1 for none), offers (kinds in the order they are offered), held (seconds), armed (boolean)
+       and got (a kind, or null).
+    4. `placeAltar(state, floor, seed)`, called in loadFloor() after state.rooms is built. There is an altar when config.unlocked has 'altar'
+       and the depth is at least ALTAR.fromDepth. It stands in the middle of a room that is not the first room, not the boss room, not in
+       floor.chestRooms and not a champion room: those have a choice of their own. With no such room there is none.
+       Pick the room and shuffle the offers with an own createRng(), seeded with an offset that no other stream uses. The offers are the
+       kinds of the map that pass isLeanableKind(kind, unlocked). Draw nothing from dropRng, combatRng or chestRng.
+    5. `altarDeal(state)` returns { give, get, level } or null, and changes nothing. give is the traded kind with the highest level, the
+       first one in the map on a tie. get is the first offer the player does not hold. It is null without an altar, after a trade, or
+       when either is missing.
+    6. `updateAltar(state, dt)`, called in update() after updatePickups(). It does nothing until the altar's room is cleared. While the
+       hero is farther away than ALTAR.radius: armed = true, held = 0. While the hero stands on it, armed, with a deal: held grows by dt. At
+       ALTAR.holdSec the field of give becomes 0, the field of get becomes level, got becomes get, and spawnParticles() makes a burst.
+       So a hero who stands there as the room is won must step off once before a trade can start, and a hero who runs across trades nothing.
+    B. How it opens.
+    7. In src/state/Meta.ts, add to UNLOCKS after the knight: id 'altar', label 'The Altar', statKey 'deepestDepth', target 5, not binary,
+       description 'A place where you may trade your strongest power for another.', hint 'Reach depth 5'. The save needs no new number.
+    C. What the player sees and hears.
+    8. src/rendering/PickupInfo.ts: while the hero is in the altar's cleared room, no choice of two pickups is open there and altarDeal() is
+       not null, show the two cards. Left: 'GIVE PIERCE II' and 'Stand on the altar to trade it'. Right: 'GET BURN II' and what BURN does,
+       from POWER_TEXT. Level I has no numeral, as on the end screen. When got is set, show the line about the new power for HUD_UI.pickupNewsMs.
+    9. src/rendering/EntityRenderer.ts: a flat round stone, low enough to hide nobody, with a glowing rim. It is dim before its room is
+       won, bright while it has a deal, and grey after the trade. While the hero stands on it, a disc on it grows with held / ALTAR.holdSec.
+       Make the meshes once, in the constructor. With Reduce Motion the rim does not pulse; the growing disc stays, because it informs.
+       A private method syncAltar(state) does this, and sync() calls `this.syncAltar(state)`.
+    10. src/audio/AudioManager.ts: play 'power' in the frame in which got is set. Give AudioView an optional
+        `altar?: { got: string | null }`, so the tests there keep their view().
+    Bring the lists of unlocks in Meta.test.ts and riposte-progression.test.ts up to date: a run to floor 5 or deeper now opens 'altar' as
+    well. Keep every other expectation. Tests of the altar in the fight go through update().
+    `npm run play` starts without unlocks and does not show this. Look at it in a browser at 960 by 600 and at 390 by 844, with
+    `{"unlocked":["altar","freeze"]}` under `rogue-descent:meta` in localStorage and with ?debug=1.
+    INVARIANT base-run-kept: without the unlock there is no altar, and the same seed gives the same run.
+    INVARIANT streams-kept: with the unlock, the rooms, chests and drops of a seed stay what they were.
+    INVARIANT choice-cards-kept: a choice of two pickups still shows its two cards, also in the room of the altar.
+  acceptance:
+    - claim: "Standing on the altar trades the strongest power for the offered one at the same level."
+      proof: "unit test: ROGUEDESCENT-T32 standing on the altar trades one power for another"
+    - claim: "Running across the altar, or standing on it as the room is won, trades nothing."
+      proof: "unit test: ROGUEDESCENT-T32 nobody trades by accident"
+    - claim: "An altar trades once, and the new power stays on the next floor."
+      proof: "unit test: ROGUEDESCENT-T32 an altar trades once and the power stays"
+    - claim: "A floor from floor 2 has its altar in a room without a choice of its own."
+      proof: "unit test: ROGUEDESCENT-T32 the altar stands in a room without another choice"
+    - claim: "The altar offers only a power that this player has unlocked and does not hold."
+      proof: "unit test: ROGUEDESCENT-T32 the altar offers an unlocked power the player lacks"
+    - claim: "A run to floor 5 opens the altar."
+      proof: "unit test: ROGUEDESCENT-T32 reaching floor 5 opens the altar"
+    - claim: "The two cards name what the player gives and what the player gets."
+      proof: "unit test: ROGUEDESCENT-T32 the cards name both sides of the trade"
+    - claim: "The player hears the trade."
+      proof: "unit test: ROGUEDESCENT-T32 a trade is heard once"
+    - claim: "The altar is drawn in the running game."
+      proof: "grep: this.syncAltar(state) in src/rendering/EntityRenderer.ts"
+    - claim: "invariant:base-run-kept without the unlock no floor has an altar."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T32 a run without the unlock has no altar"
+    - claim: "invariant:streams-kept the unlock leaves the rooms, chests and drops of a seed alone."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T32 the altar leaves the rest of the floor alone"
+    - claim: "invariant:choice-cards-kept a choice of two pickups still shows its own cards."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T32 a choice of two pickups comes before the altar"
+  rationale: |
+    Roadmap goal 12 (proposed): there is more to discover than one run gives. Later runs need new ways to play, such as a power that
+    changes how one fights, or a room with a choice in it. It also serves goal 4 (decided): every run takes another shape.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: the Unlocks list has a new line, "Reach depth 5". After that, a floor holds a glowing stone that asks a
+    question: keep the build that works, or give up PIERCE II and go on with BURN II. Until now a run could only add powers.
+    Found by reading the code, not by playing. The numbers in ALTAR are a first guess, to be tuned on the live site.
+    Settled by lookup: do earlier goals have work left? -> none found. Goals 9, 10 and 11 were built by ROGUEDESCENT-T27, ROGUEDESCENT-T28
+    and ROGUEDESCENT-T29. ROGUEDESCENT-T31, which serves goal 4, is open as pull request 271 and shares no file with this task.
+    Settled by lookup: is goal 12 reached? -> not yet. ROGUEDESCENT-T30 added the first of the two examples the goal gives, a power. The
+    second, a room with a choice, does not exist: the kinds in src/game/RoomKinds.ts differ only in who fights there.
+    Settled by lookup: does it make the player stronger? -> no. The number of levels stays the same, and the price is the strongest power.
+    Settled by lookup: does it open by adding up? -> no; the deepest floor of a single run counts, as for the knight.
+    Settled by lookup: why floor 5? -> the knight opens on floor 3 and the Heat card on floor 8. Nothing opens in between (UNLOCKS in
+    src/state/Meta.ts, HEAT.unlockDepth).
+    Settled by lookup: does a run stay winnable? -> yes, by reading the code. The altar works only in a room that is won, changes no enemy
+    and no door, and can be refused by walking on. The sword and the bow work without any power.
+    Settled by lookup: does it work by touch and by key? -> yes; it asks only for walking and standing, which both have.
+    Settled by lookup: which existing tests change? -> Meta.test.ts (a run to floor 5, and the list of all unlocks) and
+    riposte-progression.test.ts (a kept run on floor 6). The tests in keptRun.test.ts compare with what applyRunResult() returns, or stop
+    at floor 3, and stay. pickupInfo.test.ts and AudioManager.test.ts are listed because new tests go there.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings.
+    Settled by lookup: is this already filed or decided? -> no; nothing in plan/ or docs/ names an altar or a trade of powers.
