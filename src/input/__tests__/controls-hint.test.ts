@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { AIM, TOUCH } from '../../utils/constants';
+import { AIM, CAMERA, TOUCH } from '../../utils/constants';
 import { Controls } from '../Controls';
 
 const KEYS_HINT = 'WASD move · Mouse aim · L-click FIRE · R-click MELEE · Space DASH';
@@ -227,4 +227,42 @@ it('ROGUEDESCENT-T15 a second thumb leaves the aim of the first', () => {
   expect(controls.intent).toMatchObject({ aimX: 0, aimY: -1, ranged: true });
   touch('touchmove', 100 + TOUCH.range, 200, 2);
   expect(controls.intent).toMatchObject({ aimX: 0, aimY: -1, moveX: 1, moveY: 0, ranged: true });
+});
+
+it('ROGUEDESCENT-T19 the ring rests below the hero on an upright phone', () => {
+  const { aim, window } = setupControls(1, false);
+  window.innerWidth = 390;
+  window.innerHeight = 844;
+  window.dispatchEvent(new Event('resize'));
+
+  expect(aim.style.top).toBe('644px');
+  const centerY = Number.parseFloat(aim.style.top);
+  const heroY = window.innerHeight * (1 + CAMERA.frameBiasY) / 2;
+  // style.css places the 76px buttons 28px above the safe area.
+  const buttonTop = window.innerHeight - (76 + 28 + 34);
+  expect(centerY - TOUCH.range).toBeGreaterThan(heroY);
+  expect(centerY + TOUCH.range).toBeLessThan(buttonTop);
+});
+
+it('ROGUEDESCENT-T19 the ring returns below the hero when the thumb lifts', () => {
+  const { aim, touch, window } = setupControls(1, false);
+  window.innerWidth = 390;
+  window.innerHeight = 844;
+  window.dispatchEvent(new Event('resize'));
+
+  touch('touchstart', 270, 320);
+  expect(aim.style.top).toBe('320px');
+
+  touch('touchend', 270, 320);
+  expect(aim.classList.contains('is-home')).toBe(true);
+  expect(aim.style.top).toBe('644px');
+});
+
+it('ROGUEDESCENT-T19 the ring stays where it was on a phone on its side', () => {
+  const { aim, window } = setupControls(1, false);
+  window.innerWidth = 844;
+  window.innerHeight = 390;
+  window.dispatchEvent(new Event('resize'));
+
+  expect(aim.style.top).toBe('234px');
 });

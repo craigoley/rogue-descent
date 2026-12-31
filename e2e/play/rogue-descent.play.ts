@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { aimHomeTop } from '../../src/input/aimHome';
 import { ISO_YAW, TOUCH } from '../../src/utils/constants';
 import { Player, type Seen as Sight, type Wish } from './player';
 import { PlayRecorder } from './recorder';
@@ -98,7 +99,7 @@ async function thumbs(page: Page): Promise<Hands> {
   const client = await page.context().newCDPSession(page);
   const size = page.viewportSize()!;
   const left = { x: Math.round(size.width * 0.25), y: Math.round(size.height * 0.75) };
-  const right = { x: size.width - TOUCH.range - TOUCH.aimHomeMargin, y: Math.round(size.height * TOUCH.aimHomeY) };
+  const right = { x: size.width - TOUCH.range - TOUCH.aimHomeMargin, y: aimHomeTop(size.height) };
   const button = async (selector: string) => {
     const box = await page.locator(selector).boundingBox();
     if (!box) throw new Error(`no ${selector} to tap`);
