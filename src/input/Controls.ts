@@ -3,10 +3,10 @@
  * `InputIntent` the game layer reads. The ONLY place that touches window/DOM for
  * input, so src/game/ stays Node-testable.
  *
- * Twin-stick scheme (stated in the PR):
- *  - Desktop: WASD/arrows move; MOUSE aims (the loop computes aim from the
- *    player's screen position); LEFT mouse or K = ranged (held, auto-fires);
- *    RIGHT mouse or J = melee; SPACE = dash.
+ * Twin-stick scheme:
+ *  - Desktop: WASD/arrows move; the mouse aims. Hold left click or K to fire,
+ *    right click or J to swing, and press Space to dash. With the mouse at rest,
+ *    a fresh press of J or K aims along the last step.
  *  - Mobile: LEFT half = move stick; RIGHT half = aim stick — auto-fires ranged
  *    while AIM IS ENGAGED (thumb on the ring) and for a brief persistence window
  *    after lift; on-screen MELEE and DASH buttons.
@@ -21,6 +21,7 @@ import { AIM, TOUCH } from '../utils/constants';
 import { aimHomeTop } from './aimHome';
 
 const KEYS_HINT = 'WASD move · Mouse aim · L-click FIRE · R-click MELEE · Space DASH';
+const KEYS_ONLY_HINT = 'WASD move and aim · K FIRE · J MELEE · Space DASH';
 const MOVEMENT_KEYS = new Set<string>(Object.values(MOVE_KEYS).flat());
 
 function keyName(e: { key: string; code?: string }): string {
@@ -39,10 +40,13 @@ export class Controls {
   mouseX = 0;
   mouseY = 0;
   hasMouse = false;
+  private lastMouseEventMs = 0;
 
   private readonly pressed = new Set<string>();
   private leftMouseDown = false;
   private kHeld = false;
+  private hasPressedAttackKeyOrMouseButton = false;
+  private hintHasFaded = false;
 
   // --- Phase 6.6 touch auto-fire (AIM-ENGAGED gated) ------------------------
   /** True on a touch device (decided once in the constructor). The auto-fire
@@ -73,6 +77,20 @@ export class Controls {
 
   constructor(target: HTMLElement = document.body) {
     this.target = target;
+    // Menus can intercept these presses before the gameplay listeners see them.
+    window.addEventListener('keydown', (e) => {
+      if (this.hasPressedAttackKeyOrMouseButton || e.repeat) return;
+      const key = keyName(e);
+      if (key === 'j' || key === 'k') this.hasPressedAttackKeyOrMouseButton = true;
+    }, { capture: true });
+    // A menu can cancel pointerdown and prevent mousedown from being sent at all.
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') this.hasPressedAttackKeyOrMouseButton = true;
+    }, { capture: true });
+    window.addEventListener('mousedown', () => {
+      this.lastMouseEventMs = Date.now();
+      this.hasPressedAttackKeyOrMouseButton = true;
+    }, { capture: true });
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('mousemove', this.onMouseMove);
@@ -112,8 +130,6 @@ export class Controls {
 
     // Controls only — the dodge lesson lives solely in the transient centre
     // banner (HUD .combat-tutorial), so we don't teach "dash = dodge" twice.
-    // Desktop now advertises RIGHT-CLICK melee (J still works as a fallback but
-    // is no longer the taught binding — both attacks sit on the mouse hand).
     this.hint = document.createElement('div');
     this.hint.className = byFinger ? 'touch-hint is-touch' : 'touch-hint';
     this.hint.textContent = byFinger ? 'Drag here to MOVE' : KEYS_HINT;
@@ -143,7 +159,10 @@ export class Controls {
   };
 
   private fadeHint(): void {
-    window.setTimeout(() => this.hint.classList.add('is-hidden'), TOUCH.hintFadeMs);
+    window.setTimeout(() => {
+      this.hint.classList.add('is-hidden');
+      this.hintHasFaded = true;
+    }, TOUCH.hintFadeMs);
   }
 
   private static makeStick(className: string): HTMLDivElement {
@@ -203,15 +222,25 @@ export class Controls {
     const dash = k === ' ' || k === 'spacebar';
     const melee = k === 'j';
     const ranged = k === 'k';
+    if ((melee || ranged) && this.hasMouse && !this.leftMouseDown
+      && Date.now() - this.lastMouseEventMs >= AIM.mouseRestMs) {
+      this.hasMouse = false;
+      this.intent.aimX = 0;
+      this.intent.aimY = 0;
+    }
     if (dash) this.intent.dash = true;
     if (melee) this.intent.melee = true;
     if (ranged) {
       this.kHeld = true;
       this.updateRanged();
     }
-    if (this.fingerHint && (dash || melee || ranged || MOVEMENT_KEYS.has(k))) {
+    const walking = MOVEMENT_KEYS.has(k);
+    const firstPlayKey = this.fingerHint && (dash || melee || ranged || walking);
+    const afterMouseHint = walking && this.hintHasFaded && !this.hasPressedAttackKeyOrMouseButton
+      && this.hint.textContent === KEYS_HINT;
+    if (firstPlayKey || afterMouseHint) {
       this.fingerHint = false;
-      this.hint.textContent = KEYS_HINT;
+      this.hint.textContent = KEYS_ONLY_HINT;
       this.hint.classList.remove('is-touch', 'is-hidden');
       this.fadeHint();
     }
@@ -298,22 +327,29 @@ export class Controls {
 
   // --- Mouse ----------------------------------------------------------------
   private onMouseMove = (e: MouseEvent): void => {
+    this.lastMouseEventMs = Date.now();
+    if (e.clientX === this.mouseX && e.clientY === this.mouseY) return;
     this.mouseX = e.clientX;
     this.mouseY = e.clientY;
     this.hasMouse = true;
   };
 
   private onMouseDown = (e: MouseEvent): void => {
+    if (e.button !== 0 && e.button !== 2) return;
+    this.mouseX = e.clientX;
+    this.mouseY = e.clientY;
+    this.hasMouse = true;
     if (e.button === 0) {
       this.leftMouseDown = true;
       this.updateRanged();
-    } else if (e.button === 2) {
+    } else {
       this.intent.melee = true;
       e.preventDefault();
     }
   };
 
   private onMouseUp = (e: MouseEvent): void => {
+    this.lastMouseEventMs = Date.now();
     if (e.button === 0) {
       this.leftMouseDown = false;
       this.updateRanged();
