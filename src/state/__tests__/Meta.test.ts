@@ -26,6 +26,11 @@ function installThrowingStorage(): void {
   };
   vi.stubGlobal('localStorage', { getItem: boom, setItem: boom, removeItem: boom, clear: boom });
 }
+function refuseStorageWrites() {
+  return vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('storage full', 'QuotaExceededError');
+  });
+}
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Meta — persistence', () => {
@@ -65,6 +70,86 @@ describe('Meta — persistence', () => {
     const fresh = resetMeta();
     expect(fresh).toEqual(defaultMeta());
     expect(loadMeta().unlocked).toEqual([]);
+  });
+
+  it('ROGUEDESCENT-T13 an unlock stays when the storage is blocked', async () => {
+    vi.resetModules();
+    const meta = await import('../Meta');
+    installThrowingStorage();
+
+    const outcome = { depth: 1, bossDefeated: true, wildfireKills: 0, heat: 0, reachedWinDepth: false };
+    const earned = meta.applyRunResult(meta.loadMeta(), outcome);
+    meta.saveMeta(earned);
+    earned.unlocked.length = 0;
+
+    const nextRun = meta.loadMeta();
+    expect(nextRun.unlocked).toEqual(['freeze']);
+    expect(meta.shouldOfferLean(nextRun)).toBe(true);
+    nextRun.unlocked.length = 0;
+    expect(meta.loadMeta().unlocked).toEqual(['freeze']);
+  });
+
+  it('ROGUEDESCENT-T13 an unlock stays when the storage is full', async () => {
+    vi.resetModules();
+    const meta = await import('../Meta');
+    installStorage();
+
+    const firstRun = { depth: 1, bossDefeated: true, wildfireKills: 0, heat: 0, reachedWinDepth: false };
+    meta.saveMeta(meta.applyRunResult(meta.loadMeta(), firstRun));
+    const olderSave = localStorage.getItem('rogue-descent:meta');
+    refuseStorageWrites();
+
+    meta.saveMeta(meta.applyRunResult(meta.loadMeta(), { ...firstRun, depth: 3 }));
+    expect(localStorage.getItem('rogue-descent:meta')).toBe(olderSave);
+    expect(meta.loadMeta().unlocked).toEqual(['armored-chaser', 'freeze']);
+  });
+
+  it('ROGUEDESCENT-T13 the next save that works holds everything earned', async () => {
+    vi.resetModules();
+    const meta = await import('../Meta');
+    installStorage();
+    const refused = refuseStorageWrites();
+
+    const firstRun = { depth: 1, bossDefeated: true, wildfireKills: 10, heat: 0, reachedWinDepth: false };
+    meta.saveMeta(meta.applyRunResult(meta.loadMeta(), firstRun));
+    const secondRun = { ...firstRun, depth: 3, wildfireKills: 12 };
+    meta.saveMeta(meta.applyRunResult(meta.loadMeta(), secondRun));
+
+    refused.mockRestore();
+    const thirdRun = { ...firstRun, bossDefeated: false, wildfireKills: 8 };
+    meta.saveMeta(meta.applyRunResult(meta.loadMeta(), thirdRun));
+
+    vi.resetModules();
+    const reopened = await import('../Meta');
+    const saved = reopened.loadMeta();
+    expect(saved.unlocked).toEqual(['armored-chaser', 'fireRate', 'freeze']);
+    expect(saved.stats).toEqual({ deepestDepth: 3, bossKills: 2, wildfireKills: 30, highestHeatWin: 0 });
+    expect(meta.loadMeta()).toEqual(saved);
+    const cleared = reopened.resetMeta();
+    expect(meta.loadMeta()).toEqual(cleared);
+  });
+
+  it('ROGUEDESCENT-T13 a save that worked is read from the storage', async () => {
+    vi.resetModules();
+    const meta = await import('../Meta');
+    installStorage();
+
+    const outcome = { depth: 1, bossDefeated: true, wildfireKills: 0, heat: 0, reachedWinDepth: false };
+    const firstSave = meta.applyRunResult(meta.loadMeta(), outcome);
+    meta.saveMeta(firstSave);
+    expect(meta.loadMeta()).toEqual(firstSave);
+
+    const otherTabSave = meta.applyRunResult(firstSave, { ...outcome, depth: 3 });
+    localStorage.setItem('rogue-descent:meta', JSON.stringify(otherTabSave));
+    expect(meta.loadMeta()).toEqual(otherTabSave);
+  });
+
+  it('ROGUEDESCENT-T13 a first start with blocked storage has nothing unlocked', async () => {
+    vi.resetModules();
+    const meta = await import('../Meta');
+    installThrowingStorage();
+
+    expect(meta.loadMeta()).toEqual(meta.defaultMeta());
   });
 });
 
