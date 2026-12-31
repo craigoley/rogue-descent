@@ -33,8 +33,8 @@ function keyName(e: { key: string; code?: string }): string {
 export class Controls {
   readonly intent: InputIntent = createIntent();
 
-  /** Latest mouse position (client px) + whether a mouse has ever moved — the
-   *  loop reads these to compute aim from the player's screen position. */
+  /** Latest mouse position (client px) and whether the mouse currently controls aim.
+   *  The loop reads these to compute aim from the player's screen position. */
   mouseX = 0;
   mouseY = 0;
   hasMouse = false;
@@ -324,6 +324,12 @@ export class Controls {
       // Suppress compatibility mouse events that would switch aim to the cursor.
       e.preventDefault();
       return;
+    }
+
+    if (this.hasMouse) {
+      this.hasMouse = false;
+      this.intent.aimX = 0;
+      this.intent.aimY = 0;
     }
 
     for (const t of e.changedTouches) {
