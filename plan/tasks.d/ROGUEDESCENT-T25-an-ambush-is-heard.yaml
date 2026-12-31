@@ -1,0 +1,77 @@
+- id: ROGUEDESCENT-T25
+  title: "The player hears an ambush as its new enemies step out of the corners"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/audio/AudioManager.ts
+    - src/audio/__tests__/AudioManager.test.ts
+    - src/utils/constants.ts
+  design: |
+    In an ambush room, spawnWave() in src/game/Encounter.ts brings new enemies into the corners when one enemy is left. It raises
+    `wavesCome` of the room by one, and the new enemies stand still for ROOM_KINDS.waveArrive, 0.7 seconds. The HUD shows the word
+    AMBUSH. The sound layer does not notice.
+    1. In src/utils/constants.ts, add one short tune, `ambush`, to AUDIO.tunes. SfxTrigger and AudioEngine.play() take a new tune
+       by its name, so src/audio/AudioEngine.ts needs no change.
+       A start to work from: 330 Hz triangle, gain 0.16, decay 0.12, notes at semitones 0, 0 and 6, starting at 0, 0.08 and 0.16
+       seconds. Two equal knocks and a step up set it apart from the rising warnings of a wind-up and from `seal`, the slam of the
+       doors. It is not louder than `boss`. Choose the final values by ear.
+       It is over before the new enemies move: MAX_FRAME_DT plus the start of the last note, `decay` and AUDIO.voiceStopPad stay
+       below ROOM_KINDS.waveArrive.
+    2. In src/audio/AudioManager.ts, the rooms in AudioView also have `wavesCome: number`. The real GameState has it already.
+       Keep the last value for the active room in a number field that snapshot() fills, 0 when no room is active.
+       In moments(), play `ambush` when the active room is the same as in the last frame and its wavesCome is greater. The same
+       room, because a player can leave an ambush and come back to it: then the number is above 0 and no new wave has come.
+       Make no object per frame. Add the new edge to the list in the comment at the top of the file.
+    3. In AudioManager.test.ts the view() helper gives both rooms `wavesCome: 0` unless a test asks for another number. The tests
+       that are there keep their expected values. Add the new tests to this file.
+    Change nothing in src/game/ or src/rendering/.
+    INVARIANT doors-kept: the doors of an ambush room that shut play only the slam, so the room does not give itself away.
+    INVARIANT mute-stays: with the sound off, an ambush is silent, also when the sound comes back on after it.
+    INVARIANT new-floor-stays-quiet: a change of floor plays the stairs and no ambush.
+  acceptance:
+    - claim: "A wave that comes plays the ambush tune once, and the next wave plays it again."
+      proof: "unit test: ROGUEDESCENT-T25 each wave of an ambush is heard once"
+    - claim: "The tune is over before the new enemies start to move."
+      proof: "unit test: ROGUEDESCENT-T25 the ambush is heard before it moves"
+    - claim: "Coming back to an ambush room that was left plays no ambush tune."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T25 coming back to the room is no new ambush"
+    - claim: "invariant:doors-kept the doors of an ambush room shut with the slam alone."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T25 the doors do not give the ambush away"
+    - claim: "invariant:mute-stays with the sound off an ambush is silent, also after the sound comes back on."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T25 no ambush sound while the sound is off"
+    - claim: "invariant:new-floor-stays-quiet a change of floor brings no ambush sound."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T25 a new floor brings no ambush sound"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: while they finish the last enemy, they hear that more have come, and they turn or dash before the
+    first one reaches them. Today only a word on the screen says so, and their eyes are on the enemy in front of them. On an
+    upright phone the view is about nine tiles wide (CAMERA.minHalfWidth), so an enemy in a far corner can stand outside it.
+    Found by reading the code, not by playing.
+    Settled by lookup: is an ambush silent today? -> yes; the list at the top of src/audio/AudioManager.ts has no wave, and
+    nothing in src/audio/ reads `wavesCome`. The doors are shut already, so `seal` does not play again.
+    Settled by lookup: how often does a player meet it? -> up to two rooms on every floor from the first floor on, and from floor
+    5 with two waves instead of one (ROOM_KINDS in src/utils/constants.ts).
+    Settled by lookup: is a sound for a threat that is shown on screen good practice? -> yes; Microsoft's guideline asks that what
+    a player must see to understand the game also reaches another sense
+    (https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/103).
+    Settled by lookup: do goals 1 and 2 come first? -> yes; goal 1 has ROGUEDESCENT-T24 and goal 2 has the open ROGUEDESCENT-T22,
+    both in other files, so all can be built at the same time.
+    Settled by lookup: does this change the fight? -> no; src/audio/ only reads the state, so a run stays the same for its seed.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T18 gives the wind-ups a sound and T20 the boss's shield, and no
+    task names an ambush (plan/tasks.d/).
+    Settled by lookup: does an existing test change? -> only the view() helper in AudioManager.test.ts, because AudioView gets one
+    more field and the build checks the types of the tests.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md names src/rendering/,
+    src/style.css, index.html and parts of src/game/, not src/audio/ or src/utils/.
