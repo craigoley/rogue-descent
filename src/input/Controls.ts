@@ -181,9 +181,9 @@ export class Controls {
     this.target.appendChild(b);
   }
 
-  releaseKeys(): void {
+  releaseKeys(mouseToo = true): void {
     this.pressed.clear();
-    this.leftMouseDown = false;
+    if (mouseToo) this.leftMouseDown = false;
     this.kHeld = false;
     this.applyKeys();
     // Restore the active drag if a key event had overwritten the shared axes.
@@ -219,6 +219,11 @@ export class Controls {
 
   private onKeyUp = (e: KeyboardEvent): void => {
     const k = keyName(e);
+    if (k === 'meta') {
+      // macOS can suppress other keyup events while Command is held.
+      this.releaseKeys(false);
+      return;
+    }
     this.pressed.delete(k);
     this.applyKeys();
     if (k === 'k') {
