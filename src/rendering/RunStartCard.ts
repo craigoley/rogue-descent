@@ -16,6 +16,7 @@ import { POWER_TEXT } from './powerText';
 
 export class RunStartCard {
   private readonly root: HTMLDivElement;
+  private readonly card: HTMLDivElement;
   private readonly list: HTMLDivElement;
   private onChoose: ((lean: string | null) => void) | null = null;
 
@@ -28,7 +29,8 @@ export class RunStartCard {
     this.root.addEventListener('mousedown', (e) => e.stopPropagation());
 
     const card = document.createElement('div');
-    card.className = 'run-start-card';
+    card.className = 'run-start-card is-lean';
+    this.card = card;
 
     const title = document.createElement('div');
     title.className = 'run-start-title';
@@ -60,6 +62,8 @@ export class RunStartCard {
     }
     this.list.replaceChildren(...rows);
     this.root.classList.add('is-visible');
+    this.card.scrollTop = 0;
+    rows.find((row) => row.classList.contains('is-selected'))?.scrollIntoView({ block: 'nearest' });
   }
 
   private makeRow(lean: string | null, label: string, note: string, selected: boolean): HTMLButtonElement {
