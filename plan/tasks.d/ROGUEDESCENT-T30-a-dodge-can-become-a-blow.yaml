@@ -1,0 +1,128 @@
+- id: ROGUEDESCENT-T30
+  title: "Beating a boss unhurt opens Riposte, a power that turns a dodge into a blow"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/Player.ts
+    - src/game/Combat.ts
+    - src/game/Boss.ts
+    - src/game/GameState.ts
+    - src/game/Pickup.ts
+    - src/game/Encounter.ts
+    - src/game/__tests__/riposte.test.ts
+    - src/state/Meta.ts
+    - src/state/KeptRun.ts
+    - src/state/__tests__/Meta.test.ts
+    - src/state/__tests__/keptRun.test.ts
+    - src/rendering/EntityRenderer.ts
+    - src/rendering/RunSummary.ts
+    - src/rendering/powerText.ts
+    - src/utils/constants.ts
+  design: |
+    Riposte: a dash through a blow or a bolt makes the next sword swing hit everything around the hero, harder. The player who has it
+    dashes into an attack and not away from it. It has no levels, like DASH STRIKE.
+    A. The power.
+    1. In src/utils/constants.ts add `RIPOSTE = { window: 1.2, damageMult: 2, radius: 2.5 }`: seconds, a factor and tiles, with a comment each.
+    2. PlayerState gets `riposte: boolean`, `riposteTimer: number` (ticks down in tickTimers()) and `riposteSwing: boolean`, for the renderer.
+       Export `riposteReady(player)` there: true while riposteTimer is above 0. The swing and the renderer both ask it.
+    3. In damagePlayer(), in the branch where the dash avoids the hit: with the power, set riposteTimer to RIPOSTE.window.
+    4. In meleeAttack(): riposteSwing becomes riposteReady(player), and then riposteTimer goes to 0, hit or miss. Such a swing has
+       no arc, reaches at least RIPOSTE.radius and does damageMult times the damage. All else stays as in any swing: it goes through
+       damageEnemy(), so the boss is still hurt only from its glowing side.
+    5. In src/game/Pickup.ts add the kind 'riposte' at the end of POWERUP_KINDS and to LOCKABLE_KINDS. It is a track, not an effect, and an
+       owned one counts as full in currentPowerupLevel(), like dashStrike. A run may lean on it, so do not add it to NON_LEANABLE: a player
+       who has just opened it can choose it for the next run. applyPickup() ends in an else that means dashStrike, so give riposte its
+       own branch before it.
+    6. In rollAndSpawnDrop() (src/game/Encounter.ts), a lean whose power is already full no longer counts, neither for the weight nor for the
+       first drop. Otherwise a run that leans on riposte can get it a second time, for nothing.
+    7. In src/game/GameState.ts: carry `riposte` to the next floor, but not the timer. Add the kind to dropCounts in all three places.
+    B. How it opens.
+    8. BossState gets `hurtPlayer: boolean`, false in createBossState(). damagePlayer() sets it when a hit lands while state.boss is there.
+       RunState gets `cleanBossKill: boolean`, false in createGameState() and startNewRun(). Where update() sees the boss dead, before it sets
+       state.boss to null, it becomes true if hurtPlayer is false. It stays true for the rest of the run.
+    9. In src/state/Meta.ts: the number `cleanBossKills` in stats (0 when a save lacks it), an optional `cleanBossKill` in the outcome of
+       applyRunResult(), and an entry in UNLOCKS after the knight: id 'riposte', label 'Riposte', binary, target 1,
+       description 'A new power: dash through a blow, and your next swing hits all around you.', hint 'Beat a boss without being hit'.
+    10. RunSummary.ts passes `cleanBossKill: state.run.cleanBossKill` to applyRunResult(), written like that. KeptRun.ts keeps it too, and reads a record without it as false, not as damaged.
+    C. What the player sees.
+    11. In src/rendering/powerText.ts: { name: 'RIPOSTE', what: 'Dash through a blow to strike back' }, in PALETTE.melee.
+        If heldPowers() is there (ROGUEDESCENT-T27), give riposte level 1 in it, as it does for dashStrike.
+    12. In EntityRenderer.ts: a glyph of its own in DROP_GLYPH and DROP_KINDS, for example a blade inside a ring. While riposteReady(p)
+        is true the hero glows in PALETTE.melee, below the hit flash, the dodge flash and the dash glow in priority. A swing with
+        riposteSwing shows a full disc of RIPOSTE.radius in place of the sector. Make the disc once, in the constructor. A private method
+        showRiposteSwing(on) shows the disc or the sector, and syncMelee() calls `this.showRiposteSwing(p.riposteSwing)`.
+    There is no new sound: the dodge and the swing already have theirs.
+    Tests of the fight go in src/game/__tests__/riposte.test.ts and use a real dash and a real strike through update(). Bring the stats and the list
+    of unlocks in Meta.test.ts and keptRun.test.ts up to date, and keep every other expectation in them.
+    `npm run play` starts without unlocks and does not show this. Look at it in a browser with 'riposte' in the saved unlocks
+    (`rogue-descent:meta`), and choose it before the run.
+    INVARIANT base-run-kept: without the unlock no chest and no drop offers riposte, and the same seed gives the same run.
+    INVARIANT plain-swing-kept: a swing without a dodge before it has the same reach, arc and damage, with the power or without it.
+    INVARIANT boss-shield-kept: a riposte from the shielded side does not hurt the boss.
+    INVARIANT old-save-kept: a save or a kept run from before this change keeps its unlocks and its numbers.
+  acceptance:
+    - claim: "With Riposte, the swing after a dodged blow hits enemies on every side for double damage."
+      proof: "unit test: ROGUEDESCENT-T30 the swing after a dodge hits all around"
+    - claim: "A dodge is good for one swing, and only for a short time."
+      proof: "unit test: ROGUEDESCENT-T30 a dodge is good for one swing and not for long"
+    - claim: "Riposte stays on the next floor and is gone in a new run."
+      proof: "unit test: ROGUEDESCENT-T30 riposte goes along to the next floor"
+    - claim: "A run with the unlock can find Riposte and can lean on it."
+      proof: "unit test: ROGUEDESCENT-T30 an unlocked riposte can be found and chosen"
+    - claim: "A run that leans on Riposte does not get it a second time."
+      proof: "unit test: ROGUEDESCENT-T30 a lean on a full power brings no second one"
+    - claim: "Beating one boss without being hit opens Riposte, and one hit from the boss or its helpers prevents it."
+      proof: "unit test: ROGUEDESCENT-T30 a boss beaten unhurt opens riposte"
+    - claim: "A run that was left half-way still counts for Riposte on the next visit."
+      proof: "unit test: ROGUEDESCENT-T30 a run left after an unhurt win still opens riposte"
+    - claim: "The end screen of the running game counts a boss that was beaten unhurt."
+      proof: "grep: cleanBossKill: state.run.cleanBossKill in src/rendering/RunSummary.ts"
+    - claim: "The hero shows in the running game that the blow is ready."
+      proof: "grep: riposteReady( in src/rendering/EntityRenderer.ts"
+    - claim: "The swing all around is drawn in the running game."
+      proof: "grep: this.showRiposteSwing(p.riposteSwing) in src/rendering/EntityRenderer.ts"
+    - claim: "invariant:base-run-kept without the unlock nothing offers Riposte."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T30 a run without the unlock never offers riposte"
+    - claim: "invariant:plain-swing-kept a swing without a dodge before it hits as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T30 a swing without a dodge hits as before"
+    - claim: "invariant:boss-shield-kept the shielded side of the boss stops a riposte."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T30 the boss shield stops a riposte"
+    - claim: "invariant:old-save-kept a save and a kept run without the new number keep all they had."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T30 an older save keeps what was earned"
+  rationale: |
+    Roadmap goal 12 (proposed): there is more to discover than one run gives. Later runs need new ways to play, such as a power that
+    changes how one moves or fights. Each opens by doing something once, never by adding up, and none makes the player stronger.
+    It also serves goal 4 (decided): progress between runs opens new ways to play.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: the Unlocks list has a new line, "Beat a boss without being hit". Who does it once can start a run with
+    Riposte, dash into a blow, glow, and strike everyone around. Until now a dash was only a way out.
+    Settled by lookup: do earlier goals have work left? -> goals 9 and 10 are the open pull requests 264 and 263, and goal 11 is
+    ROGUEDESCENT-T29. That task shares no file with this one, so both can be built at the same time.
+    Settled by lookup: what opens today? -> Freeze after the first boss, the knight on floor 3, and Fire Rate after 30 kills by chained
+    fire or a win with Heat (UNLOCKS in src/state/Meta.ts). None of them asks for a fight without a hit.
+    Settled by lookup: does it make the player stronger? -> no more than any other power. It must be found again in each run, it takes the
+    place of another one in a chest's choice, and without a dodge it does nothing.
+    Settled by lookup: does a run stay winnable? -> yes, by reading the code. Without the unlock nothing changes. With it, no enemy
+    changes, and a swing after a dodge only does more than a plain one. The guards for the plain swing and the base run check this.
+    Settled by lookup: can the deed be done? -> yes; every attack of the boss can be dodged, and on floor 1 the boss has 210 health and one
+    phase (BOSS and DIFFICULTY in src/utils/constants.ts). A player who leaves the room meets a fresh boss with full health.
+    Settled by lookup: is the save safe? -> yes; loadMeta() fills a missing number with 0, and bankKeptRun() must treat the missing
+    field as false, because it drops a record that it thinks is damaged.
+    Settled by lookup: which existing tests change? -> Meta.test.ts and keptRun.test.ts, which compare the whole stats object, the kept
+    record and the list of unlocks. The drop tests in src/game/__tests__/ use runs without the unlock and stay.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ adds a power. docs/content-and-arc-recon.md asks for
+    unlocks that bring a new way to fight and not another number (finding D-1).
+    Settled by lookup: does open work touch these files? -> pull request 264 (ROGUEDESCENT-T27) adds a source to damagePlayer() and a
+    list of powers to the end screen, and 263 (ROGUEDESCENT-T28) changes CAMERA in constants.ts. This task needs neither.
