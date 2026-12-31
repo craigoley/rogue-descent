@@ -1,0 +1,88 @@
+- id: ROGUEDESCENT-T16
+  title: "A run that the player leaves half-way still counts for unlocks and the best floor"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/main.ts
+    - src/state/KeptRun.ts
+    - src/state/__tests__/keptRun.test.ts
+  design: |
+    Only the end screen writes down what a run earned (update() in src/rendering/RunSummary.ts). A player who closes the page on
+    floor 5 loses the unlocks and the deepest floor of that run.
+    Do not save the unlocks early: the end screen compares with what is saved to say "UNLOCKED: Freeze", and it adds the kills of
+    the whole run. Keep a small record of the run instead, and count it on the next visit when the run never ended.
+    1. src/state/KeptRun.ts, with the key `rogue-descent:run`. The record is
+       `{ depth, bossDefeated, wildfireKills, heat }`, taken from the game as RunSummary takes it: bossDefeated is
+       `run.floorsCleared >= 1 || game.bossDefeated`, and heat is heatTotal(config.heat). No storage error leaves this file.
+       `createRunKeeper()` returns two functions:
+       `sync(game)`, once per frame: while the run goes on, it saves the record when the depth or bossDefeated differs from the
+       last frame. It starts from depth 1 and no boss, so a fresh run writes nothing. In the first frame in which game.runOver
+       or game.runWon is true it removes the record, and it is ready for the next run. In other frames it touches no storage and
+       makes no object.
+       `save(game)` saves the record now, and does nothing when the run is over or won.
+    2. `bankKeptRun(): void` reads the record, removes it, and then counts it: recordRunDepth(depth), and
+       saveMeta(applyRunResult(loadMeta(), { ...record, reachedWinDepth: depth >= HEAT.unlockDepth })).
+       It ignores the whole record unless depth is a whole number from 1 to HEAT.unlockDepth, wildfireKills and heat are whole
+       numbers of 0 or more, and bossDefeated is a boolean.
+    3. In src/main.ts: call bankKeptRun() directly before `const game = createGameState(runConfig());`, because runConfig reads
+       the unlocks. In frame(), call runKeeper.sync(game) directly after summary.update(game), so that the end screen has saved
+       the run before the record goes. On the document's `visibilitychange`, when document.hidden is true, call
+       runKeeper.save(game): a phone may close the page without another word.
+    4. The tests use a stand-in for localStorage, as in best.test.ts, and a plain object for the game.
+    The run itself is not kept: the next visit starts a new one, as today. Change nothing in src/rendering/, src/game/,
+    src/state/Meta.ts or src/state/Best.ts.
+    Two pages open at once can count one run twice. That is accepted: it can only bring an unlock sooner.
+    INVARIANT ended-run-counts-once: a run that reached its end screen is counted there and not again on the next visit.
+    INVARIANT nothing-kept-nothing-changed: a visit without a kept run leaves the unlocks and the best floor as they are.
+  acceptance:
+    - claim: "A run left on floor 3 brings its unlocks and its best floor to the next visit."
+      proof: "unit test: ROGUEDESCENT-T16 a run left on floor 3 counts on the next visit"
+    - claim: "What was earned since the last floor counts too when the page was hidden before it closed."
+      proof: "unit test: ROGUEDESCENT-T16 hiding the page keeps the kills made so far"
+    - claim: "A run that was left is counted only once."
+      proof: "unit test: ROGUEDESCENT-T16 a run that was left counts only once"
+    - claim: "A damaged record is ignored, and blocked storage throws nothing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T16 a damaged record or blocked storage changes nothing"
+    - claim: "The game counts a run that was left when it opens."
+      proof: "grep: bankKeptRun() in src/main.ts"
+    - claim: "The game keeps the record up to date while the run goes on."
+      proof: "grep: runKeeper.sync(game) in src/main.ts"
+    - claim: "The game keeps the record when the page is hidden."
+      proof: "grep: runKeeper.save(game) in src/main.ts"
+    - claim: "invariant:ended-run-counts-once a run that reached its end screen is not counted again."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T16 a run that ended is not counted again"
+    - claim: "invariant:nothing-kept-nothing-changed a visit without a kept run changes no unlock and no best floor."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T16 a visit without a kept run changes nothing"
+  rationale: |
+    Roadmap goal 5 (decided): what was earned is never lost. Unlocks and the deepest floor stay on the device.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they beat the first boss, their five minutes are over and they close the page. On the next visit
+    Freeze is unlocked and they choose a power before the run. Today the game has forgotten that boss and the floors they
+    reached, and the only way to keep them is to stay until the hero dies.
+    Goal 2 comes first and has its own task, ROGUEDESCENT-T15, in other files, so both can be built at the same time. Goals 3 and
+    4 live mostly in src/game/ and src/rendering/, which the roadmap holds back for now.
+    Found by reading the code, not tried in a browser.
+    Settled by lookup: is progress saved anywhere before the end? -> no; applyRunResult and recordRunDepth are called only in
+    src/rendering/RunSummary.ts, when game.runOver or game.runWon is true.
+    Settled by lookup: is there another way to end a run? -> no; the settings in src/main.ts have no row for it.
+    Settled by lookup: can the page notice that it closes? -> not reliably; turning hidden is the last event that a page can
+    count on (https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event). So the record is also saved
+    at each boss and each new floor.
+    Settled by lookup: does this reward grinding or make the player stronger? -> no; it counts a run by the same rules as the end
+    screen does.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T4, T13 and T14 are about a damaged or refused save of a run
+    that ended (plan/tasks.d/). This task only calls the functions that T13 and T14 change, and needs neither of them.
+    Settled by lookup: does an existing test change? -> no; src/main.ts has no unit test, and each page in tests/e2e/ opens once
+    with empty storage. `npm run play` reloads during its second run and only writes down the unlocks that it then sees.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/main.ts or src/state/.
