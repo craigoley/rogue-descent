@@ -1,0 +1,92 @@
+- id: ROGUEDESCENT-T24
+  title: "The game opens without a network once it has been opened with one"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - public/sw.js
+    - src/utils/offlineCopy.ts
+    - src/utils/__tests__/offlineCopy.test.ts
+    - src/main.ts
+    - tests/e2e/smoke.spec.ts
+  design: |
+    A phone can put the game on its home screen (public/manifest.webmanifest), but nothing keeps a copy of it. Keep one: the page
+    writes it after each visit with a network, and a small service worker hands it out when the network does not answer.
+    1. src/utils/offlineCopy.ts exports `keepOfflineCopy(): Promise<void>`. It returns at once when `navigator.serviceWorker` or
+       `caches` is missing. Otherwise it registers `/sw.js`, then refreshes the copy in one cache named `rogue-descent:offline`:
+       - fetch `/` with `cache: 'no-cache'`, stop unless the answer is ok, and read from its text every address under `/assets/`.
+         Take them from this text and not from the open document: a new version can go live between the two.
+       - add each of those files that the cache does not hold yet. Then put the page under the key `/`. The page goes last, so a
+         copy never names a file that is missing. Then delete every other `/assets/` file from the cache.
+       Any failure ends quietly and leaves the last good copy as it was. Nothing may reach the console as an error.
+    2. public/sw.js is plain JavaScript that the browser loads as it is. It has one `fetch` listener and answers two things:
+       - a page load (`request.mode === 'navigate'`) of the path `/`, with any query: ask the network, and only when that fails
+         give the copy of `/`. With no copy, let the failure through.
+       - a GET of the same origin under `/assets/`: give the copy when there is one, else ask the network. These names carry a hash
+         of their content, so a copy is never out of date.
+       It leaves every other request alone. Match with `ignoreVary: true`. Say in a comment that the cache name is also in
+       offlineCopy.ts, and that a file the game needs from outside `/assets/` has to be added to both.
+    3. In src/main.ts, after the first requestAnimationFrame(frame), call keepOfflineCopy() on the `load` event of window, and
+       only when `import.meta.env.PROD` is true, so that `npm run dev` never serves an old file. Put the new import last in the
+       list of imports: ROGUEDESCENT-T23 changes the line of './utils/pause'.
+    4. Unit tests, in offlineCopy.test.ts. There is no page: stub `navigator`, `caches` and `fetch` with vi.stubGlobal, and use a
+       Map as the cache. For the worker, read public/sw.js as text (`?raw`, which vite/client types) and run it with stand-ins for
+       `self`, `caches` and `fetch`. The build checks the types of the tests, and this repository has no types for Node.
+    5. Browser test, in tests/e2e/smoke.spec.ts: "ROGUEDESCENT-T24 the game opens without a network". Open `/?seed=12345`, wait for
+       navigator.serviceWorker.ready and for the copy of `/`, call context.setOffline(true), reload, and expect data-ready and
+       the canvas. Playwright's pages do not say whether setOffline also reaches the worker. So check inside the worker first
+       that a fetch of /robots.txt fails. If it does not fail, cut the network in another way.
+    Show no notice and no button. The icons and the share picture stay out of the copy: the game runs without them.
+    INVARIANT online-stays-fresh: with a network, the page comes from the network, so a new version shows on the next visit.
+    INVARIANT start-kept: a browser without service workers, or one that refuses the copy, opens the game as today.
+  acceptance:
+    - claim: "A visit with a network keeps the page and every file it names."
+      proof: "unit test: ROGUEDESCENT-T24 a visit keeps the page and its files"
+    - claim: "A new version replaces the old copy, and a version that did not load completely leaves the old copy whole."
+      proof: "unit test: ROGUEDESCENT-T24 only a complete new version replaces the copy"
+    - claim: "Without a network, the worker answers with the kept page and its files."
+      proof: "unit test: ROGUEDESCENT-T24 without a network the kept page and files are served"
+    - claim: "The built game keeps its copy when it opens."
+      proof: "grep: keepOfflineCopy() in src/main.ts"
+    - claim: "A browser test opens the game once, cuts the network, reloads, and sees the game."
+      proof: "grep: ROGUEDESCENT-T24 the game opens without a network in tests/e2e/smoke.spec.ts"
+    - claim: "invariant:online-stays-fresh with a network the page comes from the network and not from the copy."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T24 with a network the page is always the new one"
+    - claim: "invariant:start-kept a browser that has no service workers or refuses the copy gets no error."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T24 a browser that keeps no copy still starts quietly"
+  rationale: |
+    Roadmap goal 1 (decided): it always opens and always says what is wrong.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they tap the icon on their home screen in a tunnel or on a plane, and the game opens and plays, with
+    their unlocks and settings. Today they get the browser's own error page, although the game needs nothing from the network once
+    it runs. The roadmap's player has a phone and five minutes, and those minutes are often on the way somewhere.
+    Found by reading the code, not by trying it on a phone.
+    Settled by lookup: does anything keep a copy today? -> no; nothing in src/, public/ or index.html names a service worker or
+    the Cache API. The manifest and the icons for the home screen are there.
+    Settled by lookup: should a game on the home screen open without a network? -> yes; MDN says that users of installed apps
+    expect them to work also when the device is completely offline, and that a service worker makes this possible
+    (https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Best_practices).
+    Settled by lookup: does "no network calls" under Not now forbid it? -> no; that line is about a server and about player data
+    leaving the device. This reads only the game's own page and files, which the browser loads anyway, and sends nothing.
+    Settled by lookup: can a player get stuck on an old version? -> not with a network; the page is asked for first
+    (network first), and the names of its files change with their content.
+    Settled by lookup: does the game load anything else while it runs? -> no; src/ has no dynamic import outside its tests, no
+    style sheet names a file, and shapes, textures and sounds are made in code.
+    Settled by lookup: must the first visit from the home screen be online? -> possibly on an iPhone; reports differ on whether
+    Safari shares its copy with an icon on the home screen (https://bugs.webkit.org/show_bug.cgi?id=190269). After one visit from
+    the icon it no longer matters.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T1 and T10 cover a picture that cannot be drawn, and
+    no task names the network (plan/tasks.d/).
+    Settled by lookup: does it meet open work? -> ROGUEDESCENT-T23 also changes src/main.ts, in other lines. Neither needs the
+    other.
+    Settled by lookup: does an existing test change? -> no; smoke.spec.ts is listed because the new browser test goes there.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/main.ts, src/utils/, public/ or tests/. index.html stays as it is.
