@@ -13,7 +13,7 @@
  * at a time — so "cleared = active room with zero live enemies".
  */
 
-import { DROP, ENCOUNTER, HEAT, PLAYER, POOL, ROOM, ROOM_KINDS, type EnemyType } from '../utils/constants';
+import { DROP, ENCOUNTER, HEAT, PLAYER, POOL, POWERUP_MAX_LEVEL, ROOM, ROOM_KINDS, type EnemyType } from '../utils/constants';
 import {
   NO_HEAT,
   heatExtraEnemies,
@@ -31,7 +31,7 @@ import { boxOverlapsTile } from './Collision';
 import type { Rng } from '../utils/rng';
 import { roomEnemyCount, spawnEnemy, type Enemy } from './Enemy';
 import { createBossState } from './Boss';
-import { currentPowerupLevel, rollDrop, spawnPickup } from './Pickup';
+import { currentPowerupLevel, isLeanableKind, rollDrop, spawnPickup } from './Pickup';
 import { playerMaxHealth } from './Player';
 import type { Floor, Rect } from './Dungeon';
 import type { RoomState } from './Room';
@@ -427,7 +427,10 @@ export function reactivateRoom(state: GameState, roomIndex: number): void {
 export function rollAndSpawnDrop(state: GameState, x: number, y: number, rng: Rng): void {
   // META PR1: the run's unlocked pool. META L2: the run's lean (config.runStart) weights
   // the chosen kind higher (same draw count → power-neutral).
-  let kind = rollDrop(rng, state.config.unlocked, state.config.runStart);
+  const { unlocked, runStart } = state.config;
+  const lean = runStart && isLeanableKind(runStart, unlocked) &&
+    currentPowerupLevel(state.player, runStart) < POWERUP_MAX_LEVEL ? runStart : null;
+  let kind = rollDrop(rng, unlocked, lean);
   if (!kind) return;
   // Suppress a HEALTH drop at/above near-full HP — it would just clamp to max, so
   // spawning it is useless litter (drop spam). The roll already happened above
@@ -451,8 +454,8 @@ export function rollAndSpawnDrop(state: GameState, x: number, y: number, rng: Rn
   // no-lean run (power-neutral); only which kind appears shifts. Health drops don't count
   // as "the first powerup". The weighting already makes the lean likely first; this makes
   // it certain (the discrete "your lean delivered" moment).
-  if (state.config.runStart && !state.run.leanFirstDelivered && kind !== 'health') {
-    kind = state.config.runStart as typeof kind;
+  if (lean && !state.run.leanFirstDelivered && kind !== 'health') {
+    kind = lean;
     state.run.leanFirstDelivered = true;
   }
   const room = state.activeRoom;

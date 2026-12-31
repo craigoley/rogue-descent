@@ -45,6 +45,7 @@ import type { GameState } from '../game/GameState';
 import type { BossGimmick } from '../game/Boss';
 import type { Enemy } from '../game/Enemy';
 import { aimDirection } from '../game/Combat';
+import { riposteReady } from '../game/Player';
 import type { InputIntent } from '../game/Input';
 import type { PickupKind } from '../game/Pickup';
 import {
@@ -68,6 +69,7 @@ import {
   PICKUP_POP,
   POOL,
   RANGED,
+  RIPOSTE,
   ROOM,
   ROOM_KINDS,
   SPAWN,
@@ -417,6 +419,14 @@ function drawFireRate(g: CanvasRenderingContext2D, s: number, color: string): vo
   }
 }
 
+function drawRiposte(g: CanvasRenderingContext2D, s: number, color: string): void {
+  drawSword(g, s, color);
+  g.lineWidth = s * 0.07;
+  g.beginPath();
+  g.arc(s * 0.5, s * 0.5, s * 0.45, 0, Math.PI * 2);
+  g.stroke();
+}
+
 const DROP_GLYPH: Record<PickupKind, (g: CanvasRenderingContext2D, s: number, color: string) => void> = {
   health: drawCross,
   melee: drawSword,
@@ -434,6 +444,7 @@ const DROP_GLYPH: Record<PickupKind, (g: CanvasRenderingContext2D, s: number, co
   fireRate: drawFireRate,
   maxHp: drawCross, // +HP-capacity — the medical cross (toast label disambiguates from health)
   damageReduction: drawShield,
+  riposte: drawRiposte,
 };
 const DROP_KINDS: PickupKind[] = [
   'health',
@@ -452,6 +463,7 @@ const DROP_KINDS: PickupKind[] = [
   'fireRate',
   'maxHp',
   'damageReduction',
+  'riposte',
 ];
 
 /** Seconds a phase lasts, to know how far into it an enemy is. A kind that lacks a
@@ -582,6 +594,8 @@ export class EntityRenderer {
   private readonly trailY: number[] = [];
   private readonly meleeGroup: Group;
   private readonly meleeMat: MeshBasicMaterial;
+  private readonly meleeSector: Mesh;
+  private readonly riposteDisc: Mesh;
   private readonly pickups: Mesh[] = [];
   private readonly pickupMats: MeshStandardMaterial[] = [];
   private readonly barriers: Mesh[] = [];
@@ -805,13 +819,15 @@ export class EntityRenderer {
     // --- Melee swing (flat sector, oriented via a parent group) ---
     // Uses the dedicated melee verb colour (no longer aliases the player body).
     this.meleeMat = new MeshBasicMaterial({ color: PALETTE.melee, transparent: true, opacity: 0 });
-    const sector = new Mesh(
+    this.meleeSector = new Mesh(
       new CircleGeometry(MELEE.range, 18, -MELEE.halfArc, MELEE.halfArc * 2),
       this.meleeMat,
     );
-    sector.rotation.x = -Math.PI / 2; // lay flat on the floor
+    this.riposteDisc = new Mesh(new CircleGeometry(RIPOSTE.radius * ROOM.tileSize), this.meleeMat);
+    this.meleeSector.rotation.x = this.riposteDisc.rotation.x = -Math.PI / 2;
     this.meleeGroup = new Group();
-    this.meleeGroup.add(sector);
+    this.meleeGroup.add(this.meleeSector, this.riposteDisc);
+    this.showRiposteSwing(false);
     this.meleeGroup.visible = false;
     scene.add(this.meleeGroup);
 
@@ -1042,13 +1058,14 @@ export class EntityRenderer {
     this.player.group.rotation.y = Math.atan2(-aim.y, aim.x);
 
     // State recolour/emissive (priority: hit-flash > dodge > i-frame glow >
-    // resting). Same legibility contract as the cube (PR #11) — applied to the
+    // Riposte > resting). Same legibility contract as the cube (PR #11) — applied to the
     // whole figure via the shared body/head material; the cube STAYS VISIBLE.
     const invuln = p.iframeTimer > 0;
     const dodging = p.dodgeFxTimer > 0;
     if (p.hitFlashTimer > 0) paint(this.player, PALETTE.hitFlash, VFX.invulnEmissive);
     else if (dodging) paint(this.player, PALETTE.dodge, VFX.dodgeEmissive);
     else if (invuln) paint(this.player, PALETTE.invuln, VFX.invulnEmissive);
+    else if (riposteReady(p)) paint(this.player, PALETTE.melee, VFX.invulnEmissive);
     else paintRest(this.player, PALETTE.player, FIGURE.glow.player);
 
     // "Powered" throb while invulnerable / mid-dodge (render-only clock).
@@ -1786,6 +1803,11 @@ export class EntityRenderer {
     }
   }
 
+  private showRiposteSwing(on: boolean): void {
+    this.riposteDisc.visible = on;
+    this.meleeSector.visible = !on;
+  }
+
   private syncMelee(
     p: GameState['player'],
     px: number,
@@ -1798,6 +1820,7 @@ export class EntityRenderer {
       return;
     }
     this.meleeGroup.visible = true;
+    this.showRiposteSwing(p.riposteSwing);
     this.meleeGroup.position.set(px, VFX.meleeArcHeight, py);
     // Aim the swing along the resolved aim (matches both the figure's facing and
     // the actual hit direction, which the sim also resolves from aim).

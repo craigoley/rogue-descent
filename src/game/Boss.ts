@@ -57,6 +57,8 @@ export interface PendingSummon {
 export interface BossState {
   /** Pool index of the boss Enemy (its liveness/health/position live there). */
   slot: number;
+  /** A hit landed on the hero during this encounter. */
+  hurtPlayer: boolean;
   /** Current outer phase: 2 once a two-phase boss drops to <= 50% HP. */
   outerPhase: 1 | 2;
   /** Max phases for this depth (1 = never escalates; see bossPhasesForDepth). */
@@ -202,6 +204,7 @@ export function attacksFor(gimmick: BossGimmick, phase2: boolean): BossAttack[] 
 export function createBossState(slot: number, depth: number, healthMult = 1): BossState {
   return {
     slot,
+    hurtPlayer: false,
     outerPhase: 1,
     phases: bossPhasesForDepth(depth),
     gimmick: bossGimmickForDepth(depth),

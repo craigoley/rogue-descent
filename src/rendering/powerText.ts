@@ -26,6 +26,7 @@ export const DROP_COLOR: Record<PickupKind, number> = {
   fireRate: PALETTE.fireRate,
   maxHp: PALETTE.maxHp,
   damageReduction: PALETTE.armor,
+  riposte: PALETTE.melee,
 };
 
 export const POWER_TEXT: Record<PickupKind, { name: string; what: string }> = {
@@ -45,6 +46,7 @@ export const POWER_TEXT: Record<PickupKind, { name: string; what: string }> = {
   fireRate: { name: 'FIRE RATE', what: 'You shoot faster' },
   maxHp: { name: 'MAX HP', what: 'More health' },
   damageReduction: { name: 'ARMOR', what: 'Every blow hurts you less' },
+  riposte: { name: 'RIPOSTE', what: 'Dash through a blow to strike back' },
 };
 
 export function heldPowers(player: PlayerState): { kind: PickupKind; level: number }[] {
@@ -54,7 +56,7 @@ export function heldPowers(player: PlayerState): { kind: PickupKind; level: numb
     const level = currentPowerupLevel(player, kind);
     if (level <= 0) continue;
     // Drop filtering treats an owned binary power as maxed. The summary shows it at tier I.
-    powers.push({ kind, level: kind === 'fasterRecharge' || kind === 'dashStrike' ? 1 : level });
+    powers.push({ kind, level: kind === 'fasterRecharge' || kind === 'dashStrike' || kind === 'riposte' ? 1 : level });
   }
   return powers;
 }

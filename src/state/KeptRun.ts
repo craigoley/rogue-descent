@@ -9,12 +9,13 @@ const STORAGE_KEY = 'rogue-descent:run';
 interface KeptRun {
   depth: number;
   bossDefeated: boolean;
+  cleanBossKill: boolean;
   wildfireKills: number;
   heat: number;
 }
 
 interface RunProgress extends Pick<GameState, 'bossDefeated' | 'runOver' | 'runWon'> {
-  run: Pick<GameState['run'], 'depth' | 'floorsCleared' | 'wildfireKills'>;
+  run: Pick<GameState['run'], 'depth' | 'floorsCleared' | 'wildfireKills' | 'cleanBossKill'>;
   config: Pick<GameState['config'], 'heat'>;
 }
 
@@ -25,6 +26,7 @@ function beatABoss(game: RunProgress): boolean {
 export function createRunKeeper() {
   let lastDepth = 1;
   let lastBossDefeated = false;
+  let lastCleanBossKill = false;
   let wasEnded = false;
 
   function save(game: RunProgress): void {
@@ -32,6 +34,7 @@ export function createRunKeeper() {
     const record: KeptRun = {
       depth: game.run.depth,
       bossDefeated: beatABoss(game),
+      cleanBossKill: game.run.cleanBossKill,
       wildfireKills: game.run.wildfireKills,
       heat: heatTotal(game.config.heat),
     };
@@ -48,6 +51,7 @@ export function createRunKeeper() {
       wasEnded = true;
       lastDepth = 1;
       lastBossDefeated = false;
+      lastCleanBossKill = false;
       try {
         localStorage.removeItem(STORAGE_KEY);
       } catch {
@@ -57,11 +61,12 @@ export function createRunKeeper() {
     }
 
     wasEnded = false;
-    const depth = game.run.depth;
+    const { depth, cleanBossKill } = game.run;
     const bossDefeated = beatABoss(game);
-    if (depth === lastDepth && bossDefeated === lastBossDefeated) return;
+    if (depth === lastDepth && bossDefeated === lastBossDefeated && cleanBossKill === lastCleanBossKill) return;
     lastDepth = depth;
     lastBossDefeated = bossDefeated;
+    lastCleanBossKill = cleanBossKill;
     save(game);
   }
 
@@ -80,12 +85,15 @@ export function bankKeptRun(): void {
     localStorage.removeItem(STORAGE_KEY);
     const record = JSON.parse(raw) as Partial<KeptRun> | null;
     if (record === null || typeof record !== 'object') return;
-    const { depth, bossDefeated, wildfireKills, heat } = record;
+    const { depth, bossDefeated, cleanBossKill, wildfireKills, heat } = record;
     if (!isNonnegativeInteger(depth) || depth < 1 || depth > HEAT.unlockDepth) return;
     if (typeof bossDefeated !== 'boolean' || !isNonnegativeInteger(wildfireKills) || !isNonnegativeInteger(heat)) return;
 
     recordRunDepth(depth);
-    saveMeta(applyRunResult(loadMeta(), { depth, bossDefeated, wildfireKills, heat, reachedWinDepth: depth >= HEAT.unlockDepth }));
+    saveMeta(applyRunResult(loadMeta(), {
+      depth, bossDefeated, cleanBossKill: cleanBossKill === true, wildfireKills, heat,
+      reachedWinDepth: depth >= HEAT.unlockDepth,
+    }));
   } catch {
     // A broken record or unavailable storage must never block startup.
   }
