@@ -20,6 +20,12 @@ function installThrowingStorage(): void {
   vi.stubGlobal('localStorage', { getItem: boom, setItem: boom, removeItem: boom, clear: boom });
 }
 
+function refuseStorageWrites() {
+  return vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('storage full', 'QuotaExceededError');
+  });
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('betterBest (pure)', () => {
@@ -63,5 +69,65 @@ describe('storage-unavailable safety (never breaks the run loop)', () => {
     installThrowingStorage();
     expect(() => recordRunDepth(5)).not.toThrow();
     expect(recordRunDepth(5).depth).toBe(5); // in-memory best, just not persisted
+  });
+});
+
+describe('best floor across runs with storage failures', () => {
+  it('ROGUEDESCENT-T14 the deepest floor stays when the storage is blocked', async () => {
+    vi.resetModules();
+    const best = await import('../Best');
+    installThrowingStorage();
+
+    expect(best.recordRunDepth(5).depth).toBe(5);
+    expect(best.loadBest().depth).toBe(5);
+    expect(best.recordRunDepth(2).depth).toBe(5);
+    expect(best.loadBest().depth).toBe(5);
+  });
+
+  it('ROGUEDESCENT-T14 the deepest floor stays when the storage is full', async () => {
+    vi.resetModules();
+    const best = await import('../Best');
+    installStorage();
+    best.recordRunDepth(3);
+    refuseStorageWrites();
+
+    expect(best.recordRunDepth(5).depth).toBe(5);
+    expect(localStorage.getItem('rogue-descent:best')).toBe(JSON.stringify({ depth: 3 }));
+    expect(best.loadBest().depth).toBe(5);
+    expect(best.recordRunDepth(2).depth).toBe(5);
+  });
+
+  it('ROGUEDESCENT-T14 the next save that works holds the deepest floor', async () => {
+    vi.resetModules();
+    const best = await import('../Best');
+    installStorage();
+    const refused = refuseStorageWrites();
+
+    best.recordRunDepth(5);
+    expect(localStorage.getItem('rogue-descent:best')).toBeNull();
+
+    refused.mockRestore();
+    expect(best.recordRunDepth(2).depth).toBe(5);
+    expect(localStorage.getItem('rogue-descent:best')).toBe(JSON.stringify({ depth: 5 }));
+  });
+
+  it('ROGUEDESCENT-T14 a best that was saved is read from the storage', async () => {
+    vi.resetModules();
+    const best = await import('../Best');
+    installStorage();
+
+    best.recordRunDepth(3);
+    expect(best.loadBest().depth).toBe(3);
+
+    localStorage.setItem('rogue-descent:best', JSON.stringify({ depth: 5 }));
+    expect(best.loadBest().depth).toBe(5);
+  });
+
+  it('ROGUEDESCENT-T14 a first start with blocked storage has no best floor', async () => {
+    vi.resetModules();
+    const best = await import('../Best');
+    installThrowingStorage();
+
+    expect(best.loadBest().depth).toBe(0);
   });
 });
