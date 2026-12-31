@@ -139,3 +139,51 @@ it('keeps active touch sticks and pending actions on blur', () => {
   expect(controls.aimEngaged).toBe(false);
   expect(controls.intent).toMatchObject({ moveX: 0, moveY: 0, ranged: true });
 });
+
+it('ROGUEDESCENT-T22 the walk stops when Command comes up', () => {
+  const { controls, window } = createControls();
+  sendKey(window, 'keydown', 'w');
+  sendKey(window, 'keydown', 'Meta');
+  expect(controls.intent).toMatchObject({ moveX: 0, moveY: -1 });
+
+  sendKey(window, 'keyup', 'Meta');
+
+  expect(controls.intent).toMatchObject({ moveX: 0, moveY: 0 });
+});
+
+it('ROGUEDESCENT-T22 the fire of K stops when Command comes up', () => {
+  const { controls, window } = createControls();
+  sendKey(window, 'keydown', 'k');
+  sendKey(window, 'keydown', 'Meta');
+  expect(controls.intent.ranged).toBe(true);
+
+  sendKey(window, 'keyup', 'Meta');
+
+  expect(controls.intent.ranged).toBe(false);
+});
+
+it('ROGUEDESCENT-T22 a held mouse button fires on after Command', () => {
+  const { controls, window } = createControls();
+  window.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0 }));
+  sendKey(window, 'keydown', 'Meta');
+  expect(controls.intent.ranged).toBe(true);
+
+  sendKey(window, 'keyup', 'Meta');
+  expect(controls.intent.ranged).toBe(true);
+
+  window.dispatchEvent(Object.assign(new Event('mouseup'), { button: 0 }));
+  expect(controls.intent.ranged).toBe(false);
+});
+
+it('ROGUEDESCENT-T22 Shift does not stop the walk', () => {
+  const { controls, window } = createControls();
+  sendKey(window, 'keydown', 'w');
+  sendKey(window, 'keydown', 'Shift');
+  expect(controls.intent).toMatchObject({ moveX: 0, moveY: -1 });
+
+  sendKey(window, 'keyup', 'Shift');
+  expect(controls.intent).toMatchObject({ moveX: 0, moveY: -1 });
+
+  sendKey(window, 'keyup', 'w');
+  expect(controls.intent).toMatchObject({ moveX: 0, moveY: 0 });
+});
