@@ -1074,6 +1074,23 @@ body {
   opacity: 0.8;
 }
 
+@media (min-width: 640px) {
+  .run-start-card.is-lean {
+    width: min(820px, 90vw);
+    max-height: calc(100vh - 48px);
+  }
+  .is-lean .run-start-list {
+    display: block;
+    columns: 2;
+    column-gap: 10px;
+  }
+  .is-lean .run-start-row {
+    width: 100%;
+    margin-bottom: 7px;
+    break-inside: avoid;
+  }
+}
+
 /* HEAT card (meta L3) — reuses the run-start modal frame; rows carry a +/- rank
    stepper instead of being tappable, plus a running-total + DESCEND footer. */
 .heat-row {
