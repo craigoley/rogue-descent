@@ -56,6 +56,8 @@ export interface PlayerState {
   meleeCdTimer: number;
   /** Melee swing animation window (for rendering the arc), seconds. */
   meleeAnimTimer: number;
+  riposteSwing: boolean;
+  riposteTimer: number;
   /** Ranged fire cooldown, seconds. */
   rangedCdTimer: number;
   /** Hit-flash window, seconds. */
@@ -86,6 +88,7 @@ export interface PlayerState {
    *  for REDUCED i-frames (TUNING.dashStrikeIframes). Binary toggle; reset via
    *  createPlayer. */
   dashStrike: boolean;
+  riposte: boolean;
   /** LIFESTEAL powerup LEVEL (0..3, within-run; synergy arc PR1 — the first on-hit
    *  EFFECT axis). 0 = none; each level heals a bigger fraction of DIRECT-hit damage
    *  (LIFESTEAL_LEVELS.frac). Auto-multiplies with melee/multishot/pierce/dash-strike
@@ -160,6 +163,8 @@ export function createPlayer(x: number, y: number): PlayerState {
     hitInvulnTimer: 0,
     meleeCdTimer: 0,
     meleeAnimTimer: 0,
+    riposteSwing: false,
+    riposteTimer: 0,
     rangedCdTimer: 0,
     hitFlashTimer: 0,
     dodgeFxTimer: 0,
@@ -170,6 +175,7 @@ export function createPlayer(x: number, y: number): PlayerState {
     extraChargeLevel: 0,
     fasterRecharge: false,
     dashStrike: false,
+    riposte: false,
     lifestealLevel: 0,
     burnLevel: 0,
     chainLevel: 0,
@@ -231,12 +237,17 @@ function tickDashRecharge(player: PlayerState, dt: number): void {
   }
 }
 
+export function riposteReady(player: PlayerState): boolean {
+  return player.riposteTimer > 0;
+}
+
 function tickTimers(player: PlayerState, dt: number): void {
   if (player.dashTimer > 0) player.dashTimer = Math.max(0, player.dashTimer - dt);
   if (player.iframeTimer > 0) player.iframeTimer = Math.max(0, player.iframeTimer - dt);
   if (player.hitInvulnTimer > 0) player.hitInvulnTimer = Math.max(0, player.hitInvulnTimer - dt);
   if (player.meleeCdTimer > 0) player.meleeCdTimer = Math.max(0, player.meleeCdTimer - dt);
   if (player.meleeAnimTimer > 0) player.meleeAnimTimer = Math.max(0, player.meleeAnimTimer - dt);
+  if (player.riposteTimer > 0) player.riposteTimer = Math.max(0, player.riposteTimer - dt);
   if (player.rangedCdTimer > 0) player.rangedCdTimer = Math.max(0, player.rangedCdTimer - dt);
   if (player.hitFlashTimer > 0) player.hitFlashTimer = Math.max(0, player.hitFlashTimer - dt);
   if (player.dodgeFxTimer > 0) player.dodgeFxTimer = Math.max(0, player.dodgeFxTimer - dt);

@@ -72,6 +72,7 @@ export interface RunState {
   /** Wall-clock survived this run, seconds. */
   timeSec: number;
   lastHitBy: HitSource | null;
+  cleanBossKill: boolean;
   /** META PR2 — WILDFIRE kills this run: burn-TICK kills on CHAIN-spread enemies (the
    *  chain×burn synergy finishing the pack). Incremented at the Combat death choke;
    *  surfaced to the app-layer milestone via RunSummary (cumulative → unlocks fireRate).
@@ -197,6 +198,7 @@ export interface GameState {
     fireRate: number;
     maxHp: number;
     damageReduction: number;
+    riposte: number;
   };
   /** Global freeze-frame on impact, seconds. While > 0 the sim is paused. */
   hitstopTimer: number;
@@ -234,7 +236,7 @@ export function createGameState(config?: RunConfig): GameState {
     room: { tilesX: 0, tilesY: 0, tileSize: 1, walls: [], solid: [] },
     config: config ?? BASE_RUN_CONFIG,
     // Run state starts a fresh run; loadFloor below does NOT reset this.
-    run: { depth: 1, floorsCleared: 0, kills: 0, timeSec: 0, lastHitBy: null, wildfireKills: 0, leanFirstDelivered: false },
+    run: { depth: 1, floorsCleared: 0, kills: 0, timeSec: 0, lastHitBy: null, cleanBossKill: false, wildfireKills: 0, leanFirstDelivered: false },
     stairs: { x: 0, y: 0, roomIndex: -1, active: false },
     spawn: { x: 0, y: 0 },
     seed: DUNGEON.defaultSeed,
@@ -255,7 +257,7 @@ export function createGameState(config?: RunConfig): GameState {
     dropRng: createRng(dropSeed(DUNGEON.defaultSeed)),
     combatRng: createRng(combatSeed(DUNGEON.defaultSeed)),
     chestRng: createRng(chestSeed(DUNGEON.defaultSeed)),
-    dropCounts: { health: 0, melee: 0, ranged: 0, pierce: 0, knockback: 0, extraCharge: 0, fasterRecharge: 0, dashStrike: 0, lifesteal: 0, burn: 0, chain: 0, crit: 0, freeze: 0, fireRate: 0, maxHp: 0, damageReduction: 0 },
+    dropCounts: { health: 0, melee: 0, ranged: 0, pierce: 0, knockback: 0, extraCharge: 0, fasterRecharge: 0, dashStrike: 0, lifesteal: 0, burn: 0, chain: 0, crit: 0, freeze: 0, fireRate: 0, maxHp: 0, damageReduction: 0, riposte: 0 },
     hitstopTimer: 0,
     shakeTimer: 0,
     deathTimer: 0,
@@ -330,6 +332,7 @@ function loadFloor(state: GameState, seed: number): void {
   state.dropCounts.fireRate = 0;
   state.dropCounts.maxHp = 0;
   state.dropCounts.damageReduction = 0;
+  state.dropCounts.riposte = 0;
   for (let i = 0; i < state.enemies.length; i++) state.prevEnemyActive[i] = false;
   state.hitstopTimer = 0;
   state.shakeTimer = 0;
@@ -354,6 +357,7 @@ export function startNewRun(state: GameState, seed: number, config?: RunConfig):
   state.run.kills = 0;
   state.run.timeSec = 0;
   state.run.lastHitBy = null;
+  state.run.cleanBossKill = false;
   state.run.wildfireKills = 0;
   state.run.leanFirstDelivered = false;
   state.runOver = false;
@@ -441,6 +445,7 @@ function descendIfReady(state: GameState): boolean {
     extraChargeLevel: p.extraChargeLevel,
     fasterRecharge: p.fasterRecharge,
     dashStrike: p.dashStrike,
+    riposte: p.riposte,
     lifestealLevel: p.lifestealLevel,
     burnLevel: p.burnLevel,
     chainLevel: p.chainLevel,
@@ -459,6 +464,7 @@ function descendIfReady(state: GameState): boolean {
   state.player.extraChargeLevel = carried.extraChargeLevel;
   state.player.fasterRecharge = carried.fasterRecharge;
   state.player.dashStrike = carried.dashStrike;
+  state.player.riposte = carried.riposte;
   state.player.lifestealLevel = carried.lifestealLevel;
   state.player.burnLevel = carried.burnLevel;
   state.player.chainLevel = carried.chainLevel;
@@ -563,6 +569,7 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
   // freed) so render/HUD/shield logic all switch off together. The death already
   // counted above + cleared the room via roomEnemyCount.
   if (state.boss && !state.enemies[state.boss.slot].active) {
+    if (!state.boss.hurtPlayer) state.run.cleanBossKill = true;
     // Boss death position (the slot is inactive but its x/y persist) — captured
     // before state.boss is nulled below, for the celebration burst.
     const bx = state.enemies[state.boss.slot].x;

@@ -1,9 +1,10 @@
 /**
  * Says what a power does: two cards while a chest offers a choice, and one line
  * after a power that was picked up without a choice. DOM overlay; reads the game
- * state, changes nothing in it, and touches the DOM only when the text changes.
+ * state, changes nothing in it, and updates the DOM when the display changes.
  */
 
+import { playerRoomIndex } from '../game/Encounter';
 import type { GameState } from '../game/GameState';
 import type { Pickup, PickupKind } from '../game/Pickup';
 import { HUD_UI } from '../utils/constants';
@@ -16,14 +17,15 @@ interface Card {
 }
 
 /** The two picks of an open choice, in the order they stand on the SCREEN. */
-export function openChoice(picks: readonly Pickup[]): [Pickup, Pickup] | null {
+export function openChoice(picks: readonly Pickup[], room?: number): [Pickup, Pickup] | null {
   for (let i = 0; i < picks.length; i++) {
     const a = picks[i];
-    if (!a.active || a.pairId < 0) continue;
+    if (!a.active || a.pairId < 0 || (room !== undefined && a.room !== room)) continue;
     for (let j = i + 1; j < picks.length; j++) {
       const b = picks[j];
+      if (!b.active || b.pairId !== a.pairId || (room !== undefined && b.room !== room)) continue;
       // On the turned view, screen-right is +x and -y.
-      if (b.active && b.pairId === a.pairId) return a.x - a.y <= b.x - b.y ? [a, b] : [b, a];
+      return a.x - a.y <= b.x - b.y ? [a, b] : [b, a];
     }
   }
   return null;
@@ -34,6 +36,8 @@ export class PickupInfo {
   private readonly cards: [Card, Card];
   /** What is on show, so a frame without news leaves the DOM alone. */
   private shown = '';
+  private lower = false;
+  private seed: number | undefined;
   private readonly wasSingle: boolean[] = [];
   private news: PickupKind | null = null;
   private newsUntil = 0;
@@ -58,7 +62,17 @@ export class PickupInfo {
     return { el, name, what };
   }
 
-  update(state: GameState, now: number): void {
+  update(state: GameState, now: number, slotTaken: boolean): void {
+    if (this.seed !== undefined && this.seed !== state.seed) {
+      this.news = null;
+      this.newsUntil = 0;
+      this.wasSingle.fill(false);
+      // Clear the old words immediately so they cannot fade over the floor title.
+      this.root.style.visibility = 'hidden';
+      this.show(null, null, false);
+    }
+    this.seed = state.seed;
+
     for (let i = 0; i < state.pickups.length; i++) {
       const p = state.pickups[i];
       if (this.wasSingle[i] && !p.active && p.collected && p.kind !== 'health') {
@@ -67,19 +81,28 @@ export class PickupInfo {
       }
       this.wasSingle[i] = p.active && p.pairId < 0;
     }
-    const choice = openChoice(state.pickups);
-    if (choice) this.show(choice[0].kind, choice[1].kind);
-    else if (this.news && now < this.newsUntil) this.show(this.news, null);
-    else this.show(null, null);
+    const choice = openChoice(state.pickups, playerRoomIndex(state));
+    if (choice) this.show(choice[0].kind, choice[1].kind, slotTaken);
+    else if (this.news && now < this.newsUntil) this.show(this.news, null, slotTaken);
+    else this.show(null, null, slotTaken);
   }
 
-  private show(left: PickupKind | null, right: PickupKind | null): void {
+  private show(left: PickupKind | null, right: PickupKind | null, slotTaken: boolean): void {
     const key = `${left ?? ''}|${right ?? ''}`;
-    if (key === this.shown) return;
+    const sameWords = key === this.shown;
+    if (left !== null) {
+      const lower = slotTaken || (sameWords && this.lower);
+      if (lower !== this.lower) {
+        this.lower = lower;
+        this.root.classList.toggle('is-lower', lower);
+      }
+    }
+    if (sameWords) return;
     this.shown = key;
     // Hiding keeps the words in place, so they fade out instead of vanishing.
     this.root.classList.toggle('is-visible', left !== null);
     if (left === null) return;
+    this.root.style.visibility = '';
     this.fill(this.cards[0], left);
     this.cards[1].el.style.display = right ? '' : 'none';
     if (right) this.fill(this.cards[1], right);

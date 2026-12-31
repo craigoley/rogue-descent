@@ -20,7 +20,7 @@ function installStorage() {
 
 function freshGame() {
   return {
-    run: { depth: 1, floorsCleared: 0, wildfireKills: 0 },
+    run: { depth: 1, floorsCleared: 0, cleanBossKill: false, wildfireKills: 0 },
     config: { heat: NO_HEAT },
     bossDefeated: false,
     runOver: false,
@@ -40,7 +40,7 @@ it('ROGUEDESCENT-T16 a run left on floor 3 counts on the next visit', () => {
   game.bossDefeated = true;
   keeper.sync(game);
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual({
-    depth: 1, bossDefeated: true, wildfireKills: 0, heat: 0,
+    depth: 1, bossDefeated: true, cleanBossKill: false, wildfireKills: 0, heat: 0,
   });
 
   game.bossDefeated = false;
@@ -52,7 +52,7 @@ it('ROGUEDESCENT-T16 a run left on floor 3 counts on the next visit', () => {
 
   bankKeptRun();
   expect(loadBest().depth).toBe(3);
-  expect(loadMeta().stats).toEqual({ deepestDepth: 3, bossKills: 1, wildfireKills: 0, highestHeatWin: 0 });
+  expect(loadMeta().stats).toEqual({ deepestDepth: 3, bossKills: 1, cleanBossKills: 0, wildfireKills: 0, highestHeatWin: 0 });
   expect(loadMeta().unlocked).toEqual(['armored-chaser', 'freeze']);
 });
 
@@ -83,7 +83,7 @@ it('ROGUEDESCENT-T16 a run that was left counts only once', () => {
   bankKeptRun();
   expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   bankKeptRun();
-  expect(loadMeta().stats).toEqual({ deepestDepth: 1, bossKills: 1, wildfireKills: 4, highestHeatWin: 0 });
+  expect(loadMeta().stats).toEqual({ deepestDepth: 1, bossKills: 1, cleanBossKills: 0, wildfireKills: 4, highestHeatWin: 0 });
   expect(loadBest().depth).toBe(1);
 });
 
@@ -131,7 +131,7 @@ it('ROGUEDESCENT-T16 a run that ended is not counted again', () => {
     const game = freshGame();
     const won = end === 'runWon';
     const depth = won ? HEAT.unlockDepth : 3;
-    game.run = { depth, floorsCleared: depth - 1, wildfireKills: 4 };
+    game.run = { depth, floorsCleared: depth - 1, cleanBossKill: false, wildfireKills: 4 };
     keeper.sync(game);
     expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
 
