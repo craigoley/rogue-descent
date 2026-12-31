@@ -2011,6 +2011,12 @@ export const AUDIO = {
     seal: { freq: 73.4, type: 'sawtooth', gain: 0.2, decay: 0.45, cutoff: 420, notes: [[0, 0], [1, 0.06]] },
     /** The boss wakes: a falling growl. */
     boss: { freq: 73.4, type: 'sawtooth', gain: 0.26, decay: 0.9, cutoff: 620, notes: [[6, 0], [0, 0.22], [-5, 0.44]] },
+    /** The boss winds up: a low, rough rise. */
+    slamSoon: { freq: 110, type: 'sawtooth', gain: 0.17, decay: 0.10, cutoff: 900, notes: [[0, 0], [3, 0.09], [7, 0.18]] },
+    /** A bruiser winds up: two rising notes. */
+    heavySoon: { freq: 196, type: 'triangle', gain: 0.13, decay: 0.115, cutoff: 0, notes: [[0, 0], [5, 0.105]] },
+    /** A bolt is coming: a quick, high chirp. */
+    boltSoon: { freq: 880, type: 'square', gain: 0.09, decay: 0.075, cutoff: 2400, notes: [[0, 0], [3, 0.058]] },
     /** The room is won: the doors open on a rising chord. */
     clear: { freq: 293.7, type: 'triangle', gain: 0.2, decay: 0.5, cutoff: 0, notes: [[0, 0], [7, 0.08], [12, 0.16]] },
     /** A power is yours. */

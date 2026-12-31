@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AudioManager, type AudioView } from '../AudioManager';
 import type { SfxSink, SfxTrigger } from '../AudioEngine';
+import { AUDIO, BOSS, ENEMY_TYPES, MAX_FRAME_DT } from '../../utils/constants';
 
 /** Records the triggers requested — asserts the DIFF logic, not the sound. */
 class MockSink implements SfxSink {
@@ -24,6 +25,8 @@ const view = (o: {
   player?: PlayerPart;
   enemyActive?: boolean;
   enemyFlash?: number;
+  enemyType?: string;
+  enemyPhase?: string;
   projActive?: boolean;
   power?: boolean;
   health?: boolean;
@@ -38,7 +41,12 @@ const view = (o: {
 }): AudioView => ({
   seed: o.seed ?? 1,
   player: player(o.player),
-  enemies: [{ active: o.enemyActive ?? true, flashTimer: o.enemyFlash ?? 0 }],
+  enemies: [{
+    active: o.enemyActive ?? true,
+    flashTimer: o.enemyFlash ?? 0,
+    type: o.enemyType ?? 'chaser',
+    phase: o.enemyPhase ?? 'chase',
+  }],
   projectiles: [{ active: o.projActive ?? false }],
   pickups: [
     { active: o.power ?? false, collected: o.tookPower ?? false, kind: 'crit' },
@@ -52,6 +60,15 @@ const view = (o: {
   runWon: o.won ?? false,
   run: { depth: o.depth ?? 1 },
 });
+
+type V = Parameters<typeof view>[0];
+const heard = (a: V, b: V): SfxTrigger[] => {
+  const sink = new MockSink();
+  const mgr = new AudioManager(sink, view(a));
+  mgr.sync(view(b));
+  mgr.sync(view(b)); // steady: nothing twice
+  return sink.calls;
+};
 
 describe('AudioManager — rising-edge detection', () => {
   it('fires each event ONCE on its rising edge, not on steady state', () => {
@@ -87,15 +104,6 @@ describe('AudioManager — rising-edge detection', () => {
 });
 
 describe('AudioManager — moments', () => {
-  type V = Parameters<typeof view>[0];
-  const heard = (a: V, b: V): SfxTrigger[] => {
-    const sink = new MockSink();
-    const mgr = new AudioManager(sink, view(a));
-    mgr.sync(view(b));
-    mgr.sync(view(b)); // steady: nothing twice
-    return sink.calls;
-  };
-
   it('each moment plays its own tune, once', () => {
     expect(heard({}, { room: 0 })).toEqual(['seal']);
     expect(heard({}, { room: 1 })).toEqual(['boss']);
@@ -120,6 +128,72 @@ describe('AudioManager — moments', () => {
   it('a new floor plays the stairs and nothing else; a new run plays nothing', () => {
     expect(heard({ power: true, room: 0, phase: 'cleared' }, { seed: 2, depth: 2 })).toEqual(['stairs']);
     expect(heard({ depth: 4, over: true, power: true }, { seed: 2 })).toEqual([]);
+  });
+});
+
+describe('AudioManager — enemy wind-up warnings', () => {
+  it('ROGUEDESCENT-T18 each heavy attack has its own warning', () => {
+    expect(heard({ enemyType: 'boss' }, { enemyType: 'boss', enemyPhase: 'telegraph' })).toEqual(['slamSoon']);
+    expect(heard({ enemyType: 'bruiser' }, { enemyType: 'bruiser', enemyPhase: 'telegraph' })).toEqual(['heavySoon']);
+    expect(heard({ enemyType: 'ranged' }, { enemyType: 'ranged', enemyPhase: 'telegraph' })).toEqual(['boltSoon']);
+  });
+
+  it('ROGUEDESCENT-T18 one wind-up warns once', () => {
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, view({ enemyType: 'bruiser', enemyActive: false }));
+    const windingUp = view({ enemyType: 'bruiser', enemyPhase: 'telegraph' });
+
+    mgr.sync(view({ enemyType: 'bruiser', enemyPhase: 'telegraph', enemyActive: false }));
+    expect(sink.calls).toEqual([]);
+
+    mgr.sync(windingUp);
+    mgr.sync(windingUp);
+    expect(sink.calls).toEqual(['heavySoon']);
+
+    mgr.sync(view({ enemyType: 'bruiser', enemyPhase: 'strike' }));
+    mgr.sync(view({ enemyType: 'bruiser' }));
+    mgr.sync(windingUp);
+    expect(sink.calls).toEqual(['heavySoon', 'heavySoon']);
+  });
+
+  it('ROGUEDESCENT-T18 each warning ends before the strike', () => {
+    const bossWindUp = Math.min(ENEMY_TYPES.boss.telegraph, BOSS.summon.telegraph, BOSS.cleave.telegraph)
+      * BOSS.phase2.telegraphMult;
+    for (const [tune, windUp] of [
+      [AUDIO.tunes.slamSoon, bossWindUp],
+      [AUDIO.tunes.heavySoon, ENEMY_TYPES.bruiser.telegraph],
+      [AUDIO.tunes.boltSoon, ENEMY_TYPES.ranged.telegraph],
+    ] as const) {
+      const lastNote = Math.max(...tune.notes.map(([, start]) => start));
+      // The sim may already have advanced through part of the wind-up when audio syncs.
+      expect(MAX_FRAME_DT + lastNote + tune.decay + AUDIO.voiceStopPad).toBeLessThan(windUp);
+    }
+  });
+
+  it('ROGUEDESCENT-T18 the small enemies wind up without a sound', () => {
+    for (const enemyType of ['chaser', 'armored', 'swarmer', 'bossadd']) {
+      expect(heard({ enemyType }, { enemyType, enemyPhase: 'telegraph' })).toEqual([]);
+    }
+  });
+
+  it('ROGUEDESCENT-T18 no warning while the sound is off', () => {
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, view({ enemyType: 'ranged' }));
+    const windingUp = view({ enemyType: 'ranged', enemyPhase: 'telegraph' });
+
+    mgr.setMuted(true);
+    mgr.sync(windingUp);
+    expect(sink.calls).toEqual([]);
+
+    mgr.setMuted(false);
+    mgr.sync(windingUp);
+    expect(sink.calls).toEqual([]);
+  });
+
+  it('ROGUEDESCENT-T18 a new floor brings no warning', () => {
+    expect(heard({ enemyType: 'boss' }, {
+      seed: 2, depth: 2, enemyType: 'boss', enemyPhase: 'telegraph',
+    })).toEqual(['stairs']);
   });
 });
 
