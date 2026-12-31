@@ -38,6 +38,7 @@ import {
   type FloorTheme,
 } from '../utils/constants';
 import { deadZoneFollow, lerp, type Vec2 } from '../utils/math';
+import { fightLean, followDeadZone, viewBox } from './viewFrame';
 
 /** Bloom quality / auto-downgrade tier. 'off' bypasses the composer (the exact
  *  PR-A/B direct-render path — zero bloom cost). */
@@ -52,6 +53,9 @@ export class SceneManager {
   /** Camera focus point on the floor plane (game x, game y). */
   private focusX = 0;
   private focusY = 0;
+  private lean = 0;
+  private viewWidth = 0;
+  private viewHeight = 0;
   /** Reused scratch for the dead-zone follow result (no per-frame allocation). */
   private readonly _focusOut: Vec2 = { x: 0, y: 0 };
 
@@ -131,6 +135,7 @@ export class SceneManager {
   snapFocus(worldX: number, worldY: number): void {
     this.focusX = worldX;
     this.focusY = worldY;
+    this.lean = 0;
     this.place();
   }
 
@@ -143,9 +148,13 @@ export class SceneManager {
     const px = lerp(p.prevX, p.x, alpha);
     const py = lerp(p.prevY, p.y, alpha);
     const k = 1 - Math.exp(-TUNING.camLerp * dt);
-    const f = deadZoneFollow(this.focusX, this.focusY, px, py, TUNING.deadZone, k, this._focusOut);
+    const deadZone = followDeadZone(this.viewWidth, this.viewHeight);
+    const f = deadZoneFollow(this.focusX, this.focusY, px, py, deadZone, k, this._focusOut);
     this.focusX = f.x;
     this.focusY = f.y;
+
+    const targetLean = this.viewHeight > this.viewWidth ? fightLean(px, py, state.enemies) : 0;
+    this.lean = lerp(this.lean, targetLean, 1 - Math.exp(-CAMERA.fightLeanRate * dt));
     this.place();
   }
 
@@ -248,31 +257,28 @@ export class SceneManager {
    *  transient shake jitter (render-only random). */
   private place(): void {
     const { offsetX, offsetY, offsetZ } = CAMERA;
-    this.target.set(this.focusX, 0, this.focusY);
+    const sideways = this.lean * Math.SQRT1_2;
+    this.target.set(this.focusX + sideways, 0, this.focusY - sideways);
     let jx = 0;
     let jz = 0;
     if (this.shakeMag > 0) {
       jx = (Math.random() * 2 - 1) * this.shakeMag;
       jz = (Math.random() * 2 - 1) * this.shakeMag;
     }
-    this.camera.position.set(this.focusX + offsetX + jx, offsetY, this.focusY + offsetZ + jz);
+    this.camera.position.set(this.target.x + offsetX + jx, offsetY, this.target.z + offsetZ + jz);
     this.camera.lookAt(this.target);
   }
 
   private resize = (): void => {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    const aspect = w / h;
-    // A narrow (portrait) screen zooms out until it shows CAMERA.minHalfWidth.
-    const v = Math.max(CAMERA.viewSize, CAMERA.minHalfWidth / aspect);
-    // Shift the frustum window up by frameBiasY*v so the focus (player) renders
-    // BELOW screen centre — a pure vertical pan of the orthographic image. The
-    // view direction / up vector are untouched, so the iso ANGLE is preserved.
-    const bias = CAMERA.frameBiasY * v;
-    this.camera.left = -v * aspect;
-    this.camera.right = v * aspect;
-    this.camera.top = v + bias;
-    this.camera.bottom = -v + bias;
+    this.viewWidth = w;
+    this.viewHeight = h;
+    const { left, right, top, bottom } = viewBox(w, h);
+    this.camera.left = left;
+    this.camera.right = right;
+    this.camera.top = top;
+    this.camera.bottom = bottom;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     // Keep the post chain in sync (no-op cost when bloom is 'off' — it just resizes

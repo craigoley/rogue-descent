@@ -348,15 +348,16 @@ export const CAMERA = {
   offsetZ: 20,
   near: 0.1,
   far: 200,
-  /**
-   * Vertical FRAMING bias, as a fraction of viewSize. Shifts the orthographic
-   * frustum window up so the focus (player) sits below screen centre — leaving
-   * headroom above for approaching enemies and pushing the empty foreground
-   * floor down behind the bottom controls. This is a pure 2D pan of the image:
-   * it does NOT change the camera's view direction or the iso ANGLE (the cube
-   * still shows its 3-face hexagonal silhouette). Tune by eye on a portrait phone.
-   */
+  /** Upward frustum shift on square and wide screens, as a fraction of its half-height. */
   frameBiasY: 0.18,
+  /** Smaller upward shift on upright screens, leaving more room above the AIM ring. */
+  uprightFrameBiasY: 0.08,
+  /** Maximum upright follow dead zone, in tiles. The debug slider can make it smaller. */
+  uprightDeadZone: 0.4,
+  /** Maximum sideways shift toward enemies on an upright screen, in tiles. */
+  fightLean: 1.2,
+  /** Exponential easing rate for the sideways shift, per second. */
+  fightLeanRate: 3,
 } as const;
 
 /**
