@@ -473,8 +473,10 @@ export const TOUCH = {
   range: 60,
   /** Aim stick resting position: right-edge inset, px. */
   aimHomeMargin: 28,
-  /** Aim stick resting position: vertical fraction of viewport height. */
+  /** Aim stick resting position: highest point as a fraction of viewport height. */
   aimHomeY: 0.6,
+  /** Minimum center-to-bottom distance on tall viewports, in px, to clear the action buttons. */
+  aimHomeBottom: 200,
   /** Desktop controls-hint auto-fade delay, ms. */
   hintFadeMs: 7000,
 } as const;

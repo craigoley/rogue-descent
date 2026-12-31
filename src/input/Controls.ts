@@ -18,6 +18,7 @@
 
 import { createIntent, dragAxes, keyAxes, MOVE_KEYS, type InputIntent, type MoveAxes } from '../game/Input';
 import { AIM, TOUCH } from '../utils/constants';
+import { aimHomeTop } from './aimHome';
 
 const KEYS_HINT = 'WASD move · Mouse aim · L-click FIRE · R-click MELEE · Space DASH';
 const MOVEMENT_KEYS = new Set<string>(Object.values(MOVE_KEYS).flat());
@@ -429,7 +430,7 @@ export class Controls {
   /** Park the aim base at the lower-right home position. */
   private placeAimHome(): void {
     this.aimBase.style.left = `${window.innerWidth - TOUCH.range - TOUCH.aimHomeMargin}px`;
-    this.aimBase.style.top = `${Math.round(window.innerHeight * TOUCH.aimHomeY)}px`;
+    this.aimBase.style.top = `${aimHomeTop(window.innerHeight)}px`;
     this.aimBase.classList.add('is-home');
   }
 
