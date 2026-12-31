@@ -14,8 +14,9 @@ export interface Settings {
   muted: boolean;
   /** Music under the sound effects. `muted` silences both. */
   music: boolean;
-  /** Accessibility: reduce motion — zeroes camera shake and softens the damage
-   *  vignette (kept, as combat info). main.ts/render apply it; the sim is unaware. */
+  /** Defaults to the device's reduced-motion preference.
+   *  Zeroes camera shake and softens the damage vignette (kept as combat info).
+   *  main.ts/render apply it; the sim is unaware. */
   reduceMotion: boolean;
 }
 
@@ -25,19 +26,26 @@ export const DEFAULT_SETTINGS: Settings = {
   reduceMotion: false,
 };
 
+function defaults(): Settings {
+  return {
+    ...DEFAULT_SETTINGS,
+    reduceMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
+  };
+}
+
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) return defaults();
     const parsed = JSON.parse(raw) as Partial<Record<keyof Settings, unknown>> | null;
     const { muted, music, reduceMotion } = parsed ?? {};
     return {
       muted: typeof muted === 'boolean' ? muted : DEFAULT_SETTINGS.muted,
       music: typeof music === 'boolean' ? music : DEFAULT_SETTINGS.music,
-      reduceMotion: typeof reduceMotion === 'boolean' ? reduceMotion : DEFAULT_SETTINGS.reduceMotion,
+      reduceMotion: typeof reduceMotion === 'boolean' ? reduceMotion : defaults().reduceMotion,
     };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return defaults();
   }
 }
 
