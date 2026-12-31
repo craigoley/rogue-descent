@@ -38,6 +38,7 @@ import { PerfMeter, type FrameStats } from './utils/perfMeter';
 import { watchPicture } from './utils/pictureWatch';
 import { runSeeds } from './utils/runSeed';
 import { orStartupNotice } from './utils/startupNotice';
+import { keepOfflineCopy } from './utils/offlineCopy';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app container not found');
@@ -539,6 +540,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) runKeeper.save(game);
 });
 requestAnimationFrame(frame);
+if (import.meta.env.PROD) {
+  window.addEventListener('load', () => { void keepOfflineCopy(); }, { once: true });
+}
 
 // VALIDATION SEAM (debug-only, READ-ONLY). Exposes a structured live-state snapshot for the
 // live-validation sweep (a separate Playwright PR) to read + assert on — player/enemy NaN, pool

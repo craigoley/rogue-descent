@@ -66,3 +66,29 @@ test('the boss scene boots (?scene=boss) without errors', async ({ page }) => {
   expect(shot.byteLength).toBeGreaterThan(3000); // the boss room rendered
   expect(errors, errors.join('\n')).toHaveLength(0);
 });
+
+test('ROGUEDESCENT-T24 the game opens without a network', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  await page.goto('/?seed=12345');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15_000 });
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(async () => {
+    const copy = await caches.match('/', { cacheName: 'rogue-descent:offline', ignoreVary: true });
+    return copy?.ok ?? false;
+  }), { timeout: 15_000 }).toBe(true);
+
+  const worker = context.serviceWorkers()[0];
+  const probeNetwork = () => worker.evaluate(async () => {
+    const response = await fetch('/robots.txt', { cache: 'no-store' });
+    return response.ok;
+  });
+  await expect(probeNetwork()).resolves.toBe(true);
+  await context.setOffline(true);
+  await expect(probeNetwork()).rejects.toThrow('Failed to fetch');
+
+  const response = await page.reload();
+  expect(response?.fromServiceWorker()).toBe(true);
+  await expect(page).toHaveURL(/\/\?seed=12345$/);
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15_000 });
+  await expect(page.locator('canvas').first()).toBeVisible();
+});
