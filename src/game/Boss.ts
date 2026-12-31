@@ -114,7 +114,7 @@ const SLAM: BossAttack = {
     const reach =
       (ENEMY_TYPES.boss.attackReach + ENEMY_TYPES.boss.radius) *
       (phase2 ? BOSS.phase2.reachMult : 1);
-    if (state.player.alive && d <= reach) damagePlayer(state.player, e.attackDamage, state);
+    if (state.player.alive && d <= reach) damagePlayer(state.player, e.attackDamage, state, 'slam');
   },
 };
 
@@ -171,7 +171,7 @@ const CLEAVE: BossAttack = {
       BOSS.cleave.reachMult *
       (phase2 ? BOSS.phase2.reachMult : 1);
     if (state.player.alive && d <= reach) {
-      damagePlayer(state.player, e.attackDamage * BOSS.cleave.damageMult, state);
+      damagePlayer(state.player, e.attackDamage * BOSS.cleave.damageMult, state, 'cleave');
     }
   },
 };

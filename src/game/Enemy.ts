@@ -238,7 +238,7 @@ function updateBossAdd(e: Enemy, state: GameState, dt: number, dx: number, dy: n
     case 'strike':
       if (!e.struck) {
         e.struck = true;
-        if (player.alive && d <= A.attackReach) damagePlayer(player, e.attackDamage, state);
+        if (player.alive && d <= A.attackReach) damagePlayer(player, e.attackDamage, state, 'bossadd');
       }
       e.timer -= dt;
       if (e.timer <= 0) {
@@ -281,7 +281,7 @@ function updateChaser(e: Enemy, state: GameState, dt: number, dx: number, dy: nu
       if (!e.struck) {
         e.struck = true;
         if (player.alive && d <= C.attackReach) {
-          damagePlayer(player, e.attackDamage, state); // depth-scaled at spawn
+          damagePlayer(player, e.attackDamage, state, e.type === 'armored' ? 'armored' : 'chaser');
         }
       }
       e.timer -= dt;
@@ -424,7 +424,7 @@ function updateSwarmer(e: Enemy, state: GameState, dt: number, dx: number, dy: n
       }
       if (!e.struck && player.alive && d <= S.attackReach) {
         e.struck = true;
-        damagePlayer(player, e.attackDamage, state); // depth-scaled at spawn
+        damagePlayer(player, e.attackDamage, state, 'swarmer');
       }
       e.timer -= dt;
       if (e.timer <= 0) {
@@ -486,7 +486,7 @@ function updateBruiser(e: Enemy, state: GameState, dt: number, dx: number, dy: n
       // (the lunge can close the gap on a straight backstep; a sidestep leaves the line).
       if (!e.struck && player.alive && d <= B.attackReach) {
         e.struck = true;
-        damagePlayer(player, e.attackDamage, state); // depth-scaled at spawn
+        damagePlayer(player, e.attackDamage, state, 'bruiser');
       }
       e.timer -= dt;
       if (e.timer <= 0) {

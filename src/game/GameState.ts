@@ -48,7 +48,7 @@ import {
   updateEncounterResolve,
   type RoomEncounter,
 } from './Encounter';
-import { aimDirection, dashStrike, meleeAttack } from './Combat';
+import { aimDirection, dashStrike, meleeAttack, type HitSource } from './Combat';
 import { NO_HEAT, heatStatMults, type HeatConfig } from './Heat';
 import { createRng, type Rng } from '../utils/rng';
 import type { InputIntent } from './Input';
@@ -71,6 +71,7 @@ export interface RunState {
   kills: number;
   /** Wall-clock survived this run, seconds. */
   timeSec: number;
+  lastHitBy: HitSource | null;
   /** META PR2 — WILDFIRE kills this run: burn-TICK kills on CHAIN-spread enemies (the
    *  chain×burn synergy finishing the pack). Incremented at the Combat death choke;
    *  surfaced to the app-layer milestone via RunSummary (cumulative → unlocks fireRate).
@@ -233,7 +234,7 @@ export function createGameState(config?: RunConfig): GameState {
     room: { tilesX: 0, tilesY: 0, tileSize: 1, walls: [], solid: [] },
     config: config ?? BASE_RUN_CONFIG,
     // Run state starts a fresh run; loadFloor below does NOT reset this.
-    run: { depth: 1, floorsCleared: 0, kills: 0, timeSec: 0, wildfireKills: 0, leanFirstDelivered: false },
+    run: { depth: 1, floorsCleared: 0, kills: 0, timeSec: 0, lastHitBy: null, wildfireKills: 0, leanFirstDelivered: false },
     stairs: { x: 0, y: 0, roomIndex: -1, active: false },
     spawn: { x: 0, y: 0 },
     seed: DUNGEON.defaultSeed,
@@ -352,6 +353,7 @@ export function startNewRun(state: GameState, seed: number, config?: RunConfig):
   state.run.floorsCleared = 0;
   state.run.kills = 0;
   state.run.timeSec = 0;
+  state.run.lastHitBy = null;
   state.run.wildfireKills = 0;
   state.run.leanFirstDelivered = false;
   state.runOver = false;

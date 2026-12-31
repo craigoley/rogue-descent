@@ -16,6 +16,8 @@ import { heatTotal } from '../game/Heat';
 import { recordRunDepth } from '../state/Best';
 import { applyRunResult, loadMeta, newlyUnlocked, saveMeta, UNLOCKS } from '../state/Meta';
 import { CSS_PALETTE, HEAT } from '../utils/constants';
+import { deathText } from './foeText';
+import { DROP_COLOR, heldPowers, POWER_TEXT } from './powerText';
 
 /** Seconds -> "m:ss". */
 function formatTime(totalSec: number): string {
@@ -34,6 +36,9 @@ export class RunSummary {
   private readonly bestEl: HTMLDivElement;
   /** The title — "RUN OVER" (death) or "VICTORY" (win); swapped in update(). */
   private readonly titleEl: HTMLDivElement;
+  private readonly causeEl: HTMLDivElement;
+  private readonly tipEl: HTMLDivElement;
+  private readonly powersEl: HTMLDivElement;
   /** Meta unlock line ("🔓 UNLOCKED: Freeze") — shown only when a run earns one. */
   private readonly unlockEl: HTMLDivElement;
   private shown = false;
@@ -55,6 +60,11 @@ export class RunSummary {
     title.style.color = CSS_PALETTE.accent;
     this.titleEl = title;
 
+    this.causeEl = document.createElement('div');
+    this.causeEl.className = 'run-summary-cause';
+    this.tipEl = document.createElement('div');
+    this.tipEl.className = 'run-summary-tip';
+
     const stats = document.createElement('div');
     stats.className = 'run-summary-stats';
     for (const [key, label] of [
@@ -74,6 +84,9 @@ export class RunSummary {
       row.append(l, v);
       stats.appendChild(row);
     }
+
+    this.powersEl = document.createElement('div');
+    this.powersEl.className = 'run-summary-powers';
 
     this.bestEl = document.createElement('div');
     this.bestEl.className = 'run-summary-best';
@@ -95,7 +108,7 @@ export class RunSummary {
     btn.addEventListener('click', fire);
     btn.addEventListener('touchstart', fire, { passive: false });
 
-    this.root.append(title, stats, this.bestEl, this.unlockEl, btn);
+    this.root.append(title, this.causeEl, this.tipEl, stats, this.powersEl, this.bestEl, this.unlockEl, btn);
     container.appendChild(this.root);
 
     window.addEventListener('keydown', this.onKey);
@@ -124,10 +137,22 @@ export class RunSummary {
       this.titleEl.style.color = won ? CSS_PALETTE.player : CSS_PALETTE.accent;
       this.root.classList.toggle('is-victory', won);
 
+      const death = won ? null : deathText(state.run.lastHitBy, state.boss?.gimmick ?? null);
+      this.causeEl.textContent = death?.what ?? '';
+      this.tipEl.textContent = death?.tip ?? '';
+
       this.values.depth.textContent = `${state.run.depth}`;
       this.values.floors.textContent = `${state.run.floorsCleared}`;
       this.values.kills.textContent = `${state.run.kills}`;
       this.values.time.textContent = formatTime(state.run.timeSec);
+      this.powersEl.replaceChildren(...heldPowers(state.player).map(({ kind, level }) => {
+        const tag = document.createElement('span');
+        const tier = level > 1 ? ` ${'I'.repeat(level)}` : '';
+        tag.className = 'run-summary-power';
+        tag.textContent = `${POWER_TEXT[kind].name}${tier}`;
+        tag.style.color = `#${DROP_COLOR[kind].toString(16).padStart(6, '0')}`;
+        return tag;
+      }));
       // Record + display the personal best (DISPLAY ONLY — never fed to the sim).
       const best = recordRunDepth(state.run.depth);
       this.bestEl.textContent = `BEST: DEPTH ${best.depth}`;

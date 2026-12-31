@@ -1,7 +1,8 @@
 // What each drop is called, what it does, and its colour. The one place for all
 // three: the toast over the hero, the choice at a chest and the pickup banner.
 
-import type { PickupKind } from '../game/Pickup';
+import { currentPowerupLevel, type PickupKind } from '../game/Pickup';
+import type { PlayerState } from '../game/Player';
 import { PALETTE } from '../utils/constants';
 
 /** Per-drop-kind presentation: VERB/system colour + glyph + toast label. The
@@ -45,3 +46,15 @@ export const POWER_TEXT: Record<PickupKind, { name: string; what: string }> = {
   maxHp: { name: 'MAX HP', what: 'More health' },
   damageReduction: { name: 'ARMOR', what: 'Every blow hurts you less' },
 };
+
+export function heldPowers(player: PlayerState): { kind: PickupKind; level: number }[] {
+  const powers = [];
+  for (const kind of Object.keys(POWER_TEXT) as PickupKind[]) {
+    if (kind === 'health') continue;
+    const level = currentPowerupLevel(player, kind);
+    if (level <= 0) continue;
+    // Drop filtering treats an owned binary power as maxed. The summary shows it at tier I.
+    powers.push({ kind, level: kind === 'fasterRecharge' || kind === 'dashStrike' ? 1 : level });
+  }
+  return powers;
+}
