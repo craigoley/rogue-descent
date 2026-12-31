@@ -1,0 +1,79 @@
+- id: ROGUEDESCENT-T19
+  title: "On an upright phone the AIM ring rests below the fight, not over it"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/input/Controls.ts
+    - src/input/aimHome.ts
+    - src/input/__tests__/controls-hint.test.ts
+    - src/utils/constants.ts
+    - e2e/play/rogue-descent.play.ts
+  design: |
+    placeAimHome() in src/input/Controls.ts puts the resting ring at TOUCH.aimHomeY, 0.6 of the height of the screen. The camera
+    draws the hero at (1 + CAMERA.frameBiasY) / 2 = 0.59 of the height. So the ring, and the thumb that it invites, are level with
+    the hero and cover what stands to the right of the hero. Below the ring an upright phone has free room above the two buttons.
+    1. In TOUCH in src/utils/constants.ts, add `aimHomeBottom: 200`: the least distance in px from the bottom of the screen to the
+       middle of the resting ring. The buttons end 104 px above the bottom (src/style.css), a phone with a home bar adds about
+       34 px, and the ring reaches `range` = 60 px down. 200 keeps the ring clear of the buttons in both cases. Leave aimHomeY at
+       0.6 and say in its comment that it is now the highest place that the ring may rest at.
+    2. The new file src/input/aimHome.ts is pure and exports one function:
+       `aimHomeTop(viewHeight: number): number` returns
+       `Math.max(Math.round(viewHeight * TOUCH.aimHomeY), viewHeight - TOUCH.aimHomeBottom)`.
+       At a height of 844 this gives 644, where it was 506. At 390, a phone on its side, it gives 234 as before: there the hero
+       stands in the middle, far from the ring.
+    3. placeAimHome() uses `aimHomeTop(window.innerHeight)` for the top. The left stays as it is.
+    4. The play script in e2e/play/rogue-descent.play.ts puts its right thumb at the old place by its own sum. Let it use
+       `aimHomeTop(size.height)` for the y of `right`, so that its pictures show the ring where a player finds it.
+    5. Add the tests to controls-hint.test.ts, which has the stand-ins already. For an upright phone set window.innerHeight to 844,
+       send a resize, and read aim.style.top. Check too that the ring ends above the buttons, and that it starts below the hero:
+       644 - 60 is more than 844 * 0.59. Change no test that is there.
+    A thumb may still land anywhere on the right half, and the ring comes to it. Change nothing in src/style.css or src/rendering/.
+    INVARIANT side-phone-stays: on a phone on its side the ring rests where it does now.
+    INVARIANT thumb-anywhere: a thumb anywhere on the right half of the scene aims and fires.
+  acceptance:
+    - claim: "On an upright phone the ring rests below the hero and above the two buttons."
+      proof: "unit test: ROGUEDESCENT-T19 the ring rests below the hero on an upright phone"
+    - claim: "The ring goes back to that place when the thumb lifts."
+      proof: "unit test: ROGUEDESCENT-T19 the ring returns below the hero when the thumb lifts"
+    - claim: "The controls ask this rule where the ring rests."
+      proof: "grep: aimHomeTop(window.innerHeight) in src/input/Controls.ts"
+    - claim: "The play script puts its thumb where the ring rests."
+      proof: "grep: aimHomeTop(size.height) in e2e/play/rogue-descent.play.ts"
+    - claim: "invariant:side-phone-stays on a phone on its side the ring rests at 0.6 of the height."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T19 the ring stays where it was on a phone on its side"
+    - claim: "invariant:thumb-anywhere a thumb on the right half of the scene aims and fires."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T6 a thumb on the right half of the scene still fires"
+  rationale: |
+    note-21e530a086595d4f. Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys. Goal 3 (decided): every
+    attack that hurts shows itself first.
+    Seen: in phone-touch-14-the-boss-of-floor-4.jpg no thumb is on the ring, and the resting ring with the word AIM lies across the
+    boss. In phone-touch-13-a-fight-on-floor-4.jpg the hero and a pickup stand inside the ring, and the thumb's disc lies on an
+    enemy. In phone-touch-4-a-fight-on-floor-1.jpg and phone-touch-12-floor-4.jpg the hero stands inside the ring as well. In all
+    of them the space between the ring and the DASH and MELEE buttons is free.
+    Concluded: a player who puts a thumb where the ring says AIM covers the hero's right side, and a real thumb hides more than the
+    thin circles in the pictures. A wind-up on that side cannot be seen. This is not a fault of the program that played: it puts
+    its thumb where the game rests the ring, and in picture 14 its thumb is not there at all.
+    Cause, read in the code: TOUCH.aimHomeY is 0.6, and SceneManager.resize() draws the hero at 0.59 of the height. On a screen 390
+    wide the camera also lets the hero drift about 89 px to the right (TUNING.deadZone 2, CAMERA.minHalfWidth 4.4), which is inside
+    the ring: it starts 47 px right of the middle.
+    From the look at play-18258452664: ROGUEDESCENT-T6 is confirmed gone, because phone-touch-2-before-the-first-run-the-settings.jpg
+    and phone-touch-18-after-a-reload-the-settings.jpg show the settings open, a dim ring and no bolt. ROGUEDESCENT-T7 was not
+    reached: this play opened no menu during a fight.
+    Settled by lookup: is this already filed? -> no; T6, T8 and T15 change what a touch does or whether the ring shows, not where it
+    rests. T18 mentions that a thumb can lie over an enemy, and answers with a sound (plan/tasks.d/).
+    Settled by lookup: does an existing test change? -> no; controls-hint.test.ts checks only the left of the ring, and the pictures
+    of tests/e2e/hud-baselines.spec.ts come from a browser without touch, so they have no ring. controls-hint.test.ts is listed
+    because the new tests go there.
+    Settled by lookup: does another task change these files? -> ROGUEDESCENT-T18 adds sounds to src/utils/constants.ts, in other
+    lines. Neither task needs the other.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md names src/rendering/,
+    src/style.css, index.html and parts of src/game/, not src/input/, src/utils/ or e2e/.
