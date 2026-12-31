@@ -11,6 +11,7 @@
  *   dash   player.dashTimer 0->>0
  *   hit    enemy.flashTimer 0->>0           (CONTACT — seed-guarded)
  *   death  enemy.active true->false         (CONTACT — seed-guarded)
+ *   warn   active boss/bruiser/ranged enemy enters telegraph
  *   hurt   player.hitFlashTimer 0->>0       (CONTACT — seed-guarded)
  *   dodge  player.dodgeFxTimer 0->>0
  *   seal   activeRoom -1->a room            (boss for the boss room)
@@ -26,7 +27,13 @@
  * snapshot, so the next frame diffs cleanly with no phantom one-frame-late edge.
  */
 
-import type { SfxSink } from './AudioEngine';
+import type { SfxSink, TuneName } from './AudioEngine';
+
+const WIND_UP_TUNES = new Map<string, TuneName>([
+  ['boss', 'slamSoon'],
+  ['bruiser', 'heavySoon'],
+  ['ranged', 'boltSoon'],
+]);
 
 /** Minimal structural view of the state the audio layer reads (the real
  *  GameState satisfies it — keeps this decoupled + unit-testable). */
@@ -38,7 +45,7 @@ export interface AudioView {
     hitFlashTimer: number;
     dodgeFxTimer: number;
   };
-  enemies: ReadonlyArray<{ active: boolean; flashTimer: number }>;
+  enemies: ReadonlyArray<{ active: boolean; flashTimer: number; type: string; phase: string }>;
   projectiles: ReadonlyArray<{ active: boolean }>;
   pickups: ReadonlyArray<{ active: boolean; collected: boolean; kind: string }>;
   chests: ReadonlyArray<{ opened: boolean }>;
@@ -64,6 +71,7 @@ export class AudioManager {
   private prevDodgeFx = 0;
   private readonly prevEnemyActive: boolean[] = [];
   private readonly prevEnemyFlash: number[] = [];
+  private readonly prevEnemyWindUp: boolean[] = [];
   private readonly prevProjActive: boolean[] = [];
   private readonly prevPickup: boolean[] = [];
   private readonly prevOpened: boolean[] = [];
@@ -103,11 +111,15 @@ export class AudioManager {
       for (let i = 0; i < game.projectiles.length; i++) {
         if (!this.prevProjActive[i] && game.projectiles[i].active) this.sink.play('shoot');
       }
-      // Enemy CONTACT.
+      // Enemy contact and wind-up warnings.
       for (let i = 0; i < game.enemies.length; i++) {
         const e = game.enemies[i];
         if (rose(this.prevEnemyFlash[i] ?? 0, e.flashTimer)) this.sink.play('hit');
         if (this.prevEnemyActive[i] && !e.active) this.sink.play('death');
+        if (e.active && e.phase === 'telegraph' && !this.prevEnemyWindUp[i]) {
+          const tune = WIND_UP_TUNES.get(e.type);
+          if (tune) this.sink.play(tune);
+        }
       }
     }
 
@@ -142,8 +154,10 @@ export class AudioManager {
     this.prevHitFlash = p.hitFlashTimer;
     this.prevDodgeFx = p.dodgeFxTimer;
     for (let i = 0; i < game.enemies.length; i++) {
-      this.prevEnemyActive[i] = game.enemies[i].active;
-      this.prevEnemyFlash[i] = game.enemies[i].flashTimer;
+      const e = game.enemies[i];
+      this.prevEnemyActive[i] = e.active;
+      this.prevEnemyFlash[i] = e.flashTimer;
+      this.prevEnemyWindUp[i] = e.active && e.phase === 'telegraph';
     }
     for (let i = 0; i < game.projectiles.length; i++) {
       this.prevProjActive[i] = game.projectiles[i].active;
