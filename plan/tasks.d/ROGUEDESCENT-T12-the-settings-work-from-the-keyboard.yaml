@@ -1,0 +1,94 @@
+- id: ROGUEDESCENT-T12
+  title: "A player can change every setting with the keyboard alone"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/main.ts
+    - src/input/menuKeys.ts
+    - src/input/__tests__/menuKeys.test.ts
+    - tests/e2e/keyboard-smoke.spec.ts
+  design: |
+    Escape opens the settings, but the four rows in src/main.ts (sound, music, reduce motion, unlocks) listen only for
+    `pointerdown`. Enter or Space on a focused button sends a `click` and no `pointerdown`, so the keyboard changes nothing there.
+    1. src/input/menuKeys.ts exports two functions and imports nothing:
+       `onPress(button: EventTarget, act: () => void): void`. On `pointerdown` it calls preventDefault() and act(), as the rows
+       do today. On `click` it calls act() only when the event's `detail` is 0, which is a click that no pointer made. A mouse
+       sends both events, and its click counts 1 or more, so one press still acts once.
+       `nextRow(current: number, key: string, count: number): number | null`. ArrowDown gives the next row and ArrowUp the one
+       before, round from the last to the first and back. When current is -1, ArrowDown gives the first and ArrowUp the last.
+       Any other key gives null.
+    2. In src/main.ts the four rows use onPress() with the bodies they have now. The gear keeps its own `pointerdown` listener:
+       a mouse click can leave the focus on the gear, and Space, the dash, would then open the settings in a fight.
+    3. In the keydown listener that handles Escape:
+       - Where Escape opens the settings, call `soundRow.focus()` after openSettings(). Do not do this when the gear opens them: a
+         focus ring would change the pictures in tests/e2e/hud-baselines.spec.ts-snapshots/.
+       - While the settings are open, ask nextRow() with the place of document.activeElement among the four rows. When it
+         gives a number, call preventDefault() and focus that row. Do this before the line that returns for other keys, so that a
+         held arrow moves on as well.
+    4. closeSettings() lets go of the focus when it is inside the panel: `document.activeElement.blur()`, with the type check that
+       TypeScript asks for. Space then dashes again and presses nothing.
+    The browser's own focus ring shows the chosen row. src/style.css does not remove it, and the roadmap holds that file back.
+    Leave src/input/Controls.ts alone: an open pull request (ROGUEDESCENT-T11) changes it. Its Space already sets a dash, and the
+    loop drops that while a menu is open.
+    5. The unit tests run in Node: this repository has no jsdom. Use an EventTarget for the button, and an Event with a `detail`
+       put on it. They cannot see main.ts, so add one test to tests/e2e/keyboard-smoke.spec.ts, which runs in the check `E2E smoke`.
+       Its title: "ROGUEDESCENT-T12 the settings work from the keyboard". On `/?seed=12345`, once data-ready is there: Escape
+       opens the panel, ArrowDown and Enter make the second row read "Music: Off", and Space makes it "Music: On". Escape
+       closes the panel. Space after that leaves it closed, and the row still reads "Music: On".
+    INVARIANT press-acts-once: one press with a mouse or a finger changes a setting once.
+  acceptance:
+    - claim: "Enter or Space on a row does what a tap on it does."
+      proof: "unit test: ROGUEDESCENT-T12 a click made by a key acts"
+    - claim: "The arrow keys walk through the rows and round at both ends."
+      proof: "unit test: ROGUEDESCENT-T12 the arrow keys walk through the rows and round"
+    - claim: "The sound row answers to the keyboard."
+      proof: "grep: onPress(soundRow in src/main.ts"
+    - claim: "The music row answers to the keyboard."
+      proof: "grep: onPress(musicRow in src/main.ts"
+    - claim: "The reduce motion row answers to the keyboard."
+      proof: "grep: onPress(motionRow in src/main.ts"
+    - claim: "The unlocks row answers to the keyboard."
+      proof: "grep: onPress(unlocksRow in src/main.ts"
+    - claim: "Escape opens the settings with the first row chosen."
+      proof: "grep: soundRow.focus() in src/main.ts"
+    - claim: "The arrow keys move the choice in the open settings."
+      proof: "grep: nextRow( in src/main.ts"
+    - claim: "After the settings close, Space dashes and presses no row."
+      proof: "grep: .blur() in src/main.ts"
+    - claim: "A browser test changes a setting with the keyboard alone."
+      proof: "grep: ROGUEDESCENT-T12 the settings work from the keyboard in tests/e2e/keyboard-smoke.spec.ts"
+    - claim: "invariant:press-acts-once one press with a mouse or a finger changes a setting once."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T12 a press with a pointer acts once"
+  rationale: |
+    Roadmap goal 2 (decided): every control works by touch and by key.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they press Escape in a fight, go down to "Music" with the arrow keys and turn it off with Enter, and
+    another Escape takes them back. Today Escape opens the panel, and then no key does anything there but close it or, for
+    those who guess it, mute with M. Music, reduce motion and the unlocks need a mouse.
+    Found by reading the code, not by trying it.
+    Goal 1 comes first and has nothing left worth a task. A device without WebGL and a lost picture both have their message
+    (ROGUEDESCENT-T1 and T10). A browser with no Web Audio would still stop the start, because AudioEngine.init() does not
+    catch it. Tor Browser was the known case, and its merge request for bug 42830 turned Web Audio on
+    (https://gitlab.torproject.org/tpo/applications/tor-browser/-/merge_requests/1125).
+    Settled by lookup: does a key on a button send a pointerdown? -> no; Space or Enter on a focused button sends a click
+    (https://developer.mozilla.org/en-US/docs/Web/API/Element/click_event).
+    Settled by lookup: how is a key's click told from a mouse's? -> by `detail`, the number of clicks
+    (https://developer.mozilla.org/en-US/docs/Web/API/UIEvent/detail). That page does not name the value for a key, and 0 is what
+    browsers are known to send. The browser test checks it in Chromium only.
+    Settled by lookup: why arrows, when Tab moves between buttons? -> in Safari on a Mac, Tab skips buttons unless the player
+    turns that on (https://bugzilla.mozilla.org/show_bug.cgi?id=1628476).
+    Settled by lookup: do the other menus need this? -> no; the end screen, the choices before a run and the button in the unlocks
+    already listen for `click`, and Enter restarts a run (src/rendering/).
+    Settled by lookup: does an existing test change? -> no; tests/e2e/hud-baselines.spec.ts, tests/e2e/validation.spec.ts and
+    e2e/play/ open the settings with the gear, by a mouse or a finger. keyboard-smoke.spec.ts gets one more test.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T7 gave Escape its part, and T6 is about taps (plan/tasks.d/).
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/main.ts, src/input/ or tests/e2e/.
