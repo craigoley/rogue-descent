@@ -1,0 +1,104 @@
+- id: ROGUEDESCENT-T26
+  title: "A player without a mouse can aim, fire and swing with the keys alone"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-hint.test.ts
+    - src/utils/constants.ts
+  design: |
+    K fires and J swings. Without an aim both go where the hero last walked (aimDirection() in src/game/Combat.ts), which is right
+    for a player who has only keys. But one `mousemove` sets `hasMouse` in src/input/Controls.ts, and from then on the loop in
+    src/main.ts aims at the cursor in every frame. Only a touch ends that. So after one nudge of a mouse or trackpad, K and J go to
+    a cursor that nobody moves. The hint names neither K nor J.
+    A. The keys take the aim over from a mouse that rests.
+    1. In src/utils/constants.ts, add `mouseRestMs: 1500` to AIM, with a comment.
+    2. In Controls, keep the time of the last mouse event in a number field, from Date.now(). Every mousemove, mousedown and mouseup
+       sets it.
+    3. In onKeyDown, on the press of J or K and not on its repeat: when `hasMouse` is true, the left mouse button is up, and the
+       last mouse event is at least AIM.mouseRestMs ago, set `hasMouse` to false and intent.aimX and aimY to 0. The loop then leaves
+       the aim alone. src/main.ts needs no change.
+    4. The mouse takes the aim back when it moves or clicks. In onMouseMove set `hasMouse` to true only when clientX or clientY
+       differs from mouseX and mouseY, because a browser can send a mousemove while the mouse rests. In onMouseDown, for both
+       buttons, set mouseX, mouseY and `hasMouse` before the attack, so that a click goes to the cursor.
+    B. The hint names the keys to a player who uses them.
+    5. Add a second text, `KEYS_ONLY_HINT = 'WASD move and aim · K FIRE · J MELEE · Space DASH'`. KEYS_HINT stays word for word.
+    6. On a tablet or a phone, the first key that plays brings KEYS_ONLY_HINT where it brings KEYS_HINT today. Those keys are there,
+       and a mouse may not be.
+    7. On a computer KEYS_HINT shows first and fades as today. After it has faded, the first press of a walking key shows
+       KEYS_ONLY_HINT once, for TOUCH.hintFadeMs, but only when no mouse button, no J and no K was pressed since the page opened.
+       Keep "it has faded" as a boolean that the timeout of fadeHint() sets. Do not ask classList for it: the stand-ins in
+       controls-layout.test.ts and controls-release.test.ts have no `contains`, and those tests must pass unchanged.
+    8. Bring the comment at the top of Controls.ts up to date.
+    9. Tests go in controls-hint.test.ts, which has the stand-ins and the fake clock. In "ROGUEDESCENT-T8 the first key on a tablet
+       brings the hint for the keys", the two expected texts after a key become the new one. Change no other expected value.
+    Change nothing in src/style.css, src/rendering/, src/game/ or the stored pictures under tests/e2e/.
+    INVARIANT mouse-aim-kept: a mouse that moved a moment ago keeps the aim when J or K is pressed.
+    INVARIANT held-fire-kept: while the left mouse button is held, J leaves the aim with the mouse, however long it rests.
+    INVARIANT first-hint-kept: a computer still opens with the hint for keys and mouse.
+    INVARIANT thumb-aim-kept: J on a keyboard leaves the aim of a thumb on the screen alone.
+  acceptance:
+    - claim: "K and J follow the hero's steps once the mouse has rested."
+      proof: "unit test: ROGUEDESCENT-T26 the keys take the aim from a mouse that rests"
+    - claim: "A mouse that moves or clicks takes the aim back, and an event without a movement does not."
+      proof: "unit test: ROGUEDESCENT-T26 the mouse takes the aim back when it is used"
+    - claim: "A tablet with a keyboard is told which keys fire and swing."
+      proof: "unit test: ROGUEDESCENT-T26 the first key on a tablet names the keys that fight"
+    - claim: "A player on a computer who walks and uses no mouse button is told once which keys fire and swing."
+      proof: "unit test: ROGUEDESCENT-T26 a computer names the keys that fight when no button was used"
+    - claim: "A player who has used a mouse button, J or K gets no second hint."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T26 no second hint for a player who already attacks"
+    - claim: "invariant:mouse-aim-kept a mouse that moved a moment ago keeps the aim when J or K is pressed."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T26 a mouse in use keeps the aim"
+    - claim: "invariant:held-fire-kept with the left mouse button held, J leaves the aim with the mouse."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T26 a held mouse button keeps the aim"
+    - claim: "invariant:first-hint-kept a computer without a touch screen opens with the hint for keys and mouse."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T8 a computer without a touch screen still shows the keys and the mouse"
+    - claim: "invariant:thumb-aim-kept J on a keyboard leaves the aim of a thumb alone."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T26 a key leaves the aim of a thumb alone"
+  rationale: |
+    Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys. Every control works by touch and by key, and
+    every hint names the control that the player really has.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on a laptop without a mouse, or on a tablet with a keyboard, their shots and swings go where they
+    walk, and a line on the screen says that K fires and J swings. Today the shots go to wherever the cursor was left, also when
+    the enemy stands on the other side, and no text in the game names either key. A tablet with a keyboard reads "Mouse aim ·
+    L-click FIRE · R-click MELEE", also when it has no mouse. The roadmap's player has "a phone or a keyboard".
+    Found by reading the code, not by playing.
+    Settled by lookup: does anything but a touch end the aim of the mouse? -> no; only onTouchStart in src/input/Controls.ts sets
+    `hasMouse` to false, and src/main.ts writes the cursor's direction into the aim in every frame while it is true.
+    Settled by lookup: does the fight already support an aim by walking? -> yes; aimDirection() in src/game/Combat.ts falls back to
+    the last walking direction and names "keyboard-only" as its reason. So src/game/ needs no change.
+    Settled by lookup: should the keys alone be enough? -> yes; Microsoft's guideline says that in games that support a keyboard,
+    players should be able to start the game, adjust settings, play and exit with the keyboard alone
+    (https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107).
+    ROGUEDESCENT-T12 and T17 did this for the settings and for the choice before a run. The fight is what is left.
+    Settled by lookup: does this take the aim from a player with a mouse? -> only for J or K after 1.5 seconds without any mouse
+    event, and the next movement or click gives it back. The hint teaches the mouse buttons for both attacks.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T8 chose between the finger's hint and the one for keys
+    and mouse, T11 made the letters work in other layouts, and T15 gave the aim back to a thumb. None names a player without a
+    mouse (plan/tasks.d/).
+    Settled by lookup: do goals 1 and 2 have other work left? -> none found. ROGUEDESCENT-T22 weighed a browser without Web Audio
+    for goal 1 and left it out, and nothing has changed since.
+    Settled by lookup: does an existing test change? -> one; "ROGUEDESCENT-T8 the first key on a tablet brings the hint for the keys"
+    expects the old text in two places. Its claim still holds.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts opens the page without pressing a key,
+    and the first hint keeps its text.
+    Settled by lookup: does the play script play differently? -> it should not; e2e/play/rogue-descent.play.ts moves the mouse at
+    every step in which it aims, and swings with J.
+    Settled by lookup: does open work touch these files? -> pull request 257 (ROGUEDESCENT-T25) adds a tune to AUDIO in
+    src/utils/constants.ts, far from AIM. Neither needs the other.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/input/ or src/utils/.
