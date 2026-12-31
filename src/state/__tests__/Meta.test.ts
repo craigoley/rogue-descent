@@ -224,17 +224,30 @@ describe('Meta — PR2 milestones (enemy + track dimensions)', () => {
   });
 
   it('the milestone fn maps a full stats set → the correct unlock set', () => {
-    // Boss + depth 5 + 40 wildfire → all three dimensions unlocked.
+    // Boss + depth 5 + 40 wildfire → the corresponding milestones unlock together.
     const all = applyRunResult(defaultMeta(), { depth: 5, bossDefeated: true, wildfireKills: 40, heat: 0, reachedWinDepth: false });
-    expect([...all.unlocked].sort()).toEqual(['armored-chaser', 'fireRate', 'freeze']);
+    expect([...all.unlocked].sort()).toEqual(['altar', 'armored-chaser', 'fireRate', 'freeze']);
     // Nothing achieved → empty.
     const none = applyRunResult(defaultMeta(), { depth: 1, bossDefeated: false, wildfireKills: 0, heat: 0, reachedWinDepth: false });
     expect(none.unlocked).toEqual([]);
   });
 
   it('the catalog covers all three dimensions (one entry per unlockable)', () => {
-    expect(UNLOCKS.map((u) => u.id).sort()).toEqual(['armored-chaser', 'fireRate', 'fireRate', 'freeze', 'riposte']); // fireRate has 2 paths (milestone + Heat)
+    expect(UNLOCKS.map((u) => u.id).sort()).toEqual(['altar', 'armored-chaser', 'fireRate', 'fireRate', 'freeze', 'riposte']); // fireRate has 2 paths (milestone + Heat)
   });
+});
+
+it('ROGUEDESCENT-T32 reaching floor 5 opens the altar', () => {
+  installStorage();
+  const outcome = { depth: 4, bossDefeated: false, wildfireKills: 0, heat: 0, reachedWinDepth: false };
+  const before = applyRunResult(defaultMeta(), outcome);
+  expect(unlockProgress(before).find((row) => row.id === 'altar')).toMatchObject({
+    label: 'The Altar', hint: 'Reach depth 5', unlocked: false, current: 4, target: 5, binary: false,
+  });
+  const after = applyRunResult(before, { ...outcome, depth: 5 });
+  expect(newlyUnlocked(before, after)).toEqual(['altar']);
+  saveMeta(after);
+  expect(loadMeta().unlocked).toContain('altar');
 });
 
 describe('Meta — unlockProgress (the surface helper, pure)', () => {

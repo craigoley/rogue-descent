@@ -100,6 +100,15 @@ export const UNLOCKS: readonly UnlockDef[] = [
     hint: 'Reach depth 3',
   },
   {
+    id: 'altar',
+    label: 'The Altar',
+    description: 'A place where you may trade your strongest power for another.',
+    statKey: 'deepestDepth',
+    target: 5,
+    binary: false,
+    hint: 'Reach depth 5',
+  },
+  {
     id: 'riposte',
     label: 'Riposte',
     description: 'A new power: dash through a blow, and your next swing hits all around you.',

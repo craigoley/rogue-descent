@@ -1,9 +1,10 @@
 /**
- * Says what a power does: two cards while a chest offers a choice, and one line
- * after a power that was picked up without a choice. DOM overlay; reads the game
+ * Says what a power does: two cards for a pickup choice or altar trade, and one
+ * card after a single pickup or completed trade. DOM overlay; reads the game
  * state, changes nothing in it, and updates the DOM when the display changes.
  */
 
+import { altarDeal, type AltarDeal } from '../game/Altar';
 import { playerRoomIndex } from '../game/Encounter';
 import type { GameState } from '../game/GameState';
 import type { Pickup, PickupKind } from '../game/Pickup';
@@ -39,6 +40,8 @@ export class PickupInfo {
   private lower = false;
   private seed: number | undefined;
   private readonly wasSingle: boolean[] = [];
+  private readonly deal: AltarDeal = { give: 'melee', get: 'ranged', level: 0 };
+  private previousTrade: PickupKind | null = null;
   private news: PickupKind | null = null;
   private newsUntil = 0;
 
@@ -67,6 +70,7 @@ export class PickupInfo {
       this.news = null;
       this.newsUntil = 0;
       this.wasSingle.fill(false);
+      this.previousTrade = null;
       // Clear the old words immediately so they cannot fade over the floor title.
       this.root.style.visibility = 'hidden';
       this.show(null, null, false);
@@ -81,14 +85,30 @@ export class PickupInfo {
       }
       this.wasSingle[i] = p.active && p.pairId < 0;
     }
-    const choice = openChoice(state.pickups, playerRoomIndex(state));
-    if (choice) this.show(choice[0].kind, choice[1].kind, slotTaken);
+    const { altar } = state;
+    if (altar.got !== null && this.previousTrade === null) {
+      this.news = altar.got;
+      this.newsUntil = now + HUD_UI.pickupNewsMs;
+    }
+    this.previousTrade = altar.got;
+
+    const room = playerRoomIndex(state);
+    const choice = openChoice(state.pickups, room);
+    if (choice) {
+      this.show(choice[0].kind, choice[1].kind, slotTaken);
+      return;
+    }
+
+    const deal = room === altar.roomIndex && state.rooms[room]?.phase === 'cleared'
+      ? altarDeal(state, this.deal)
+      : null;
+    if (deal) this.show(deal.give, deal.get, slotTaken, deal.level);
     else if (this.news && now < this.newsUntil) this.show(this.news, null, slotTaken);
     else this.show(null, null, slotTaken);
   }
 
-  private show(left: PickupKind | null, right: PickupKind | null, slotTaken: boolean): void {
-    const key = `${left ?? ''}|${right ?? ''}`;
+  private show(left: PickupKind | null, right: PickupKind | null, slotTaken: boolean, tradeLevel = 0): void {
+    const key = `${left ?? ''}|${right ?? ''}|${tradeLevel}`;
     const sameWords = key === this.shown;
     if (left !== null) {
       const lower = slotTaken || (sameWords && this.lower);
@@ -103,14 +123,16 @@ export class PickupInfo {
     this.root.classList.toggle('is-visible', left !== null);
     if (left === null) return;
     this.root.style.visibility = '';
-    this.fill(this.cards[0], left);
+    const tier = tradeLevel > 1 ? ` ${'I'.repeat(tradeLevel)}` : '';
+    this.fill(this.cards[0], left, tradeLevel ? 'GIVE ' : '', tier);
+    if (tradeLevel) this.cards[0].what.textContent = 'Stand on the altar to trade it';
     this.cards[1].el.style.display = right ? '' : 'none';
-    if (right) this.fill(this.cards[1], right);
+    if (right) this.fill(this.cards[1], right, tradeLevel ? 'GET ' : '', tier);
   }
 
-  private fill(card: Card, kind: PickupKind): void {
+  private fill(card: Card, kind: PickupKind, prefix = '', tier = ''): void {
     const text = POWER_TEXT[kind];
-    card.name.textContent = text.name;
+    card.name.textContent = `${prefix}${text.name}${tier}`;
     card.what.textContent = text.what;
     card.el.style.setProperty('--card-color', `#${DROP_COLOR[kind].toString(16).padStart(6, '0')}`);
   }

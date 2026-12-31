@@ -20,7 +20,7 @@
  *   ambush wavesCome increases in the same active room
  *   clear  activeRoom a room->-1, and that room is cleared
  *   chest  chest.opened false->true
- *   power  pickup.active true->false        (heal for health)
+ *   power  pickup.active true->false        (heal for health), or an altar trade
  *   lose   runOver false->true;  win: runWon false->true
  *   stairs the floor changed and the run went deeper
  *
@@ -53,6 +53,7 @@ export interface AudioView {
   projectiles: ReadonlyArray<{ active: boolean }>;
   pickups: ReadonlyArray<{ active: boolean; collected: boolean; kind: string }>;
   chests: ReadonlyArray<{ opened: boolean }>;
+  altar?: { got: string | null };
   rooms: ReadonlyArray<{ phase: string; wavesCome: number }>;
   activeRoom: number;
   bossRoom: number;
@@ -81,6 +82,7 @@ export class AudioManager {
   private readonly prevProjActive: boolean[] = [];
   private readonly prevPickup: boolean[] = [];
   private readonly prevOpened: boolean[] = [];
+  private prevAltarTrade = false;
   private prevRoom = -1;
   private prevWaves = 0;
   private prevDepth = 1;
@@ -152,6 +154,7 @@ export class AudioManager {
     for (let i = 0; i < game.chests.length; i++) {
       if (!this.prevOpened[i] && game.chests[i].opened) this.sink.play('chest');
     }
+    if (!this.prevAltarTrade && game.altar?.got) this.sink.play('power');
     for (let i = 0; i < game.pickups.length; i++) {
       // The other half of a chest's choice also goes inactive, but nobody took it.
       const p = game.pickups[i];
@@ -179,6 +182,7 @@ export class AudioManager {
     }
     for (let i = 0; i < game.pickups.length; i++) this.prevPickup[i] = game.pickups[i].active;
     for (let i = 0; i < game.chests.length; i++) this.prevOpened[i] = game.chests[i].opened;
+    this.prevAltarTrade = Boolean(game.altar?.got);
     this.prevRoom = game.activeRoom;
     this.prevWaves = game.rooms[game.activeRoom]?.wavesCome ?? 0;
     this.prevDepth = game.run.depth;

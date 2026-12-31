@@ -38,6 +38,7 @@ import {
   type Particle,
 } from './Particle';
 import { createChainArcPool, updateChainArcs, type ChainArc } from './ChainArc';
+import { placeAltar, updateAltar, type Altar } from './Altar';
 import { createChestPool, popChampionLoot, updateChests, type Chest } from './Chest';
 import { createPickupPool, updatePickups, type Pickup } from './Pickup';
 import {
@@ -148,6 +149,7 @@ export interface GameState {
   /** Golden chests on this floor (placed at chestRooms centres in loadFloor). NOT in
    *  the enemy pool → never affects roomEnemyCount / the clear-gate. */
   chests: Chest[];
+  altar: Altar;
   pickups: Pickup[];
   /** Per-room encounter table (DFS order; index 0 = spawn room). */
   rooms: RoomEncounter[];
@@ -247,6 +249,7 @@ export function createGameState(config?: RunConfig): GameState {
     particles: createParticlePool(),
     chainArcs: createChainArcPool(),
     chests: createChestPool(),
+    altar: { x: 0, y: 0, roomIndex: -1, offers: [], held: 0, armed: false, got: null },
     pickups: createPickupPool(),
     rooms: [],
     activeRoom: -1,
@@ -285,6 +288,7 @@ function loadFloor(state: GameState, seed: number): void {
   for (const a of state.chainArcs) a.active = false;
   for (const pk of state.pickups) pk.active = false;
   state.rooms = buildEncounters(floor, state.run.depth, state.config.unlocked, state.config.heat, seed); // Phase 7c: depth-scaled spawns; meta PR2: armored gating; L3: Heat crowd
+  placeAltar(state, floor, seed);
   state.activeRoom = -1;
   state.bossRoom = floor.bossRoom; // Phase 8: boss room for this floor
   // GOLDEN CHESTS: place a chest at each chest room's centre (additive — chestRooms
@@ -609,6 +613,7 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
   updateChests(state);
   // Collect any pickup the player is touching (respecting each pickup's spawn grace).
   updatePickups(state, dt);
+  updateAltar(state, dt);
 
   // Descent: once the boss is dead the stairs open; stepping on them loads the
   // next floor. On descend the state is rebuilt, so end the frame here.

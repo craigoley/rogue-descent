@@ -75,6 +75,28 @@ const heard = (a: V, b: V): SfxTrigger[] => {
   return sink.calls;
 };
 
+it('ROGUEDESCENT-T32 a trade is heard once', () => {
+  const sink = new MockSink();
+  const game: AudioView = { ...view({}), altar: { got: null } };
+  const mgr = new AudioManager(sink, game);
+  mgr.sync(game);
+  expect(sink.calls).toEqual([]);
+
+  game.altar!.got = 'burn';
+  mgr.sync(game);
+  expect(sink.calls).toEqual(['power']);
+  mgr.sync(game);
+  expect(sink.calls).toEqual(['power']);
+
+  game.seed++;
+  game.altar!.got = null;
+  mgr.sync(game);
+  expect(sink.calls).toEqual(['power']);
+  game.altar!.got = 'burn';
+  mgr.sync(game);
+  expect(sink.calls).toEqual(['power', 'power']);
+});
+
 describe('AudioManager — rising-edge detection', () => {
   it('fires each event ONCE on its rising edge, not on steady state', () => {
     const sink = new MockSink();
