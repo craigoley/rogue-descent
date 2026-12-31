@@ -2019,6 +2019,10 @@ export const AUDIO = {
     heavySoon: { freq: 196, type: 'triangle', gain: 0.13, decay: 0.115, cutoff: 0, notes: [[0, 0], [5, 0.105]] },
     /** A bolt is coming: a quick, high chirp. */
     boltSoon: { freq: 880, type: 'square', gain: 0.09, decay: 0.075, cutoff: 2400, notes: [[0, 0], [3, 0.058]] },
+    /** A shot deflects off the boss's armor: a short metal ring. */
+    blocked: { freq: 1250, type: 'triangle', gain: 0.075, decay: 0.07, cutoff: 2400, notes: [[0, 0], [1, 0]] },
+    /** The boss's shield gives way: a rough, falling break. */
+    shieldDown: { freq: 392, type: 'sawtooth', gain: 0.18, decay: 0.11, cutoff: 1400, notes: [[0, 0], [-5, 0.06], [-12, 0.12]] },
     /** The room is won: the doors open on a rising chord. */
     clear: { freq: 293.7, type: 'triangle', gain: 0.2, decay: 0.5, cutoff: 0, notes: [[0, 0], [7, 0.08], [12, 0.16]] },
     /** A power is yours. */
