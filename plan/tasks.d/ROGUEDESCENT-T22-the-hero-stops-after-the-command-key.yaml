@@ -1,0 +1,67 @@
+- id: ROGUEDESCENT-T22
+  title: "On a Mac, the hero stops walking after the Command key was touched"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-release.test.ts
+  design: |
+    While Command is held on a Mac, the browser sends the keydown of another key but not its keyup. Controls keeps every key in
+    `pressed` until its keyup. Hold D, touch Command, let go of D, let go of Command: D stays in `pressed` and the hero walks on
+    until D is pressed again or the window loses focus. K, which fires, sticks in the same way through `kHeld`.
+    The keyup of Command itself does arrive. After it, nobody can say which keys are still down, so forget them all.
+    1. In src/input/Controls.ts, releaseKeys() gets an optional parameter, `releaseKeys(mouseToo = true): void`, and sets
+       `leftMouseDown` to false only when mouseToo is true. The rest of it stays as it is. The two callers there, for blur and for
+       a hidden page, do not change.
+    2. In onKeyUp, when the name of the key is `meta`, call `this.releaseKeys(false);` and return. The mouse button keeps its
+       state, because its mouseup does arrive while Command is held.
+       Say in one comment why: macOS keeps back the keyup of other keys while Command is down.
+    3. A key that is still held stops the hero too, until its next keydown. That is accepted: a short stop is better than a walk
+       that the player did not ask for. Do not try to guess the key from anything else.
+    4. Add the new tests to controls-release.test.ts, with createControls() and sendKey(). Send keydown `w`, keydown `Meta`,
+       nothing for the end of `w`, then keyup `Meta`. Change no test that is there. They call releaseKeys on a stand-in object
+       that has only applyKeys and updateRanged, so do not move its body into another method of the class.
+    Do not change what a keydown does while Command is held.
+    INVARIANT mouse-fire-kept: a left mouse button that is held goes on firing through a touch of Command.
+    INVARIANT other-modifiers-kept: letting go of Shift does not stop the walk of a held key.
+    INVARIANT blur-still-releases: a window that loses focus still lets go of the keys and of the mouse button.
+  acceptance:
+    - claim: "A walking key that was let go while Command was held stops the hero when Command comes up."
+      proof: "unit test: ROGUEDESCENT-T22 the walk stops when Command comes up"
+    - claim: "K that was let go while Command was held stops firing when Command comes up."
+      proof: "unit test: ROGUEDESCENT-T22 the fire of K stops when Command comes up"
+    - claim: "invariant:mouse-fire-kept a held left mouse button goes on firing through a touch of Command."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T22 a held mouse button fires on after Command"
+    - claim: "invariant:other-modifiers-kept letting go of Shift leaves the walk of a held key alone."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T22 Shift does not stop the walk"
+    - claim: "invariant:blur-still-releases a window that loses focus lets go of the keys and of the mouse button."
+      kind: guard
+      proof: "unit test: releases desktop input on window blur"
+  rationale: |
+    Roadmap goal 2 (decided): nothing keeps moving or firing after the player lets go.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on a Mac the Command key lies beside the space bar, and Space is the dash. A thumb that slips in a
+    fight no longer sends the hero walking on by itself into the enemies. Today it does when the walking key comes up while
+    Command is down, and death is permanent.
+    Found by reading the code and the bug report below, not tried on a Mac.
+    Settled by lookup: do browsers leave out the keyup? -> yes; a report about Firefox that is still open says that with Cmd held
+    the keydown of other keys fires and their keyup does not, that modifier keys still send theirs, and that other browsers do the
+    same (https://bugzilla.mozilla.org/show_bug.cgi?id=1299553).
+    Settled by lookup: does anything handle it today? -> no; nothing in src/ names the Meta key. ROGUEDESCENT-T2 lets go of the
+    keys only when the window loses focus or the page is hidden, and touching Command alone does neither.
+    Settled by lookup: does an existing test change? -> no; controls-release.test.ts is listed because the new tests go there.
+    Settled by lookup: does goal 1 have work left? -> none worth a task. A browser without Web Audio stops at `new AudioContext()`
+    in src/audio/AudioEngine.ts and shows no game, but no group of players was found that still meets it. Tor Browser, which had
+    switched Web Audio off, switched it on in August 2024
+    (https://lists.torproject.org/pipermail/tor-commits/2024-August/245801.html).
+    Settled by lookup: is this already filed? -> no; none of ROGUEDESCENT-T1 to T21 names the Command key (plan/tasks.d/).
+    Settled by lookup: does it meet other open work? -> no; ROGUEDESCENT-T20 and T23 change other files.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/input/.

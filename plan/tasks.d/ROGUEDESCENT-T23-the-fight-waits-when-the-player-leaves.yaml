@@ -1,0 +1,84 @@
+- id: ROGUEDESCENT-T23
+  title: "The fight waits when the player leaves the game for another window or app"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/main.ts
+    - src/utils/pause.ts
+    - src/utils/__tests__/pause.test.ts
+    - tests/e2e/keyboard-smoke.spec.ts
+  design: |
+    The fight stands still while the settings are open (ROGUEDESCENT-T7). Leaving the game does not open them. So open them when
+    the player leaves, and the player goes on when they close them.
+    1. In src/utils/pause.ts add `whenPlayerLeaves(leave: () => void): void`. It calls leave on `blur` of window, and on
+       `visibilitychange` of document when `document.hidden` is true. Coming back calls nothing. One departure can send both
+       events, so leave() must be harmless the second time.
+    2. In src/main.ts add `pauseRun()`. It does nothing when the settings or the unlocks are open, when game.runOver or
+       game.runWon is true, or when openChoice() finds a card: in all of these the fight waits already. Otherwise it calls
+       openSettings(). Then `whenPlayerLeaves(pauseRun);`, after openSettings and unlocksOverlay are made.
+       The Escape listener keeps its order: it closes open settings first. Where it opens them it may use pauseRun(), but it goes
+       on giving the first row the focus, and only when it opened the panel.
+       pauseRun() itself gives no row the focus. A player who comes back and presses Space, the dash, would switch the sound off.
+    3. Close the settings by the ways that exist: Escape, the gear, or a press outside the panel. On a computer the click that
+       brings the window to the front is such a press, and the fight goes on with it. That is accepted.
+    4. Leave the look and the text of the panel as they are: tests/e2e/hud-baselines.spec.ts-snapshots/ shows them. The listener
+       that saves the run when the page is hidden stays.
+    5. Tests. In pause.test.ts, stub window and document with vi.stubGlobal and an EventTarget each: this repository has no jsdom.
+       main.ts is out of reach there, so add one test to tests/e2e/keyboard-smoke.spec.ts, "ROGUEDESCENT-T23 leaving the game
+       opens the settings and the fight waits". Go to `/?debug=1&seed=12345`, dispatch `blur` on window with page.evaluate(), and
+       expect the panel to be visible and no row to have the focus. Hold `d` for at least three frames, counted by
+       window.__validation() as in the ROGUEDESCENT-T17 test, and expect the player at the same place. Let go of `d`, press
+       Escape, and expect the panel to be hidden.
+    INVARIANT run-kept-on-leave: a run is still saved for the unlocks when the page is hidden.
+    INVARIANT play-time-kept: with no menu open, the fight gets all of its time.
+    INVARIANT coming-back-is-quiet: a page that becomes visible does not open the settings.
+  acceptance:
+    - claim: "A window that loses the focus, and a page that is hidden, each count as leaving the game."
+      proof: "unit test: ROGUEDESCENT-T23 another window and a hidden page both count as leaving"
+    - claim: "The game pauses the run when the player leaves."
+      proof: "grep: whenPlayerLeaves(pauseRun) in src/main.ts"
+    - claim: "A browser test leaves the game in a run, finds the settings open, and sees that the hero does not move."
+      proof: "grep: ROGUEDESCENT-T23 leaving the game opens the settings and the fight waits in tests/e2e/keyboard-smoke.spec.ts"
+    - claim: "invariant:run-kept-on-leave a run is saved when the page is hidden."
+      kind: guard
+      proof: "grep: if (document.hidden) runKeeper.save(game) in src/main.ts"
+    - claim: "invariant:play-time-kept with no menu open the fight gets the whole frame."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T7 without a menu the fight gets the whole frame"
+    - claim: "invariant:coming-back-is-quiet a page that becomes visible does not count as leaving."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T23 coming back does not count as leaving"
+  rationale: |
+    Roadmap goal 7 (proposed): a player can stop for a moment. ROGUEDESCENT-T7 made the stop, for those who can still reach the
+    gear or Escape. A call or a message leaves no time for that.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they answer a call in the middle of a fight, come back, and the settings are open and the fight
+    stands still. They put their thumbs in place, tap beside the panel, and go on. Today the fight goes on in the moment the page
+    is back on the screen, before a thumb is on a stick. On a computer with two windows side by side, the enemies go on hitting a
+    hero who gets no more keys, and death is permanent.
+    Found by reading the code, not by playing.
+    Settled by lookup: does the browser stop the fight by itself? -> only while the page is hidden. Most browsers send no animation
+    frames to a hidden page. A window that has lost the focus can still be visible, and there the frames go on
+    (https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API).
+    Settled by lookup: does anything pause on leaving today? -> no; src/main.ts only saves the run when the page is hidden, and
+    src/input/Controls.ts lets go of the keys. frame() asks only for an open menu, a choice or a lost picture.
+    Settled by lookup: a new pause screen, or the settings? -> the settings. They stop the fight, close by touch and by key, and
+    need no change in src/rendering/ or src/style.css, which the roadmap holds back.
+    Settled by lookup: do the browser tests or `npm run play` lose the focus? -> no; Playwright treats each page as a focused,
+    active page (https://playwright.dev/docs/pages), and no test there sends blur.
+    Settled by lookup: do the decided goals come first? -> yes; goal 2 has ROGUEDESCENT-T22, in other files, so both can be built
+    at the same time. For goals 1 and 3 to 6 nothing worth a task was found outside the files on hold and the open
+    ROGUEDESCENT-T20.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T2 lets go of the keys, T3 wakes the sound, T10 waits for a lost
+    picture and T16 counts a run that is left (plan/tasks.d/).
+    Settled by lookup: does an existing test change? -> no; pause.test.ts and keyboard-smoke.spec.ts are listed because the new
+    tests go there.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/main.ts, src/utils/ or tests/.
