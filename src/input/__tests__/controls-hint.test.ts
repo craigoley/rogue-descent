@@ -61,9 +61,9 @@ function setupControls(maxTouchPoints: number, finePointer: boolean) {
     window.dispatchEvent(Object.assign(new Event('keydown'), { key, repeat: false }));
   }
 
-  function touch(type: 'touchstart' | 'touchmove' | 'touchend', clientX: number, clientY = 200) {
+  function touch(type: 'touchstart' | 'touchmove' | 'touchend', clientX: number, clientY = 200, identifier = 1) {
     app.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
-      changedTouches: [{ identifier: 1, clientX, clientY }],
+      changedTouches: [{ identifier, clientX, clientY }],
     }));
   }
 
@@ -180,4 +180,51 @@ it('ROGUEDESCENT-T8 a thumb on the screen of a laptop still fires', () => {
   expect(controls.firePersistRemainingMs).toBe(AIM.firePersistMs);
   expect(aim.classList.contains('is-active')).toBe(false);
   expect(aim.classList.contains('is-home')).toBe(false);
+});
+
+it('ROGUEDESCENT-T15 a thumb takes the aim over after a mouse event', () => {
+  const { controls, touch, window } = setupControls(1, false);
+  window.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: 120, clientY: 100 }));
+  expect(controls.hasMouse).toBe(true);
+
+  touch('touchstart', 600);
+  expect(controls.hasMouse).toBe(false);
+  touch('touchmove', 600, 200 - TOUCH.range);
+  expect(controls.intent).toMatchObject({ aimX: 0, aimY: -1, ranged: true });
+});
+
+it('ROGUEDESCENT-T15 the last aim of the mouse does not stay', () => {
+  const { controls, touch, window } = setupControls(1, false);
+  window.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: 120, clientY: 100 }));
+  // The frame loop writes the cursor direction into the shared intent.
+  controls.intent.aimX = 0.6;
+  controls.intent.aimY = 0.8;
+
+  touch('touchstart', 100);
+  touch('touchmove', 100 + TOUCH.range);
+  expect(controls.hasMouse).toBe(false);
+  expect(controls.intent).toMatchObject({ aimX: 0, aimY: 0, moveX: 1, moveY: 0 });
+});
+
+it('ROGUEDESCENT-T15 a mouse that moves after a touch aims again', () => {
+  const { controls, touch, window } = setupControls(1, true);
+  touch('touchstart', 600);
+  touch('touchmove', 600, 200 - TOUCH.range);
+  touch('touchend', 600, 200 - TOUCH.range);
+  expect(controls.hasMouse).toBe(false);
+
+  window.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: 120, clientY: 100 }));
+  expect(controls).toMatchObject({ hasMouse: true, mouseX: 120, mouseY: 100 });
+});
+
+it('ROGUEDESCENT-T15 a second thumb leaves the aim of the first', () => {
+  const { controls, touch } = setupControls(2, false);
+  touch('touchstart', 600);
+  touch('touchmove', 600, 200 - TOUCH.range);
+  expect(controls.intent).toMatchObject({ aimX: 0, aimY: -1, ranged: true });
+
+  touch('touchstart', 100, 200, 2);
+  expect(controls.intent).toMatchObject({ aimX: 0, aimY: -1, ranged: true });
+  touch('touchmove', 100 + TOUCH.range, 200, 2);
+  expect(controls.intent).toMatchObject({ aimX: 0, aimY: -1, moveX: 1, moveY: 0, ranged: true });
 });
