@@ -30,6 +30,8 @@
      where it fits between the bars and the minimap, below both where it does not. */
   --hud-side-width: 270px;
   --hud-wide-slot: 12px;
+  /* The boss name, bar and tip take 49px. A room call ends 34px into the slot. */
+  --hud-slot-height: 56px;
   --touch-btn-size: 76px; /* DASH / MELEE diameter */
   --touch-btn-bottom: 28px; /* gap from the safe-area to the button row */
   --touch-btn-edge: 24px; /* MELEE inset from the right edge */
@@ -707,6 +709,9 @@ body {
 }
 .hud-pickup-info.is-visible {
   opacity: 1;
+}
+.hud-pickup-info.is-lower {
+  top: calc(var(--safe-top) + var(--hud-wide-slot) + var(--hud-slot-height));
 }
 .hud-pickup-card {
   flex: 1 1 0;
