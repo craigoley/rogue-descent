@@ -743,7 +743,8 @@ export class HUD {
     // The 50% phase marker shows only for two-phase bosses (the escalation point).
     const boss = state.boss;
     const bossE = boss ? state.enemies[boss.slot] : null;
-    if (boss && bossE && bossE.active) {
+    const bossShows = !!(boss && bossE?.active);
+    if (bossShows) {
       if (this.bossWrap.style.display === 'none') {
         this.bossLabel.textContent = BOSS_NAME[boss.gimmick];
         this.bossTip.style.display = state.run.depth <= HUD_UI.bossTipDepth ? '' : 'none';
@@ -822,8 +823,9 @@ export class HUD {
     setChipLevel(this.maxHpChip, state.player.hpLevel, chipNow, this.reduceMotion);
     setChipLevel(this.armorChip, state.player.drLevel, chipNow, this.reduceMotion);
 
-    this.pickupInfo.update(state, chipNow);
     this.updateRoomCall(state, chipNow);
+    const slotTaken = bossShows || chipNow < this.roomCallUntil;
+    this.pickupInfo.update(state, chipNow, slotTaken);
 
     // Minimap (always on) — rebuilds itself on floor-change (seed change).
     this.minimap.update(state, alpha);
