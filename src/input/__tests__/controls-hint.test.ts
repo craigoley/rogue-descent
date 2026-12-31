@@ -64,6 +64,10 @@ function setupControls(maxTouchPoints: number, finePointer: boolean) {
     window.dispatchEvent(Object.assign(new Event('keydown'), { key, repeat }));
   }
 
+  function releaseKey(key: string) {
+    window.dispatchEvent(Object.assign(new Event('keyup'), { key }));
+  }
+
   function mouse(type: 'mousemove' | 'mousedown' | 'mouseup', clientX: number, clientY: number, button = 0) {
     window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { clientX, clientY, button }));
   }
@@ -74,7 +78,7 @@ function setupControls(maxTouchPoints: number, finePointer: boolean) {
     }));
   }
 
-  return { app, controls, window, hint, aim, pressKey, mouse, touch };
+  return { app, controls, window, hint, aim, pressKey, releaseKey, mouse, touch };
 }
 
 afterEach(() => {
@@ -238,13 +242,13 @@ it('ROGUEDESCENT-T15 a second thumb leaves the aim of the first', () => {
 
 it('ROGUEDESCENT-T26 the keys take the aim from a mouse that rests', () => {
   for (const key of ['J', 'K']) {
-    const { controls, mouse, pressKey, window } = setupControls(0, true);
+    const { controls, mouse, pressKey, releaseKey } = setupControls(0, true);
     const game = createGameState();
     for (const enemy of game.enemies) enemy.active = false;
 
     pressKey('D');
     update(game, controls.intent, SIM_DT);
-    window.dispatchEvent(Object.assign(new Event('keyup'), { key: 'D' }));
+    releaseKey('D');
     const { x, y, facingX, facingY } = game.player;
 
     mouse('mousemove', 120, 100);
@@ -271,10 +275,11 @@ it('ROGUEDESCENT-T26 the keys take the aim from a mouse that rests', () => {
 });
 
 it('ROGUEDESCENT-T26 the mouse takes the aim back when it is used', () => {
-  const { controls, mouse, pressKey } = setupControls(0, true);
+  const { controls, mouse, pressKey, releaseKey } = setupControls(0, true);
   mouse('mousemove', 120, 100);
   vi.advanceTimersByTime(AIM.mouseRestMs);
   pressKey('J');
+  releaseKey('J');
   expect(controls.hasMouse).toBe(false);
 
   mouse('mousemove', 120, 100);
@@ -285,6 +290,7 @@ it('ROGUEDESCENT-T26 the mouse takes the aim back when it is used', () => {
   for (const button of [0, 2]) {
     vi.advanceTimersByTime(AIM.mouseRestMs);
     pressKey('J');
+    releaseKey('J');
     expect(controls.hasMouse, `before button ${button}`).toBe(false);
     controls.intent.melee = false;
     mouse('mousedown', 150, 140, button);
@@ -343,7 +349,7 @@ it('ROGUEDESCENT-T26 no second hint for a player who already attacks', () => {
 });
 
 it('ROGUEDESCENT-T26 a mouse in use keeps the aim', () => {
-  const { controls, mouse, pressKey } = setupControls(0, true);
+  const { controls, mouse, pressKey, releaseKey } = setupControls(0, true);
   mouse('mousemove', 120, 100);
   Object.assign(controls.intent, { aimX: 0.6, aimY: 0.8 });
 
@@ -351,6 +357,7 @@ it('ROGUEDESCENT-T26 a mouse in use keeps the aim', () => {
   vi.advanceTimersByTime(AIM.mouseRestMs);
   pressKey('J', true);
   expect(controls.hasMouse).toBe(true);
+  releaseKey('J');
 
   for (const event of ['mousemove', 'mousedown', 'mouseup'] as const) {
     vi.advanceTimersByTime(AIM.mouseRestMs);
@@ -359,6 +366,7 @@ it('ROGUEDESCENT-T26 a mouse in use keeps the aim', () => {
     pressKey('K');
     expect(controls.hasMouse, event).toBe(true);
     expect(controls.intent, event).toMatchObject({ aimX: 0.6, aimY: 0.8 });
+    releaseKey('K');
   }
 });
 
