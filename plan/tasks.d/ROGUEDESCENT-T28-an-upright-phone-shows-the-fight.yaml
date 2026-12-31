@@ -1,0 +1,91 @@
+- id: ROGUEDESCENT-T28
+  title: "On an upright phone the hero stays near the middle and the fight stays in view"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/SceneManager.ts
+    - src/rendering/viewFrame.ts
+    - src/rendering/__tests__/viewFrame.test.ts
+    - src/utils/constants.ts
+  design: |
+    The camera lets the hero walk 2 tiles from its focus before it follows (TUNING.deadZone), and trails about 0.6 more at full speed.
+    An upright phone shows only 4.4 tiles to each side (CAMERA.minHalfWidth). So the hero can stand 2.6 tiles, or 117 of 195 px, off
+    the middle, and on that side less than 2 tiles are left to see an enemy in.
+    Upright means that the screen is higher than it is wide. On every other screen nothing changes.
+    1. In CAMERA in src/utils/constants.ts, add with a comment each:
+         uprightFrameBiasY: 0.08   the hero stands at 0.54 of the height, where it is 0.59 now
+         uprightDeadZone: 0.4      tiles
+         fightLean: 1.2            the most that the view moves sideways toward the enemies, in tiles
+         fightLeanRate: 3          how fast it does so, per second
+       Bring the comment of frameBiasY up to date. Do not set uprightFrameBiasY lower: the words at the start of a floor end at 0.43
+       of the height (.hud-arrival in src/style.css), and at 768 by 1024 the head of the hero then reaches them.
+    2. The new file src/rendering/viewFrame.ts is pure, without three.js and without the page:
+       - `viewBox(width, height)` returns left, right, top and bottom. It is the sum that resize() in SceneManager.ts makes today, with
+         uprightFrameBiasY on an upright screen.
+       - `followDeadZone(width, height)` returns TUNING.deadZone, and on an upright screen the smaller of that and uprightDeadZone. So
+         the slider under ?debug=1 keeps working.
+       - `fightLean(heroX, heroY, enemies)` returns how far the view should move to the right of the screen, in tiles. On the screen a
+         point stands at (x - y) * Math.SQRT1_2 to the right. Over the active enemies, take the one furthest left and the one
+         furthest right of the hero, each at least 0, and return half their sum, held between -fightLean and fightLean. Without
+         active enemies return 0. It runs in every frame, so it must not allocate.
+    3. In SceneManager:
+       - resize() uses viewBox(). updateFollow() uses followDeadZone().
+       - A new field `lean` eases toward fightLean(), or toward 0 on a screen that is not upright, with
+         `1 - Math.exp(-CAMERA.fightLeanRate * dt)`. snapFocus() sets it to 0.
+       - place() moves the target and the camera alike by lean * Math.SQRT1_2 along x and by minus that along z. The angle of the
+         view stays as it is, and worldToScreenPx() needs no change.
+    4. Tests go in src/rendering/__tests__/viewFrame.test.ts. For the walking hero, use deadZoneFollow() from src/utils/math.ts with 60
+       frames a second and TUNING.maxSpeed, on 390 by 844. Do not copy the numbers of the constants into the tests' expectations.
+    Change nothing in src/game/, src/input/ or src/style.css, and leave CAMERA.minHalfWidth: figures must not get smaller.
+    Run `npm run play` and look at the fights in the phone's pictures: the hero is near the middle and the enemies are in the picture.
+    Say in the pull request that it was not tried on a real phone.
+    INVARIANT wide-screen-kept: on a computer and on a phone on its side the camera frames and follows as before.
+  acceptance:
+    - claim: "On an upright phone, a hero who runs sideways at full speed stays within 60 px of the middle."
+      proof: "unit test: ROGUEDESCENT-T28 a running hero stays near the middle of an upright phone"
+    - claim: "On an upright phone, an enemy 5 tiles to the side of the hero stands in the picture."
+      proof: "unit test: ROGUEDESCENT-T28 the view leans toward an enemy at the side"
+    - claim: "With enemies equally far on both sides, the hero stays in the middle."
+      proof: "unit test: ROGUEDESCENT-T28 enemies on both sides keep the view on the hero"
+    - claim: "On an upright phone the hero stands higher than before, with more room between them and the resting AIM ring."
+      proof: "unit test: ROGUEDESCENT-T28 the hero stands higher on an upright phone"
+    - claim: "The camera leans toward the fight in the running game."
+      proof: "grep: fightLean( in src/rendering/SceneManager.ts"
+    - claim: "The camera follows the hero more closely in the running game."
+      proof: "grep: followDeadZone( in src/rendering/SceneManager.ts"
+    - claim: "The picture is framed by the new rule in the running game."
+      proof: "grep: viewBox( in src/rendering/SceneManager.ts"
+    - claim: "invariant:wide-screen-kept on a computer and on a phone on its side the frame and the dead zone are as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T28 a wide screen is framed and followed as before"
+  rationale: |
+    Roadmap goal 10 (proposed): an upright phone shows the fight. What can hurt the player should be in view and clear of the thumbs.
+    ROGUEDESCENT-T19 moved the ring, and the goal names the camera as what is left.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on a phone held upright, the hero stays near the middle and does not run to the edge, an enemy that comes
+    from the side is seen sooner, and the space above the AIM ring is free for the fight.
+    The roadmap took this from the pictures of a whole run on 2026-12-31: the hero stands near the right edge, enemies fight half
+    outside the picture or under the ring, and the upper half of the screen is empty. The cause above was read in the code, and the
+    numbers are sums over it. This planning run did not see the pictures.
+    Goal 9 is ROGUEDESCENT-T27. The two tasks share no file, so they can be built at the same time.
+    Settled by lookup: would a wider view do it alone? -> not well; a cultist keeps 6 tiles away (ENEMY_TYPES.ranged), and a view of 6
+    tiles to each side would draw every figure a quarter smaller on the smallest screen.
+    Settled by lookup: how far can the hero stand off the middle with this? -> 1.6 tiles, or 71 px, when standing still beside enemies
+    on one side, and then toward the side without enemies.
+    Settled by lookup: does the hero stay above the ring? -> yes; at 390 by 844 the hero stands at 456 px and the resting ring starts
+    at 584 px. Between them it was 86 px and becomes 128 px.
+    Settled by lookup: does it change a fight? -> no; src/game/ never reads the camera, so the same seed stays the same run and as
+    winnable as before. The mouse aims through worldToScreenPx(), which asks the moved camera.
+    Settled by lookup: does an existing test change? -> no; camera_follow.test.ts tests deadZoneFollow(), which stays. The test of the
+    ring in controls-hint.test.ts counts with frameBiasY, which stays, and the hero is now further from the ring than it asks.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts hides the scene, and no style changes.
+    Settled by lookup: is this already filed? -> no; T19 changed only where the ring rests (plan/tasks.d/).
+    Settled by lookup: does open work touch these files? -> pull request 261 (ROGUEDESCENT-T26) adds a value to AIM in
+    src/utils/constants.ts, far from CAMERA. Neither needs the other.

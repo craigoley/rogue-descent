@@ -1,0 +1,115 @@
+- id: ROGUEDESCENT-T27
+  title: "The end screen names what killed the player and shows the powers they held"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Combat.ts
+    - src/game/Enemy.ts
+    - src/game/EnemyProjectile.ts
+    - src/game/Boss.ts
+    - src/game/GameState.ts
+    - src/game/__tests__/last-hit.test.ts
+    - src/rendering/foeText.ts
+    - src/rendering/powerText.ts
+    - src/rendering/HUD.ts
+    - src/rendering/RunSummary.ts
+    - src/rendering/__tests__/runSummary.test.ts
+    - src/style.css
+  design: |
+    A. The game remembers the last blow.
+    1. In src/game/Combat.ts, export `type HitSource = Exclude<EnemyType, 'boss'> | 'slam' | 'cleave'`. Give damagePlayer() a fourth
+       parameter, `by: HitSource | null = null`. After the two returns for a dodged and an ignored hit, set
+       `state.run.lastHitBy = by`. Nothing in the game reads it to decide anything.
+    2. In src/game/GameState.ts, add `lastHitBy: HitSource | null` to RunState. It is null in createGameState() and startNewRun().
+    3. Name the source at every call: 'chaser' or 'armored' in updateChaser() (both use it, so ask e.type), 'swarmer', 'bruiser' and
+       'bossadd' in src/game/Enemy.ts, 'ranged' in src/game/EnemyProjectile.ts, 'slam' and 'cleave' in src/game/Boss.ts.
+    The blow that kills is always the last one: update() looks at the health at the end of the same step.
+    B. The words.
+    4. The new file src/rendering/foeText.ts takes BOSS_NAME over from HUD.ts, which imports it from there. It exports
+       `deathText(by: HitSource | null, boss: BossGimmick | null): { what: string; tip: string } | null`:
+         chaser   "Killed by a ghoul"             "It glows before it strikes. Step back or dash."
+         armored  "Killed by a knight"            "It glows before it strikes. Step back or dash."
+         ranged   "Killed by a cultist's bolt"    "Its bolts are slow. Step aside."
+         swarmer  "Killed by a swarm of beetles"  "They are weak. Shoot before they reach you."
+         bruiser  "Killed by an ogre's leap"      "It leaps straight ahead. Dash to its side."
+         bossadd  "Killed by a burning skull"     "It breaks easily. Shoot it as it comes."
+         slam     "Killed by the slam of <boss>"   "It winds up first. Get well away, or dash."
+         cleave   "Killed by the cleave of <boss>" "A long wind-up and a wide swing. Dash as it lands."
+       <boss> is BOSS_NAME[boss], or "the boss" when there is none. A null `by` gives null.
+    5. In src/rendering/powerText.ts, export `heldPowers(player: PlayerState): { kind: PickupKind; level: number }[]`: every kind but
+       'health' whose currentPowerupLevel() (src/game/Pickup.ts) is above 0, in the order of POWER_TEXT. fasterRecharge and
+       dashStrike have no steps, so give them level 1.
+    C. The end screen, src/rendering/RunSummary.ts.
+    6. Under the title, one line for `what` and one for `tip`. A run that was won leaves both empty.
+    7. Under the four numbers, one small tag for each held power, after a death and after a win: its name from POWER_TEXT, then II or
+       III from level 2 on, in its DROP_COLOR. Build the tags once, when the screen opens, with replaceChildren().
+    8. In src/style.css, style the new lines and tags. An empty line takes no room (`:empty { display: none }`), the unlock line
+       included. The tags wrap. #app takes no scroll, so everything has to fit with RESTART in view: 15 tags on a screen of 360 by
+       640, and on a phone on its side at 667 by 375. For the second, use smaller gaps, a smaller title and the numbers in two
+       columns inside the media query that is there for a phone on its side.
+    9. Game tests go in src/game/__tests__/last-hit.test.ts. Let each kind of enemy land a real strike through update() or
+       updateEnemies(), and do not set the field by hand. The end screen is tested in src/rendering/__tests__/runSummary.test.ts with
+       a small stand-in for document and window, as src/input/__tests__/controls-hint.test.ts does.
+    Look at the end screen in the pictures of `npm run play`, and in a browser at the two sizes of step 8.
+    Keep the class names `.run-summary` and `.run-summary-restart`: the play script and tests/e2e/validation.spec.ts use them.
+    INVARIANT damage-kept: every hit takes the same health as before, and the same seed still gives the same run.
+    INVARIANT result-kept: the end screen still saves and shows the best floor and a new unlock.
+  acceptance:
+    - claim: "The game knows which enemy or attack landed the last blow, for every kind that can hurt the player."
+      proof: "unit test: ROGUEDESCENT-T27 every attack that lands leaves its name"
+    - claim: "The end screen names the enemy or the attack that ended the run, and says how to avoid it."
+      proof: "unit test: ROGUEDESCENT-T27 the end screen names what ended the run"
+    - claim: "The end screen of the running game asks for the words about the last blow."
+      proof: "grep: deathText( in src/rendering/RunSummary.ts"
+    - claim: "The end screen of the running game asks which powers the player holds."
+      proof: "grep: heldPowers( in src/rendering/RunSummary.ts"
+    - claim: "A death by a boss gives the name that the boss bar shows."
+      proof: "unit test: ROGUEDESCENT-T27 a boss is named as in its health bar"
+    - claim: "The end screen lists each power that the player held, with its level."
+      proof: "unit test: ROGUEDESCENT-T27 the end screen lists the powers the player held"
+    - claim: "A new run starts without the last blow of the run before."
+      proof: "unit test: ROGUEDESCENT-T27 a new run forgets the last blow"
+    - claim: "A hit that the dash avoided is not named."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T27 a dodged hit leaves no name"
+    - claim: "A run that was won names no killer."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T27 a won run names no killer"
+    - claim: "invariant:damage-kept a hit takes the same health as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T27 a hit takes the same health as before"
+    - claim: "invariant:result-kept the end screen saves and shows the best floor and a new unlock."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T27 the end screen still saves the best floor and the unlock"
+  rationale: |
+    Roadmap goal 9 (proposed): the end says what happened, so that the next try starts with an idea. It serves goal 3 (decided): a
+    player who dies can say what killed them.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: after a death the screen says "Killed by an ogre's leap. It leaps straight ahead. Dash to its side." and
+    shows the powers they had. Today it says RUN OVER and gives the depth, the floors, the kills, the time and the best floor.
+    Settled by lookup: do earlier goals have work left? -> none found. ROGUEDESCENT-T26, an open pull request, is the last known part
+    of goal 2. For goal 3, T18, T20 and T25 gave each attack a sound, and what is missing is what this task adds. The roadmap calls
+    goals 7 and 8 reached.
+    Settled by lookup: does the game know today what hit the player? -> no; damagePlayer() in src/game/Combat.ts gets the player, an
+    amount and the state, and nothing names the source.
+    Settled by lookup: is the last blow the one that kills? -> yes; update() in src/game/GameState.ts looks at the health at the end
+    of each step, and after a hit the player cannot be hurt for 0.4 seconds. No damage over time hurts the player.
+    Settled by lookup: do the enemies have names? -> yes; src/rendering/figures.ts draws a ghoul, a knight, a cultist, a beetle, an
+    ogre and a burning skull. The unlocks already say "the Knight", and BOSS_NAME in src/rendering/HUD.ts names the bosses.
+    Settled by lookup: is the advice true? -> yes; in ENEMY_TYPES every wind-up is longer than the walk out of reach takes, except for
+    the beetle, whose tip is to shoot first. The ogre fixes its direction when it starts to wind up (updateBruiser()). The boss
+    winds up for 0.9 seconds and its slam reaches 4 tiles, or 28/7 = 0.6 seconds of walking.
+    Settled by lookup: does the end screen fit on a phone on its side? -> barely today, by a sum over src/style.css: about 400 px with
+    its gaps at a height of 390. So step 8 is part of this task.
+    Settled by lookup: does an existing test change? -> no; combat.test.ts, dash-strike.test.ts and defensive-tracks.test.ts call
+    damagePlayer() with three arguments, which stays valid. keptRun.test.ts builds only the fields that KeptRun.ts reads.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T14 and T16 are about what the end screen saves (plan/tasks.d/).
+    Settled by lookup: does it share a file with ROGUEDESCENT-T26 or T28? -> no.
