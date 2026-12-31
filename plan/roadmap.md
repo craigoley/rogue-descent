@@ -41,6 +41,7 @@ Goals 9 to 14 come from the pictures of a whole run on 2026-12-31 and from readi
    ended the run, and show the powers the player held, so that the next try starts with an idea (goal 3).
 10. **An upright phone shows the fight.** The hero stands near the right edge and enemies fight half outside the picture or under the
     aim ring, while the upper half of the screen is empty. What can hurt the player should be in view and clear of the thumbs.
+    T19 moved the ring. What is left is the camera: where it puts the hero on an upright screen. Changing that is in scope.
 11. **No message lies over another.** On a phone, the line about a new power is drawn across the name and the bar of the boss.
 12. **There is more to discover than one run gives.** The first long run opens two of the three unlocks, and one of those is an enemy.
     Later runs need new ways to play, such as a power that changes how one moves or fights, or a room with a choice in it. Each opens
@@ -61,8 +62,9 @@ Goals 9 to 14 come from the pictures of a whole run on 2026-12-31 and from readi
   `src/input/__tests__/`, `src/rendering/__tests__/`, `src/state/__tests__/` or `src/utils/__tests__/`. The fleet's review
   looks for tests only there. They run in Node without a page: there is no jsdom, so give the code a stand-in.
 - Unit tests cannot see the canvas. Put the rule in a pure function and test that. `npm run play` takes pictures of a run.
-- The browser test compares the opening screen and the settings panel with stored pictures, in six sizes
-  (`tests/e2e/hud-baselines.spec.ts`). A task that changes either one must bring new pictures made on Linux. Prefer a change that
-  shows only later in a run.
+- The browser test compares the opening screen and the settings panel with six stored pictures
+  (`tests/e2e/hud-baselines.spec.ts`). A task that changes either one must bring new pictures, made on Linux with
+  `npx playwright test hud-baselines --update-snapshots=all`. Without `=all` a small change keeps the old picture and says
+  nothing. Prefer a change that shows only later in a run.
 - A change to a fight must keep a run winnable. Say in the task how that was checked, for example with a simulated run in a test.
 - The fleet cannot push `.github/workflows/` files. A person or a Claude Code session opens those pull requests.
