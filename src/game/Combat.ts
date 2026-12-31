@@ -262,7 +262,7 @@ export function applyKnockback(enemy: Enemy, dirX: number, dirY: number, force: 
   enemy.kbVy += dirY * kb;
 }
 
-export type HitSource = Exclude<EnemyType, 'boss'> | 'slam' | 'cleave';
+export type HitSource = Exclude<EnemyType, 'boss'> | 'slam' | 'cleave' | 'burst';
 
 /** Apply damage to the player unless invulnerable (dash i-frames or post-hit
  *  i-frames). Triggers flash, brief i-frames and a screen shake. Death itself

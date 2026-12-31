@@ -40,7 +40,7 @@ describe('Meta — persistence', () => {
     expect(m.unlocked).toEqual([]);
     expect(m.stats).toEqual({ deepestDepth: 0, bossKills: 0, cleanBossKills: 0, wildfireKills: 0, highestHeatWin: 0 });
     expect(m.runStart).toBeNull();
-    expect(m.heat).toEqual({ hardLabor: 0, swiftDeath: 0, thickSkin: 0, crowd: 0 });
+    expect(m.heat).toEqual({ hardLabor: 0, swiftDeath: 0, thickSkin: 0, crowd: 0, shortFuse: 0, shieldWall: 0 });
   });
 
   it('round-trips save → load', () => {

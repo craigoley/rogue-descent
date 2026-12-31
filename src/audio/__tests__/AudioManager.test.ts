@@ -29,6 +29,7 @@ const view = (o: {
   enemyFlash?: number;
   enemyType?: string;
   enemyPhase?: string;
+  enemyBlock?: number;
   boss?: AudioView['boss'];
   projActive?: boolean;
   power?: boolean;
@@ -50,6 +51,7 @@ const view = (o: {
     flashTimer: o.enemyFlash ?? 0,
     type: o.enemyType ?? 'chaser',
     phase: o.enemyPhase ?? 'chase',
+    ...(o.enemyBlock === undefined ? {} : { blockTimer: o.enemyBlock }),
   }],
   boss: o.boss ?? null,
   projectiles: [{ active: o.projActive ?? false }],
@@ -283,6 +285,23 @@ describe('AudioManager — enemy wind-up warnings', () => {
     expect(heard({ enemyType: 'boss' }, {
       seed: 2, depth: 2, enemyType: 'boss', enemyPhase: 'telegraph',
     })).toEqual(['stairs']);
+  });
+});
+
+describe('AudioManager — Shield Wall', () => {
+  it('ROGUEDESCENT-T33 a stopped bolt is heard', () => {
+    const stopped = { enemyBlock: ENEMY_COMMON.flash };
+    // blockTimer going up rings the shield once, and not as a hit.
+    expect(heard({ enemyBlock: 0 }, stopped)).toEqual(['blocked']);
+    // a view with no blockTimer at all stays silent, and so does a timer that only runs down.
+    expect(heard({}, {})).toEqual([]);
+    expect(heard(stopped, { enemyBlock: ENEMY_COMMON.flash - SIM_DT })).toEqual([]);
+    // a held timer rings once, not every frame.
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, view({ enemyBlock: 0 }));
+    mgr.sync(view(stopped));
+    mgr.sync(view(stopped));
+    expect(sink.calls).toEqual(['blocked']);
   });
 });
 
