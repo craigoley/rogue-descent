@@ -31,6 +31,8 @@ export interface MetaState {
     deepestDepth: number;
     /** Total bosses defeated across all runs. */
     bossKills: number;
+    /** Runs in which at least one boss was beaten unhurt. */
+    cleanBossKills: number;
     /** META PR2 — cumulative WILDFIRE kills across all runs (burn-tick kills on
      *  chain-spread enemies). The first SKILL-attributed milestone source: sustained
      *  chain×burn play unlocks the fire-rate track. */
@@ -98,6 +100,15 @@ export const UNLOCKS: readonly UnlockDef[] = [
     hint: 'Reach depth 3',
   },
   {
+    id: 'riposte',
+    label: 'Riposte',
+    description: 'A new power: dash through a blow, and your next swing hits all around you.',
+    statKey: 'cleanBossKills',
+    target: 1,
+    binary: true,
+    hint: 'Beat a boss without being hit',
+  },
+  {
     id: 'fireRate',
     label: 'Fire Rate',
     description: 'A new power: you shoot faster.',
@@ -126,7 +137,7 @@ export function defaultMeta(): MetaState {
   return {
     version: VERSION,
     unlocked: [],
-    stats: { deepestDepth: 0, bossKills: 0, wildfireKills: 0, highestHeatWin: 0 },
+    stats: { deepestDepth: 0, bossKills: 0, cleanBossKills: 0, wildfireKills: 0, highestHeatWin: 0 },
     runStart: null,
     heat: { ...NO_HEAT },
     hasWon: false,
@@ -148,6 +159,7 @@ export function applyRunResult(
   outcome: {
     depth: number;
     bossDefeated: boolean;
+    cleanBossKill?: boolean;
     wildfireKills: number;
     /** META L3 — this run's Heat TOTAL (Heat.heatTotal of the chosen config). */
     heat: number;
@@ -161,6 +173,7 @@ export function applyRunResult(
   const stats = {
     deepestDepth: Math.max(meta.stats.deepestDepth, outcome.depth),
     bossKills: meta.stats.bossKills + (outcome.bossDefeated ? 1 : 0),
+    cleanBossKills: meta.stats.cleanBossKills + (outcome.cleanBossKill ? 1 : 0),
     wildfireKills: meta.stats.wildfireKills + outcome.wildfireKills,
     // L3: a WIN (reached W) records the Heat it was won at; a non-win records nothing.
     // Monotonic max → the highest Heat ever cleared, the reward stat.
@@ -249,6 +262,7 @@ export function loadMeta(): MetaState {
       stats: {
         deepestDepth: numberOr(parsed.stats?.deepestDepth, 0),
         bossKills: numberOr(parsed.stats?.bossKills, 0),
+        cleanBossKills: numberOr(parsed.stats?.cleanBossKills, 0),
         wildfireKills: numberOr(parsed.stats?.wildfireKills, 0),
         highestHeatWin: numberOr(parsed.stats?.highestHeatWin, 0),
       },

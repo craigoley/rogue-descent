@@ -723,6 +723,15 @@ export const MELEE = {
   knockback: 7,
 } as const;
 
+export const RIPOSTE = {
+  /** Seconds after a dodge to use the counterattack. */
+  window: 1.2,
+  /** Multiplier on the damage of the next sword swing. */
+  damageMult: 2,
+  /** Minimum reach of the counterattack, in tiles. */
+  radius: 2.5,
+} as const;
+
 /** Ranged shot. Damage is in TUNING. */
 export const RANGED = {
   /** Projectile speed, world units/sec. */

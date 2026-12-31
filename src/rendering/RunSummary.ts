@@ -165,6 +165,7 @@ export class RunSummary {
       const after = applyRunResult(before, {
         depth: state.run.depth,
         bossDefeated: won || state.run.floorsCleared >= 1 || state.bossDefeated,
+        cleanBossKill: state.run.cleanBossKill,
         wildfireKills: state.run.wildfireKills, // META PR2 — cumulative skill milestone
         // META L3 — record the Heat this run was played at + whether it reached the
         // win-depth W. A win at Heat N records max(prev, N) → the reward stat.

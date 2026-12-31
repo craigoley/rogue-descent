@@ -33,7 +33,8 @@ export type PickupKind =
   | 'freeze'
   | 'fireRate'
   | 'maxHp'
-  | 'damageReduction';
+  | 'damageReduction'
+  | 'riposte';
 
 /** The powerup kinds (everything except health), picked uniformly when a drop is
  *  a powerup. Order is irrelevant to determinism (index is a pure fn of the roll).
@@ -55,6 +56,7 @@ const POWERUP_KINDS: readonly PickupKind[] = [
   'fireRate', // meta PR2 — LOCKABLE track: enters the pool only when 'fireRate' is unlocked
   'maxHp', // DEFENSIVE track — BASE (always in the pool): the +max-HP build axis
   'damageReduction', // DEFENSIVE track — BASE: the damage-reduction (armor) build axis
+  'riposte',
 ];
 
 /** On-hit EFFECT axes (synergy arc) — picked UNCOMMONLY (DROP.effectWeight) vs the
@@ -66,7 +68,7 @@ const EFFECT_KINDS: ReadonlySet<PickupKind> = new Set<PickupKind>(['lifesteal', 
  *  UNLESS the run config's `unlocked` set lists them. Base/default config unlocks none
  *  of these, so a clean save plays EXACTLY like today (the regression guard). Grows as
  *  more unlockables land. */
-const LOCKABLE_KINDS: ReadonlySet<PickupKind> = new Set<PickupKind>(['freeze', 'fireRate']);
+const LOCKABLE_KINDS: ReadonlySet<PickupKind> = new Set<PickupKind>(['freeze', 'fireRate', 'riposte']);
 
 /** Empty unlocked-set default (= base config: no lockables available). Shared, frozen. */
 const NO_UNLOCKS: ReadonlySet<string> = new Set<string>();
@@ -74,7 +76,11 @@ const NO_UNLOCKS: ReadonlySet<string> = new Set<string>();
 /** The powerup kinds AVAILABLE this run: every kind except lockables the run hasn't
  *  unlocked. Pure (config in → pool out); the run config is a pure input, no storage. */
 function availableKinds(unlocked: ReadonlySet<string>): readonly PickupKind[] {
-  return POWERUP_KINDS.filter((k) => !LOCKABLE_KINDS.has(k) || unlocked.has(k));
+  return POWERUP_KINDS.filter((k) => isAvailableKind(k, unlocked));
+}
+
+function isAvailableKind(kind: PickupKind, unlocked: ReadonlySet<string>): boolean {
+  return !LOCKABLE_KINDS.has(kind) || unlocked.has(kind);
 }
 
 /** Roll weight for a powerup kind: effect axes are uncommon, stat-tracks common. */
@@ -214,13 +220,15 @@ export function rollDrop(
   return pool[pool.length - 1]; // floating-point safety net
 }
 
-/** META LAYER 2 — the kinds a run-start LEAN can target: the AVAILABLE leveled powerups
- *  (effects + stat tracks), excluding the binary dash toggles + health (you lean toward a
- *  build DIRECTION you find + level, not a one-shot toggle). The set grows with unlocks
- *  (freeze/fireRate join once unlocked) — the Layer 1↔2 tie. Pure (config in → list out). */
+/** A run-start lean can target available powerups other than the binary dash toggles. */
 const NON_LEANABLE: ReadonlySet<PickupKind> = new Set<PickupKind>(['fasterRecharge', 'dashStrike']);
 export function leanableKinds(unlocked: ReadonlySet<string> = NO_UNLOCKS): PickupKind[] {
   return availableKinds(unlocked).filter((k) => !NON_LEANABLE.has(k));
+}
+
+export function isLeanableKind(kind: string, unlocked: ReadonlySet<string>): kind is PickupKind {
+  const power = kind as PickupKind;
+  return POWERUP_KINDS.includes(power) && !NON_LEANABLE.has(power) && isAvailableKind(power, unlocked);
 }
 
 /** Increment a leveled powerup, capped at POWERUP_MAX_LEVEL (Phase 9): picking up
@@ -230,7 +238,7 @@ function levelUp(level: number): number {
 }
 
 /** The player's CURRENT level in a powerup track (Phase 9 scarcity gate). Leveled
- *  kinds return their int level; binary kinds (fasterRecharge/dashStrike) return 0
+ *  kinds return their int level; binary kinds return 0
  *  when unowned or POWERUP_MAX_LEVEL when owned — so an owned repeat reads as
  *  "maxed" and gets rejected (the dead-repeat-drop fix). 'health' is not a powerup
  *  (callers gate it out); returns 0. */
@@ -266,6 +274,8 @@ export function currentPowerupLevel(player: PlayerState, kind: PickupKind): numb
       return player.fasterRecharge ? POWERUP_MAX_LEVEL : 0;
     case 'dashStrike':
       return player.dashStrike ? POWERUP_MAX_LEVEL : 0;
+    case 'riposte':
+      return player.riposte ? POWERUP_MAX_LEVEL : 0;
     default:
       return 0; // health
   }
@@ -311,6 +321,8 @@ export function applyPickup(player: PlayerState, kind: PickupKind): void {
     player.drLevel = levelUp(player.drLevel);
   } else if (kind === 'fasterRecharge') {
     player.fasterRecharge = true;
+  } else if (kind === 'riposte') {
+    player.riposte = true;
   } else {
     player.dashStrike = true;
   }

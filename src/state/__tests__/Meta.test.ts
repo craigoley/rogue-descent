@@ -38,18 +38,18 @@ describe('Meta — persistence', () => {
     installStorage();
     const m = loadMeta();
     expect(m.unlocked).toEqual([]);
-    expect(m.stats).toEqual({ deepestDepth: 0, bossKills: 0, wildfireKills: 0, highestHeatWin: 0 });
+    expect(m.stats).toEqual({ deepestDepth: 0, bossKills: 0, cleanBossKills: 0, wildfireKills: 0, highestHeatWin: 0 });
     expect(m.runStart).toBeNull();
     expect(m.heat).toEqual({ hardLabor: 0, swiftDeath: 0, thickSkin: 0, crowd: 0 });
   });
 
   it('round-trips save → load', () => {
     installStorage();
-    const m = { ...defaultMeta(), unlocked: ['freeze'], stats: { deepestDepth: 5, bossKills: 2, wildfireKills: 12, highestHeatWin: 0 } };
+    const m = { ...defaultMeta(), unlocked: ['freeze'], stats: { deepestDepth: 5, bossKills: 2, cleanBossKills: 0, wildfireKills: 12, highestHeatWin: 0 } };
     saveMeta(m);
     const back = loadMeta();
     expect(back.unlocked).toEqual(['freeze']);
-    expect(back.stats).toEqual({ deepestDepth: 5, bossKills: 2, wildfireKills: 12, highestHeatWin: 0 });
+    expect(back.stats).toEqual({ deepestDepth: 5, bossKills: 2, cleanBossKills: 0, wildfireKills: 12, highestHeatWin: 0 });
   });
 
   it('corrupt JSON → base default (never throws)', () => {
@@ -123,7 +123,7 @@ describe('Meta — persistence', () => {
     const reopened = await import('../Meta');
     const saved = reopened.loadMeta();
     expect(saved.unlocked).toEqual(['armored-chaser', 'fireRate', 'freeze']);
-    expect(saved.stats).toEqual({ deepestDepth: 3, bossKills: 2, wildfireKills: 30, highestHeatWin: 0 });
+    expect(saved.stats).toEqual({ deepestDepth: 3, bossKills: 2, cleanBossKills: 0, wildfireKills: 30, highestHeatWin: 0 });
     expect(meta.loadMeta()).toEqual(saved);
     const cleared = reopened.resetMeta();
     expect(meta.loadMeta()).toEqual(cleared);
@@ -233,7 +233,7 @@ describe('Meta — PR2 milestones (enemy + track dimensions)', () => {
   });
 
   it('the catalog covers all three dimensions (one entry per unlockable)', () => {
-    expect(UNLOCKS.map((u) => u.id).sort()).toEqual(['armored-chaser', 'fireRate', 'fireRate', 'freeze']); // fireRate has 2 paths (milestone + Heat)
+    expect(UNLOCKS.map((u) => u.id).sort()).toEqual(['armored-chaser', 'fireRate', 'fireRate', 'freeze', 'riposte']); // fireRate has 2 paths (milestone + Heat)
   });
 });
 
@@ -256,7 +256,7 @@ describe('Meta — unlockProgress (the surface helper, pure)', () => {
 
   it('partial progress → in-progress counts shown, still locked', () => {
     // deepestDepth 2, wildfire 12, no boss — and nothing persisted as unlocked.
-    const meta = { ...defaultMeta(), stats: { deepestDepth: 2, bossKills: 0, wildfireKills: 12, highestHeatWin: 0 } };
+    const meta = { ...defaultMeta(), stats: { deepestDepth: 2, bossKills: 0, cleanBossKills: 0, wildfireKills: 12, highestHeatWin: 0 } };
     const rows = unlockProgress(meta);
     expect(byId(rows, 'armored-chaser')).toMatchObject({ unlocked: false, current: 2, target: 3 });
     expect(byId(rows, 'fireRate')).toMatchObject({ unlocked: false, current: 12, target: 30 });
@@ -264,13 +264,15 @@ describe('Meta — unlockProgress (the surface helper, pure)', () => {
   });
 
   it('reflects the PERSISTED unlocked set (✓ for earned ones)', () => {
-    // A real run-end meta: beat boss + depth 5 + 40 wildfire → all unlocked.
-    const meta = applyRunResult(defaultMeta(), { depth: 5, bossDefeated: true, wildfireKills: 40, heat: 0, reachedWinDepth: false });
+    // A real run-end meta: clean boss win + depth 5 + 40 wildfire.
+    const meta = applyRunResult(defaultMeta(), {
+      depth: 5, bossDefeated: true, cleanBossKill: true, wildfireKills: 40, heat: 0, reachedWinDepth: false,
+    });
     expect(unlockProgress(meta).every((r) => r.unlocked)).toBe(true);
   });
 
   it('current CLAMPS to target (a counted bar never overshoots)', () => {
-    const meta = { ...defaultMeta(), stats: { deepestDepth: 9, bossKills: 4, wildfireKills: 45, highestHeatWin: 0 } };
+    const meta = { ...defaultMeta(), stats: { deepestDepth: 9, bossKills: 4, cleanBossKills: 0, wildfireKills: 45, highestHeatWin: 0 } };
     const rows = unlockProgress(meta);
     expect(byId(rows, 'fireRate').current).toBe(30); // 45 clamped to 30
     expect(byId(rows, 'armored-chaser').current).toBe(3); // 9 clamped to 3

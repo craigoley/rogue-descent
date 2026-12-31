@@ -8,12 +8,12 @@
  * import cycle with Enemy/Projectile/GameState (which import it).
  */
 
-import { BOSS, BURN_LEVELS, CHAIN_LEVELS, CRIT, CRIT_LEVELS, DASH_STRIKE, DEFENSE, ENEMY_COMMON, ENEMY_DEATH_TINT, ENEMY_TYPES, FREEZE_LEVELS, KNOCKBACK_LEVELS, LIFESTEAL_LEVELS, MELEE, MELEE_LEVELS, PARTICLE, PLAYER_COMBAT, SHAKE, TUNING } from '../utils/constants';
+import { BOSS, BURN_LEVELS, CHAIN_LEVELS, CRIT, CRIT_LEVELS, DASH_STRIKE, DEFENSE, ENEMY_COMMON, ENEMY_DEATH_TINT, ENEMY_TYPES, FREEZE_LEVELS, KNOCKBACK_LEVELS, LIFESTEAL_LEVELS, MELEE, MELEE_LEVELS, PARTICLE, PLAYER_COMBAT, RIPOSTE, ROOM, SHAKE, TUNING } from '../utils/constants';
 import { spawnParticles } from './Particle';
 import { spawnChainArc } from './ChainArc';
 import { isoRotate, type InputIntent } from './Input';
 import type { Enemy } from './Enemy';
-import { playerMaxHealth, type PlayerState } from './Player';
+import { playerMaxHealth, riposteReady, type PlayerState } from './Player';
 import type { GameState } from './GameState';
 import type { Vec2 } from '../utils/math';
 import type { EnemyType } from '../utils/constants';
@@ -272,6 +272,7 @@ export function damagePlayer(player: PlayerState, amount: number, state: GameSta
   // is the DODGE: reward it so the player SEES they pulled it off. Damage is
   // still fully negated (logic unchanged); only feedback is added.
   if (player.iframeTimer > 0) {
+    if (player.riposte) player.riposteTimer = RIPOSTE.window;
     player.dodgeFxTimer = PLAYER_COMBAT.dodgeFx;
     spawnParticles(state.particles, player.x, player.y, PARTICLE.dodgeCount);
     if (PLAYER_COMBAT.dodgeHitstop > state.hitstopTimer) {
@@ -280,6 +281,7 @@ export function damagePlayer(player: PlayerState, amount: number, state: GameSta
     return;
   }
   if (player.hitInvulnTimer > 0) return; // post-hit i-frames: silent
+  if (state.boss) state.boss.hurtPlayer = true;
   state.run.lastHitBy = by;
   // DAMAGE-REDUCTION defensive track: cut the incoming hit by drPerLevel × level (linear,
   // max 24% at tier III). `amount` already carries Heat's spawn-time damage scaling, so this
@@ -319,11 +321,15 @@ export function dashStrike(state: GameState): void {
  */
 export function meleeAttack(state: GameState, aimX: number, aimY: number): void {
   const { player, enemies } = state;
+  const riposte = riposteReady(player);
+  player.riposteSwing = riposte;
+  player.riposteTimer = 0;
   // Phase 9 MELEE level: damage scales (× over the live TUNING.meleeDamage so the
   // ?debug slider still drives the base); reach + arc widen only at the cap (III).
   const ml = player.meleeLevel;
-  const damage = TUNING.meleeDamage * MELEE_LEVELS.damageMult[ml];
-  const reachBase = MELEE.range * MELEE_LEVELS.reachMult[ml];
+  const damage = TUNING.meleeDamage * MELEE_LEVELS.damageMult[ml] * (riposte ? RIPOSTE.damageMult : 1);
+  const meleeReach = MELEE.range * MELEE_LEVELS.reachMult[ml];
+  const reachBase = riposte ? Math.max(meleeReach, RIPOSTE.radius * ROOM.tileSize) : meleeReach;
   const arcCos = Math.cos(MELEE.halfArc * MELEE_LEVELS.arcMult[ml]);
   // Phase 9 KNOCKBACK level: shove force scales (level 0 = base MELEE.knockback).
   // II+ also STUNS the hit enemy; III adds an AoE that shoves+stuns ALL in-range
@@ -341,9 +347,8 @@ export function meleeAttack(state: GameState, aimX: number, aimY: number): void 
     if (d === 0) continue;
     const ux = dx / d;
     const uy = dy / d;
-    // In the swing if within reach AND inside the arc (the damage zone).
-    const inArc = d <= reachBase + er && ux * aimX + uy * aimY >= arcCos;
-    if (inArc) {
+    const inSwing = d <= reachBase + er && (riposte || ux * aimX + uy * aimY >= arcCos);
+    if (inSwing) {
       const landed = damageEnemy(e, damage, ux, uy, kbForce, state); // damage + force
       // GIMMICK #3 INTERRUPT: a weak-side (landed) knockback-track hit on the boss
       // signals updateBoss to CANCEL an interruptible telegraph. `landed` ⇒ the hit
