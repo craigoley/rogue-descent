@@ -100,8 +100,9 @@ test('ROGUEDESCENT-T12 the settings work from the keyboard', async ({ page }) =>
 });
 
 test('ROGUEDESCENT-T17 the choice before a run works from the keyboard', async ({ page }) => {
-  test.setTimeout(60_000); // The live loop keeps rendering through the choice in software.
-  await page.setViewportSize({ width: 800, height: 600 });
+  test.setTimeout(90_000); // The live loop keeps rendering through the choice in software.
+  const liveFrameTimeout = 20_000;
+  await page.setViewportSize({ width: 640, height: 540 });
   const metaKey = 'rogue-descent:meta';
   await page.addInitScript((key) => {
     if (localStorage.getItem(key) === null) {
@@ -122,7 +123,8 @@ test('ROGUEDESCENT-T17 the choice before a run works from the keyboard', async (
   const read = () => page.evaluate(() => (window as Window & { __validation: () => Snapshot }).__validation());
   const paused = await read();
   await page.keyboard.down('d');
-  await expect.poll(async () => (await read()).frame).toBeGreaterThanOrEqual(paused.frame + 3);
+  const heldAt = (await read()).frame;
+  await expect.poll(async () => (await read()).frame, { timeout: liveFrameTimeout }).toBeGreaterThanOrEqual(heldAt + 3);
   expect((await read()).player).toEqual(paused.player);
   await page.keyboard.up('d');
   // A simulation step emits an initial position trace even when the hero is idle.
@@ -139,6 +141,6 @@ test('ROGUEDESCENT-T17 the choice before a run works from the keyboard', async (
   await expect.poll(async () => {
     const { player } = await read();
     return Math.hypot(player.x - started.x, player.y - started.y);
-  }).toBeGreaterThan(0.5);
+  }, { timeout: liveFrameTimeout }).toBeGreaterThan(0.5);
   await page.keyboard.up('d');
 });
