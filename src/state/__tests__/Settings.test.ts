@@ -100,4 +100,47 @@ describe('Settings persistence', () => {
     saveSettings(saved);
     expect(loadSettings()).toEqual(saved);
   });
+
+  it('ROGUEDESCENT-T21 a device that asks for less motion gets it on the first visit', () => {
+    installStorage();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+    }));
+    expect(loadSettings()).toEqual({ muted: false, music: true, reduceMotion: true });
+  });
+
+  it('ROGUEDESCENT-T21 the device decides when no usable value is saved', () => {
+    const store = installStorage();
+    const key = 'rogue-descent:settings';
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+
+    store.set(key, JSON.stringify({ muted: true, music: false }));
+    expect(loadSettings()).toEqual({ muted: true, music: false, reduceMotion: true });
+
+    store.set(key, JSON.stringify({ muted: true, music: false, reduceMotion: 'false' }));
+    expect(loadSettings()).toEqual({ muted: true, music: false, reduceMotion: true });
+
+    store.set(key, '{');
+    expect(loadSettings()).toEqual({ muted: false, music: true, reduceMotion: true });
+
+    installThrowingStorage();
+    expect(loadSettings()).toEqual({ muted: false, music: true, reduceMotion: true });
+  });
+
+  it('ROGUEDESCENT-T21 the saved choice wins over the device', () => {
+    installStorage();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    saveSettings({ muted: false, music: true, reduceMotion: false });
+    expect(loadSettings().reduceMotion).toBe(false);
+
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    saveSettings({ muted: false, music: true, reduceMotion: true });
+    expect(loadSettings().reduceMotion).toBe(true);
+  });
+
+  it('ROGUEDESCENT-T21 a device that does not ask starts with motion', () => {
+    installStorage();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    expect(loadSettings()).toEqual({ muted: false, music: true, reduceMotion: false });
+  });
 });
