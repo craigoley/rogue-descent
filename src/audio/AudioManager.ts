@@ -11,6 +11,8 @@
  *   dash   player.dashTimer 0->>0
  *   hit    enemy.flashTimer 0->>0           (CONTACT — seed-guarded)
  *   death  enemy.active true->false         (CONTACT — seed-guarded)
+ *   blocked    boss.blockedFlash increases
+ *   shieldDown boss.staggerTimer 0->>0
  *   warn   active boss/bruiser/ranged enemy enters telegraph
  *   hurt   player.hitFlashTimer 0->>0       (CONTACT — seed-guarded)
  *   dodge  player.dodgeFxTimer 0->>0
@@ -46,6 +48,7 @@ export interface AudioView {
     dodgeFxTimer: number;
   };
   enemies: ReadonlyArray<{ active: boolean; flashTimer: number; type: string; phase: string }>;
+  boss: { blockedFlash: number; staggerTimer: number } | null;
   projectiles: ReadonlyArray<{ active: boolean }>;
   pickups: ReadonlyArray<{ active: boolean; collected: boolean; kind: string }>;
   chests: ReadonlyArray<{ opened: boolean }>;
@@ -69,6 +72,8 @@ export class AudioManager {
   private prevDashTimer = 0;
   private prevHitFlash = 0;
   private prevDodgeFx = 0;
+  private prevBlockedFlash = 0;
+  private prevStaggerTimer = 0;
   private readonly prevEnemyActive: boolean[] = [];
   private readonly prevEnemyFlash: number[] = [];
   private readonly prevEnemyWindUp: boolean[] = [];
@@ -121,6 +126,10 @@ export class AudioManager {
           if (tune) this.sink.play(tune);
         }
       }
+      if (game.boss) {
+        if (game.boss.blockedFlash > this.prevBlockedFlash) this.sink.play('blocked');
+        if (rose(this.prevStaggerTimer, game.boss.staggerTimer)) this.sink.play('shieldDown');
+      }
     }
 
     if (fire) this.moments(game);
@@ -153,6 +162,8 @@ export class AudioManager {
     this.prevDashTimer = p.dashTimer;
     this.prevHitFlash = p.hitFlashTimer;
     this.prevDodgeFx = p.dodgeFxTimer;
+    this.prevBlockedFlash = game.boss?.blockedFlash ?? 0;
+    this.prevStaggerTimer = game.boss?.staggerTimer ?? 0;
     for (let i = 0; i < game.enemies.length; i++) {
       const e = game.enemies[i];
       this.prevEnemyActive[i] = e.active;

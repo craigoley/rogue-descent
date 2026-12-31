@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AudioManager, type AudioView } from '../AudioManager';
 import type { SfxSink, SfxTrigger } from '../AudioEngine';
-import { AUDIO, BOSS, ENEMY_TYPES, MAX_FRAME_DT } from '../../utils/constants';
+import { AUDIO, BOSS, ENEMY_COMMON, ENEMY_TYPES, MAX_FRAME_DT, SIM_DT } from '../../utils/constants';
 
 /** Records the triggers requested — asserts the DIFF logic, not the sound. */
 class MockSink implements SfxSink {
@@ -27,6 +27,7 @@ const view = (o: {
   enemyFlash?: number;
   enemyType?: string;
   enemyPhase?: string;
+  boss?: AudioView['boss'];
   projActive?: boolean;
   power?: boolean;
   health?: boolean;
@@ -47,6 +48,7 @@ const view = (o: {
     type: o.enemyType ?? 'chaser',
     phase: o.enemyPhase ?? 'chase',
   }],
+  boss: o.boss ?? null,
   projectiles: [{ active: o.projActive ?? false }],
   pickups: [
     { active: o.power ?? false, collected: o.tookPower ?? false, kind: 'crit' },
@@ -194,6 +196,60 @@ describe('AudioManager — enemy wind-up warnings', () => {
     expect(heard({ enemyType: 'boss' }, {
       seed: 2, depth: 2, enemyType: 'boss', enemyPhase: 'telegraph',
     })).toEqual(['stairs']);
+  });
+});
+
+describe('AudioManager — boss shield', () => {
+  const facingBoss = { enemyType: 'boss', boss: { blockedFlash: 0, staggerTimer: 0 } };
+  const blocked = { ...facingBoss, boss: { ...facingBoss.boss, blockedFlash: ENEMY_COMMON.flash - SIM_DT } };
+  const shieldDown = { ...facingBoss, boss: { ...facingBoss.boss, staggerTimer: BOSS.interrupt.staggerDuration } };
+
+  it('ROGUEDESCENT-T20 a stopped hit rings on the shield', () => {
+    expect(heard(facingBoss, blocked)).toEqual(['blocked']);
+  });
+
+  it('ROGUEDESCENT-T20 each stopped hit rings once', () => {
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, view(facingBoss));
+    const firstHit = view(blocked);
+    const fading = view({ ...blocked, boss: { ...blocked.boss, blockedFlash: blocked.boss.blockedFlash - 3 * SIM_DT } });
+
+    mgr.sync(firstHit);
+    mgr.sync(firstHit);
+    mgr.sync(fading);
+    expect(sink.calls).toEqual(['blocked']);
+
+    mgr.sync(firstHit);
+    mgr.sync(fading);
+    expect(sink.calls).toEqual(['blocked', 'blocked']);
+  });
+
+  it('ROGUEDESCENT-T20 the shield drops with a sound of its own', () => {
+    const windingUp = { ...facingBoss, enemyPhase: 'telegraph' };
+    const interrupted = { ...shieldDown, enemyPhase: 'recover', enemyFlash: ENEMY_COMMON.flash - SIM_DT };
+    expect(heard(windingUp, interrupted)).toEqual(['hit', 'shieldDown']);
+  });
+
+  it('ROGUEDESCENT-T20 a hit that hurts the boss sounds as before', () => {
+    expect(heard(facingBoss, { ...facingBoss, enemyFlash: ENEMY_COMMON.flash - SIM_DT })).toEqual(['hit']);
+  });
+
+  it('ROGUEDESCENT-T20 no shield sound while the sound is off', () => {
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, view(facingBoss));
+
+    mgr.setMuted(true);
+    mgr.sync(view(blocked));
+    mgr.sync(view(shieldDown));
+    expect(sink.calls).toEqual([]);
+
+    mgr.setMuted(false);
+    mgr.sync(view(shieldDown));
+    expect(sink.calls).toEqual([]);
+  });
+
+  it('ROGUEDESCENT-T20 a new floor brings no shield sound', () => {
+    expect(heard(shieldDown, { seed: 2, depth: 2, enemyActive: false })).toEqual(['stairs']);
   });
 });
 
