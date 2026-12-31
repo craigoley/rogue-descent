@@ -113,6 +113,10 @@ export interface Enemy {
   /** SHIELD WALL (Heat): >0 for a moment after a bolt was stopped, so the renderer
    *  brightens the plate and the audio plays 'blocked'. Cosmetic; reset on spawn. */
   blockTimer: number;
+  /** SHIELD WALL (Heat): how many bolts this slot has stopped, ever. It only goes up and
+   *  is NOT reset on spawn, so the audio hears every stopped bolt, even a second one
+   *  while blockTimer is still running (the timer is refreshed, not started). */
+  blocks: number;
 }
 
 export function createEnemyPool(): Enemy[] {
@@ -145,6 +149,7 @@ export function createEnemyPool(): Enemy[] {
     champion: false,
     fuse: 0,
     blockTimer: 0,
+    blocks: 0,
   }));
 }
 

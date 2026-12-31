@@ -308,6 +308,11 @@ describe('Shield Wall', () => {
       shoot(s);
       expect(e.health).toBe(full); // stopped
       expect(e.blockTimer).toBe(SHOT);
+      expect(e.blocks).toBe(1);
+      // a second bolt while the flash still runs is counted too (the audio hears it).
+      e.blockTimer = SHOT / 2;
+      shoot(s);
+      expect(e.blocks).toBe(2);
       expect(s.projectiles.every((p) => !p.active)).toBe(true);
       expect(s.particles.some((p) => p.active)).toBe(true); // the sparks
 

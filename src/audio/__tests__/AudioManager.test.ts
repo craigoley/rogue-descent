@@ -30,6 +30,7 @@ const view = (o: {
   enemyType?: string;
   enemyPhase?: string;
   enemyBlock?: number;
+  enemyBlocks?: number;
   boss?: AudioView['boss'];
   projActive?: boolean;
   power?: boolean;
@@ -52,6 +53,7 @@ const view = (o: {
     type: o.enemyType ?? 'chaser',
     phase: o.enemyPhase ?? 'chase',
     ...(o.enemyBlock === undefined ? {} : { blockTimer: o.enemyBlock }),
+    ...(o.enemyBlocks === undefined ? {} : { blocks: o.enemyBlocks }),
   }],
   boss: o.boss ?? null,
   projectiles: [{ active: o.projActive ?? false }],
@@ -302,6 +304,18 @@ describe('AudioManager — Shield Wall', () => {
     mgr.sync(view(stopped));
     mgr.sync(view(stopped));
     expect(sink.calls).toEqual(['blocked']);
+  });
+
+  it('ROGUEDESCENT-T33 a second bolt on a running shield flash is heard too', () => {
+    // two bolts of one volley, two ticks apart: the timer is refreshed from part-way down.
+    const first = { enemyBlock: ENEMY_COMMON.flash - 2 * SIM_DT, enemyBlocks: 1 };
+    const second = { enemyBlock: ENEMY_COMMON.flash, enemyBlocks: 2 };
+    expect(heard({ enemyBlock: 0, enemyBlocks: 0 }, first)).toEqual(['blocked']);
+    expect(heard(first, second)).toEqual(['blocked']);
+    // even when the timer has run lower again by the frame that sees the second bolt.
+    expect(heard(first, { enemyBlock: ENEMY_COMMON.flash - 3 * SIM_DT, enemyBlocks: 2 })).toEqual(['blocked']);
+    // a steady count with a timer that only runs down is silent.
+    expect(heard(first, { ...first, enemyBlock: ENEMY_COMMON.flash - 3 * SIM_DT })).toEqual([]);
   });
 });
 

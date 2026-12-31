@@ -138,6 +138,7 @@ export function updateProjectiles(state: GameState, dt: number): void {
       if (guards(e, state.config.heat)) {
         spawnParticles(state.particles, p.x, p.y, PARTICLE.hitCount, 0, -p.vx / spd, -p.vy / spd, PARTICLE.hitSpread);
         e.blockTimer = ENEMY_COMMON.flash;
+        e.blocks++;
         p.active = false;
         break;
       }
