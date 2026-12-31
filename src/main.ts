@@ -33,6 +33,7 @@ import { loadMeta, saveMeta, shouldOfferLean, shouldOfferHeat } from './state/Me
 import { DASH, MAX_FRAME_DT, SHAKE, SIM_DT, TUNING } from './utils/constants';
 import { dropPresses, simTime } from './utils/pause';
 import { PerfMeter, type FrameStats } from './utils/perfMeter';
+import { watchPicture } from './utils/pictureWatch';
 import { runSeeds } from './utils/runSeed';
 import { orStartupNotice } from './utils/startupNotice';
 
@@ -97,6 +98,7 @@ const settings: Settings = loadSettings();
 // --- Adapters & rendering (impure; read state) ----------------------------
 const controls = new Controls(app);
 const scene = orStartupNotice(app, () => new SceneManager(app));
+const pictureLost = watchPicture(app);
 const dungeon = new DungeonRenderer(scene.scene);
 scene.setTheme(dungeon.build(game));
 const entities = new EntityRenderer(scene.scene);
@@ -435,8 +437,8 @@ function frame(nowMs: number): void {
 
   // Step the sim in fixed slices; count steps for the debug readout.
   const menuOpen = settingsPanel.classList.contains('is-open') || unlocksOverlay.isOpen();
-  accumulator += simTime(dt, menuOpen);
-  if (menuOpen) dropPresses(controls.intent);
+  accumulator += simTime(dt, menuOpen || pictureLost());
+  if (menuOpen || pictureLost()) dropPresses(controls.intent);
   let steps = 0;
   while (accumulator >= SIM_DT) {
     update(game, controls.intent, SIM_DT);
@@ -470,18 +472,18 @@ function frame(nowMs: number): void {
   // Bloom auto-downgrade watchdog (keys off the always-on smoothed fps EMA) — runs
   // before render so a quality drop applies this frame.
   scene.tickBloom(fps, dt);
-  scene.render();
+  if (!pictureLost()) scene.render();
   hud.update(game, fps, steps, alpha, controls.intent, scene, controls, perfStats);
   summary.update(game);
   if (debug) {
     logEncounters();
-    validationFrame++; // advances the still-rendering canary the validation seam reads
+    if (!pictureLost()) validationFrame++; // advances the still-rendering canary the validation seam reads
   }
 
   // E2E readiness: flag the first painted frame so Playwright can wait on a
   // deterministic state instead of a sleep. In ?still mode, halt here (one frame
   // painted) so the WebGL canvas is frozen for a stable screenshot baseline.
-  if (!firstFramePainted) {
+  if (!firstFramePainted && !pictureLost()) {
     firstFramePainted = true;
     document.body.dataset.ready = '1';
     if (stillMode) return; // freeze on frame 1 — do not schedule the next frame
