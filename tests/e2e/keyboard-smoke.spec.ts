@@ -70,3 +70,31 @@ test('blind-keyboard live smoke: boots, input moves the player, no errors', asyn
   // No console errors / uncaught exceptions across the whole driven session.
   expect(errors, errors.join('\n')).toHaveLength(0);
 });
+
+test('ROGUEDESCENT-T12 the settings work from the keyboard', async ({ page }) => {
+  await page.goto('/?seed=12345');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15_000 });
+
+  const panel = page.locator('.hud-settings-panel');
+  const rows = panel.locator('.hud-settings-row');
+  const music = rows.nth(1);
+
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeVisible();
+  await expect(rows.first()).toBeFocused();
+  await expect(music).toHaveText('Music: On');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(music).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(music).toHaveText('Music: Off');
+  await page.keyboard.press('Space');
+  await expect(music).toHaveText('Music: On');
+
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(music).not.toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(panel).toBeHidden();
+  await expect(music).toHaveText('Music: On');
+});
