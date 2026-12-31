@@ -1,0 +1,140 @@
+- id: ROGUEDESCENT-T34
+  title: "The player can play a dungeon of the day and beat their best in it"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/DayRun.ts
+    - src/game/GameState.ts
+    - src/game/__tests__/day-run.test.ts
+    - src/state/DayBest.ts
+    - src/state/KeptRun.ts
+    - src/state/__tests__/dayBest.test.ts
+    - src/state/__tests__/keptRun.test.ts
+    - src/rendering/dayText.ts
+    - src/rendering/RunSummary.ts
+    - src/rendering/RunStartCard.ts
+    - src/rendering/__tests__/runSummary.test.ts
+    - src/audio/AudioManager.ts
+    - src/audio/__tests__/AudioManager.test.ts
+    - src/main.ts
+    - src/style.css
+  design: |
+    One seed a day, made from the date and the same for everyone. It is offered on the end screen and on the card CHOOSE YOUR LEAN, and it
+    can be tried as often as one likes. The device keeps the best result of the day. Opening the game still starts a normal run.
+    A. The run, in a new pure file src/game/DayRun.ts.
+    1. `dayOf(date: Date)` returns 'YYYY-MM-DD' from the local date of the device, with leading zeros. The caller passes the date in.
+    2. `daySeed(day)` returns `Math.imul(Number(day.replaceAll('-', '')), 0x9e3779b1) >>> 0`. The factor is odd, so no two days share a seed.
+    3. RunConfig in src/game/GameState.ts gets `day?: string`, the day of a day's run. The simulation never reads it.
+       `startDayRun(state, day)` calls startNewRun(state, daySeed(day), { ...BASE_RUN_CONFIG, day }). So no unlock, no lean and no Heat
+       applies: these change who fights, what drops and where an altar stands, and the dungeon would not be the same for everyone.
+    B. The result, in a new file src/state/DayBest.ts, built like src/state/Best.ts.
+    4. A result is { day, depth, kills, won }, kept under 'rogue-descent:day'. Only one day is kept. `recordDayResult(result)` keeps the
+       better of two results of the same day and replaces a result of another day. A won run is better than a lost one, then the
+       deeper floor, then more kills. `loadDayBest(day)` returns the result of that day or null. A damaged record reads as null. A save that
+       the storage refuses stays in memory, as in Best.ts. Neither function throws.
+    5. src/state/KeptRun.ts: when config.day is set, the record also holds `day` and `kills`, and bankKeptRun() passes them to
+       recordDayResult() with won: false. A record without them, or with damaged ones, still counts for the rest as today. The record of a
+       normal run gets no new field. RunProgress then needs kills, so add `kills: 0` where keptRun.test.ts writes out a run.
+    C. What the player sees. src/rendering/dayText.ts holds DAY_NAME = 'DUNGEON OF THE DAY' and `dayNote(best)`:
+       'Same for everyone' without a result, 'Best: floor 4, 63 kills' with one, and 'Best: won, 210 kills' after a win.
+    6. src/rendering/RunSummary.ts: a second button, class run-summary-day-btn, beside RESTART, with DAY_NAME and below it dayNote() for
+       today. The constructor gets a third argument, onDay, which the button calls. Both buttons stand in a div run-summary-buttons.
+       After a day's run, a line of class run-summary-day under the title says DAY_NAME and the day; after a normal run it is empty and
+       takes no room. Record the day's result before the note is written. Everything else is recorded as for any run.
+    7. The listener for Enter there takes every Enter today. When the day button has the focus, Enter calls onDay instead.
+    8. src/rendering/RunStartCard.ts: offer() gets a fourth, optional argument onDay. With it, the list ends in one more row,
+       DAY_NAME with its note. A press hides the card and calls onDay, and the lean stays as saved. It must be the last row: the
+       play script and a browser test find the others by their place. It answers only to `click`, like the other rows.
+    9. src/style.css: the two buttons side by side where they fit and one below the other on an upright phone. The day button is quieter
+       than RESTART, and its focus ring is visible. In a window below 640 px width, the last row of the card stays at the card's lower
+       edge (position: sticky, on an opaque ground), because the list is longer than the screen there.
+    D. The start, in src/main.ts.
+    10. `beginDay` calls dropPresses(controls.intent), then `startDayRun(game, dayOf(new Date()))`, then `builtSeed = -1`. It skips
+        the lean card and the Heat card. Two proofs read how it is handed over, so keep each unbroken on a line of its own:
+        `new RunSummary(app, () => beginRun(freshRunSeed()), beginDay)`, and `() => beginDay()` as the fourth argument of
+        runStartCard.offer(). Define beginDay above beginRun.
+        The last step matters. The loop builds a floor and places the camera only when game.seed differs from builtSeed. A player who dies
+        on floor 1 of the day and tries again gets the same seed, and the camera would stay where they died.
+    11. src/audio/AudioManager.ts has the same trap: it stays silent on a restart only because the seed changes. Otherwise each enemy that is
+        cleared away sounds like a kill. Stay silent also in the frame in which runOver or runWon goes back to false.
+    Look at it in a browser at 390 by 844, 844 by 390 and 960 by 600: the end screen after a normal run and after a day's run, and the card
+    with {"unlocked":["altar","armored-chaser","fireRate","freeze","riposte"]} under `rogue-descent:meta` in localStorage. Both buttons
+    must be in view on the end screen. Start the day by touch, by mouse and by keys, die on floor 1, and start it again.
+    INVARIANT restart-kept: RESTART, and Enter without the focus on the day button, start a normal run with a fresh seed.
+    INVARIANT normal-first-kept: opening the game starts a normal run.
+    INVARIANT normal-run-kept: a normal run changes no result of the day, and its kept record has the same fields.
+    INVARIANT earned-kept: a day's run counts for the deepest floor and the unlocks as every run does.
+  acceptance:
+    - claim: "Two players with the same date and different unlocks get the same rooms, enemies and chests."
+      proof: "unit test: ROGUEDESCENT-T34 the dungeon of the day is the same for everyone"
+    - claim: "The next day brings another dungeon."
+      proof: "unit test: ROGUEDESCENT-T34 each day has its own dungeon"
+    - claim: "On sixty days in a row, all eight floors of the day can be walked to the boss."
+      proof: "unit test: ROGUEDESCENT-T34 every floor of the day can be reached"
+    - claim: "The device keeps the best result of the day, and a worse one does not replace it."
+      proof: "unit test: ROGUEDESCENT-T34 the best result of the day is kept"
+    - claim: "A damaged result reads as none, and a refused save still counts until the page is closed."
+      proof: "unit test: ROGUEDESCENT-T34 the result of the day survives bad storage"
+    - claim: "A day's run that was left counts for its day on the next visit."
+      proof: "unit test: ROGUEDESCENT-T34 a day's run that was left still counts"
+    - claim: "The end screen starts the dungeon of the day by press and by key, and shows the best result of today."
+      proof: "unit test: ROGUEDESCENT-T34 the end screen offers the dungeon of the day"
+    - claim: "The card before a run offers the dungeon of the day in its last row."
+      proof: "unit test: ROGUEDESCENT-T34 the choice before a run offers the dungeon of the day"
+    - claim: "Starting again on the same floor makes no sound of a kill."
+      proof: "unit test: ROGUEDESCENT-T34 a new try at the same dungeon starts in silence"
+    - claim: "The running game starts the dungeon of the day."
+      proof: "grep: startDayRun(game in src/main.ts"
+    - claim: "The day button on the end screen is connected to that start."
+      proof: "grep: beginRun(freshRunSeed()), beginDay) in src/main.ts"
+    - claim: "The last row of the card before a run is connected to that start."
+      proof: "grep: () => beginDay() in src/main.ts"
+    - claim: "A new try at the same dungeon puts the camera back on the hero."
+      proof: "grep: builtSeed = -1 in src/main.ts"
+    - claim: "invariant:restart-kept RESTART and Enter start a normal run."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T34 restart still starts a normal run"
+    - claim: "invariant:normal-first-kept opening the game starts a normal run."
+      kind: guard
+      proof: "grep: if (!isE2EBoot) beginRun(game.seed) in src/main.ts"
+    - claim: "invariant:normal-run-kept a normal run leaves the result of the day alone."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T34 a normal run leaves the day alone"
+    - claim: "invariant:earned-kept a day's run counts for the deepest floor and the unlocks."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T34 a day's run counts like any other"
+  rationale: |
+    Roadmap goal 14 (proposed): a dungeon of the day. One seed a day, made from the date and the same for everyone, with the best result of
+    that day kept on the device. It needs no server, and the normal run stays the first thing a player gets.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: beside RESTART there is a second button, DUNGEON OF THE DAY. It leads to the dungeon that a friend plays
+    today as well, and it says "Best: floor 4, 63 kills". Until now nobody could try the same dungeon again or compare a run.
+    Found by reading the code, not by playing.
+    Settled by lookup: do earlier goals have work left? -> none found. Goals 9 to 12 were built by ROGUEDESCENT-T27 to ROGUEDESCENT-T32.
+    Goal 13 is ROGUEDESCENT-T33, open as pull request 274. Goal 14 is the last one on the page.
+    Settled by lookup: is this already filed or decided? -> no; only plan/roadmap.md names a dungeon of the day.
+    Settled by lookup: does one seed give one dungeon? -> yes for the same unlocks and Heat. loadFloor() makes rooms, enemies and chests from
+    seed and config, and nextFloorSeed() makes each next floor from the one before (src/game/GameState.ts). What drops also depends on
+    how one plays.
+    Settled by lookup: why no button in the settings? -> tests/e2e/hud-baselines.spec.ts compares the settings and the opening screen with
+    stored pictures, and the roadmap prefers a change that shows later in a run. The card opens before a run for every player who has
+    unlocked something, so a player who comes back each day need not die first.
+    Settled by lookup: may one try again? -> yes; the goal says the best result of the day, and that needs more than one try.
+    Settled by lookup: does it make the player stronger or reward grinding? -> no; the day's run uses the base game and gives nothing extra.
+    Settled by lookup: does a run stay winnable? -> no rule of a fight changes, and the floors come from the generator of every other run. A
+    test walks through sixty days.
+    Settled by lookup: what breaks on the same seed twice? -> the camera and the sounds, as the design says. The walls are the same, and
+    the map reads its rooms anew each frame (src/rendering/Minimap.ts).
+    Settled by lookup: which existing tests change? -> keptRun.test.ts writes out a run without kills, and the build type-checks it. In
+    runSummary.test.ts, setup() passes the new argument. AudioManager.test.ts gets a new test. No expectation in them changes.
+    Settled by lookup: does the play script still work? -> yes; e2e/play/rogue-descent.play.ts presses .run-summary-restart and the first
+    or second row of the card, and all three stay.
+    Settled by lookup: does open work touch these files? -> pull request 274 changes other lines of src/style.css, AudioManager.ts and
+    AudioManager.test.ts. This task does not need it.
