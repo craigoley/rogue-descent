@@ -144,3 +144,32 @@ test('ROGUEDESCENT-T17 the choice before a run works from the keyboard', async (
   }, { timeout: liveFrameTimeout }).toBeGreaterThan(0.5);
   await page.keyboard.up('d');
 });
+
+test('ROGUEDESCENT-T23 leaving the game opens the settings and the fight waits', async ({ page }) => {
+  test.setTimeout(90_000); // The paused loop keeps rendering in software.
+  const liveFrameTimeout = 20_000;
+  await page.setViewportSize({ width: 640, height: 540 });
+  await page.goto('/?debug=1&seed=12345');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15_000 });
+
+  const panel = page.locator('.hud-settings-panel');
+  await expect(panel).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.hud-settings-row:focus')).toHaveCount(0);
+
+  type Snapshot = { frame: number; player: { x: number; y: number } };
+  const read = () => page.evaluate(() => (window as Window & { __validation: () => Snapshot }).__validation());
+  const paused = await read();
+  await page.keyboard.down('d');
+  const heldAt = (await read()).frame;
+  await expect.poll(async () => (await read()).frame, { timeout: liveFrameTimeout }).toBeGreaterThanOrEqual(heldAt + 3);
+  expect((await read()).player).toEqual(paused.player);
+  await page.keyboard.up('d');
+
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await page.keyboard.down('d');
+  await expect.poll(async () => (await read()).player.x, { timeout: liveFrameTimeout }).not.toBe(paused.player.x);
+  await page.keyboard.up('d');
+});

@@ -33,7 +33,7 @@ import { loadSettings, saveSettings, type Settings } from './state/Settings';
 import { loadMeta, saveMeta, shouldOfferLean, shouldOfferHeat } from './state/Meta';
 import { bankKeptRun, createRunKeeper } from './state/KeptRun';
 import { DASH, MAX_FRAME_DT, SHAKE, SIM_DT, TUNING } from './utils/constants';
-import { dropPresses, simTime } from './utils/pause';
+import { dropPresses, simTime, whenPlayerLeaves } from './utils/pause';
 import { PerfMeter, type FrameStats } from './utils/perfMeter';
 import { watchPicture } from './utils/pictureWatch';
 import { runSeeds } from './utils/runSeed';
@@ -312,6 +312,13 @@ const openSettings = (): void => {
   settingsPanel.classList.add('is-open');
   settingsBtn.classList.add('is-open');
 };
+const pauseRun = (): void => {
+  if (settingsPanel.classList.contains('is-open') || unlocksOverlay.isOpen()) return;
+  if (game.runOver || game.runWon || openChoice()) return;
+  openSettings();
+};
+whenPlayerLeaves(pauseRun);
+
 const settingsOutsidePresses = new Set<number>();
 const closeSettings = (): void => {
   dropPresses(controls.intent);

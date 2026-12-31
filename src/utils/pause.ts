@@ -8,3 +8,10 @@ export function dropPresses(intent: InputIntent): void {
   intent.dash = false;
   intent.melee = false;
 }
+
+export function whenPlayerLeaves(leave: () => void): void {
+  window.addEventListener('blur', leave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) leave();
+  });
+}
