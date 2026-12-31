@@ -118,6 +118,20 @@ export function heatTotal(h: HeatConfig): number {
   return total;
 }
 
+/** SHIELD WALL: does this enemy stop a player's bolt right now? True only with the option
+ *  on, for the chaser / armored / bruiser, while it WALKS (phase 'chase'): open through its
+ *  wind-up, blow and pause, and never while lit (Short Fuse) or stunned. The boss and the
+ *  ranged / swarmer / boss-add kinds never guard. Structural types: this file imports no
+ *  game module, so Projectile.ts can use it without an import cycle. */
+export function guards(
+  e: { type: string; phase: string; fuse: number; stunTimer: number },
+  heat: Pick<HeatConfig, 'shieldWall'>,
+): boolean {
+  if (heat.shieldWall <= 0) return false;
+  if (e.type !== 'chaser' && e.type !== 'armored' && e.type !== 'bruiser') return false;
+  return e.phase === 'chase' && e.fuse <= 0 && e.stunTimer <= 0;
+}
+
 /** Per-enemy STAT multipliers from a HeatConfig (applied at spawn, ON TOP of the depth
  *  curve). All 1.0 at NO_HEAT → identity. Enemy-only — never the player. */
 export interface HeatStatMults {

@@ -22,7 +22,11 @@ import { resolveX, resolveY } from './Collision';
 import { damageEnemy, damagePlayer } from './Combat';
 import { fireEnemyProjectile } from './EnemyProjectile';
 import { damageMultForDepth, healthMultForDepth, speedMultForDepth } from './Difficulty';
-import { NO_HEAT_MULTS, heatStatMults, type HeatConfig, type HeatStatMults } from './Heat';
+import { NO_HEAT_MULTS, heatStatMults, type HeatStatMults } from './Heat';
+
+// SHIELD WALL's rule lives in Heat.ts (no game imports there, so Projectile.ts can use it
+// without an import cycle through this file); it is exported from here too.
+export { guards } from './Heat';
 import { spawnParticles } from './Particle';
 import { updateBoss } from './Boss';
 import type { GameState } from './GameState';
@@ -199,16 +203,6 @@ export function spawnEnemy(
     return true;
   }
   return false;
-}
-
-/** SHIELD WALL (Heat): does this enemy stop a player's bolt right now? True only with the
- *  option on, for the chaser / armored / bruiser, while it WALKS (phase 'chase'): open
- *  through its wind-up, blow and pause, and never while lit or stunned. The boss and the
- *  ranged / swarmer / boss-add kinds never guard. */
-export function guards(e: Enemy, heat: HeatConfig): boolean {
-  if (heat.shieldWall <= 0) return false;
-  if (e.type !== 'chaser' && e.type !== 'armored' && e.type !== 'bruiser') return false;
-  return e.phase === 'chase' && e.fuse <= 0 && e.stunTimer <= 0;
 }
 
 /** SHORT FUSE (Heat): the kinds that light up (not the boss or its helpers). */

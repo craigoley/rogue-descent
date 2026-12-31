@@ -10,7 +10,7 @@
 import { ENEMY_COMMON, ENEMY_TYPES, PARTICLE, PIERCE_LEVELS, POOL, RANGED, RANGED_LEVELS, TUNING } from '../utils/constants';
 import { isSolid } from './Room';
 import { damageEnemy } from './Combat';
-import { guards } from './Enemy';
+import { guards } from './Heat';
 import { spawnParticles } from './Particle';
 import type { GameState } from './GameState';
 
