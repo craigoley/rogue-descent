@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { updateEncounterEntry, updateEncounterResolve } from '../../game/Encounter';
+import { createGameState, regenerate } from '../../game/GameState';
 import { AudioManager, type AudioView } from '../AudioManager';
 import type { SfxSink, SfxTrigger } from '../AudioEngine';
-import { AUDIO, BOSS, ENEMY_COMMON, ENEMY_TYPES, MAX_FRAME_DT, SIM_DT } from '../../utils/constants';
+import { AUDIO, BOSS, ENEMY_COMMON, ENEMY_TYPES, MAX_FRAME_DT, ROOM_KINDS, SIM_DT } from '../../utils/constants';
 
 /** Records the triggers requested — asserts the DIFF logic, not the sound. */
 class MockSink implements SfxSink {
@@ -36,6 +38,7 @@ const view = (o: {
   opened?: boolean;
   phase?: string;
   room?: number;
+  wavesCome?: number;
   over?: boolean;
   won?: boolean;
   depth?: number;
@@ -55,7 +58,7 @@ const view = (o: {
     { active: o.health ?? false, collected: o.tookHealth ?? false, kind: 'health' },
   ],
   chests: [{ opened: o.opened ?? false }],
-  rooms: [{ phase: o.phase ?? 'idle' }, { phase: 'idle' }],
+  rooms: [{ phase: o.phase ?? 'idle', wavesCome: o.wavesCome ?? 0 }, { phase: 'idle', wavesCome: 0 }],
   activeRoom: o.room ?? -1,
   bossRoom: 1,
   runOver: o.over ?? false,
@@ -130,6 +133,68 @@ describe('AudioManager — moments', () => {
   it('a new floor plays the stairs and nothing else; a new run plays nothing', () => {
     expect(heard({ power: true, room: 0, phase: 'cleared' }, { seed: 2, depth: 2 })).toEqual(['stairs']);
     expect(heard({ depth: 4, over: true, power: true }, { seed: 2 })).toEqual([]);
+  });
+});
+
+describe('AudioManager — ambush waves', () => {
+  const ambushRoom = { room: 0, phase: 'active', depth: ROOM_KINDS.thirdWaveFromDepth };
+
+  it('ROGUEDESCENT-T25 each wave of an ambush is heard once', () => {
+    const game = createGameState();
+    game.run.depth = ROOM_KINDS.thirdWaveFromDepth;
+    regenerate(game, 777);
+    const room = game.rooms.findIndex((enc) => enc.kind === 'ambush');
+    const { x, y, w, h } = game.rooms[room].rect;
+    game.player.x = (x + w / 2) * game.room.tileSize;
+    game.player.y = (y + h / 2) * game.room.tileSize;
+    updateEncounterEntry(game);
+    expect(game.activeRoom).toBe(room);
+
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, game);
+    for (const wave of [1, 2]) {
+      for (const enemy of game.enemies.filter((e) => e.active).slice(ROOM_KINDS.waveWhenLeft)) enemy.active = false;
+      updateEncounterResolve(game);
+      expect(game.rooms[room].wavesCome).toBe(wave);
+      mgr.sync(game);
+      mgr.sync(game);
+      expect(sink.calls.filter((cue) => cue === 'ambush')).toHaveLength(wave);
+    }
+  });
+
+  it('ROGUEDESCENT-T25 the ambush is heard before it moves', () => {
+    const tune = AUDIO.tunes.ambush;
+    const lastNote = Math.max(...tune.notes.map(([, start]) => start));
+    expect(MAX_FRAME_DT + lastNote + tune.decay + AUDIO.voiceStopPad).toBeLessThan(ROOM_KINDS.waveArrive);
+  });
+
+  it('ROGUEDESCENT-T25 coming back to the room is no new ambush', () => {
+    const leftRoom = { depth: ambushRoom.depth, wavesCome: 1 };
+    expect(heard(leftRoom, { ...ambushRoom, wavesCome: 1 })).toEqual(['seal']);
+  });
+
+  it('ROGUEDESCENT-T25 the doors do not give the ambush away', () => {
+    expect(heard({ depth: ambushRoom.depth }, ambushRoom)).toEqual(['seal']);
+  });
+
+  it('ROGUEDESCENT-T25 no ambush sound while the sound is off', () => {
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, view(ambushRoom));
+    const firstWave = view({ ...ambushRoom, wavesCome: 1 });
+
+    mgr.setMuted(true);
+    mgr.sync(firstWave);
+    expect(sink.calls).toEqual([]);
+
+    mgr.setMuted(false);
+    mgr.sync(firstWave);
+    expect(sink.calls).toEqual([]);
+    mgr.sync(view({ ...ambushRoom, wavesCome: 2 }));
+    expect(sink.calls).toEqual(['ambush']);
+  });
+
+  it('ROGUEDESCENT-T25 a new floor brings no ambush sound', () => {
+    expect(heard({ ...ambushRoom, wavesCome: 1 }, { seed: 2, depth: ambushRoom.depth + 1 })).toEqual(['stairs']);
   });
 });
 
