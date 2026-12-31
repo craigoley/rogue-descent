@@ -12,7 +12,6 @@
  */
 
 import type { GameState } from '../game/GameState';
-import type { BossGimmick } from '../game/Boss';
 import type { RoomEncounter } from '../game/Encounter';
 import { isoRotate, type InputIntent } from '../game/Input';
 import { isSolid } from '../game/Room';
@@ -30,6 +29,7 @@ import type { SceneManager } from './SceneManager';
 import { Minimap } from './Minimap';
 import type { RoomKind } from '../game/RoomKinds';
 import { PickupInfo } from './PickupInfo';
+import { BOSS_NAME } from './foeText';
 import { themeForDepth } from './floorTheme';
 import { nearestLiveEnemyInRoom } from './softlock';
 import { playerRoomIndex } from '../game/Encounter';
@@ -73,14 +73,6 @@ function setChipLevel(c: LevelChip, level: number, now: number, reduceMotion: bo
   c.chip.classList.toggle('is-flaring-scale', flaring && !reduceMotion); // the pop (motion — gated)
   for (let i = 0; i < c.pips.length; i++) c.pips[i].classList.toggle('is-filled', i < level);
 }
-
-/** The name of each boss, by its fight. The first floors add how to hurt it. */
-const BOSS_NAME: Record<BossGimmick, string> = {
-  positioning: 'THE GATEKEEPER',
-  adds: 'THE BONE CALLER',
-  knockback: 'THE HEADSMAN',
-  final: 'THE LAST KING',
-};
 
 /** One word when a room is not a plain fight. An ambush says it when it springs. */
 const ROOM_CALL: Record<RoomKind, string> = {

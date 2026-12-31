@@ -771,7 +771,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 12px;
   padding: 24px;
   /* Near-opaque full-bleed scrim (z-index above ALL HUD + canvas) so nothing —
      player figure, AIM ring, DASH/MELEE, minimap, top bars — shows through; the
@@ -791,6 +791,18 @@ body {
   font-weight: 700;
   letter-spacing: 0.18em;
   text-shadow: 0 0 16px currentColor;
+}
+
+.run-summary-cause {
+  font-size: clamp(16px, 4.5vw, 20px);
+  font-weight: 700;
+}
+
+.run-summary-tip {
+  max-width: 44ch;
+  font-size: 14px;
+  line-height: 1.4;
+  opacity: 0.8;
 }
 
 /* VICTORY variant (W=8 climax) — the win-only flourish: a bigger, brighter title bloom +
@@ -829,6 +841,29 @@ body {
 .run-summary-value {
   font-weight: 700;
   color: #fff;
+}
+
+.run-summary-powers {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 520px;
+}
+
+.run-summary-power {
+  padding: 3px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.run-summary-cause:empty,
+.run-summary-tip:empty,
+.run-summary-powers:empty,
+.run-summary-best:empty {
+  display: none;
 }
 
 .run-summary-best {
@@ -1298,6 +1333,39 @@ body {
 
 /* A phone on its side: smaller arrival words, pickup cards one above the other. */
 @media (max-width: 960px) and (max-height: 500px) {
+  .run-summary {
+    gap: 8px;
+    padding: 12px 24px;
+  }
+  .run-summary-title {
+    font-size: 26px;
+  }
+  .run-summary-cause {
+    font-size: 16px;
+  }
+  .run-summary-tip {
+    max-width: 60ch;
+  }
+  .run-summary-stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px 20px;
+    font-size: 14px;
+  }
+  .run-summary-powers {
+    gap: 4px;
+    max-width: 100%;
+  }
+  .run-summary-power {
+    padding: 2px 5px;
+    font-size: 11px;
+  }
+  .run-summary-best {
+    font-size: 14px;
+  }
+  .run-summary-restart {
+    margin-top: 0;
+  }
   .hud-arrival {
     gap: 6px;
   }

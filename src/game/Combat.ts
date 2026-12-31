@@ -16,6 +16,7 @@ import type { Enemy } from './Enemy';
 import { playerMaxHealth, type PlayerState } from './Player';
 import type { GameState } from './GameState';
 import type { Vec2 } from '../utils/math';
+import type { EnemyType } from '../utils/constants';
 
 /** The KIND of a damageEnemy call — the synergy arc's hit taxonomy (replaces the old
  *  isDirect boolean, which couldn't express chain's "ignite + count as a kill, but do
@@ -261,10 +262,12 @@ export function applyKnockback(enemy: Enemy, dirX: number, dirY: number, force: 
   enemy.kbVy += dirY * kb;
 }
 
+export type HitSource = Exclude<EnemyType, 'boss'> | 'slam' | 'cleave';
+
 /** Apply damage to the player unless invulnerable (dash i-frames or post-hit
  *  i-frames). Triggers flash, brief i-frames and a screen shake. Death itself
  *  is detected by GameState.update (health <= 0). */
-export function damagePlayer(player: PlayerState, amount: number, state: GameState): void {
+export function damagePlayer(player: PlayerState, amount: number, state: GameState, by: HitSource | null = null): void {
   // Dash i-frames negate the hit — and, unlike the silent post-hit window, this
   // is the DODGE: reward it so the player SEES they pulled it off. Damage is
   // still fully negated (logic unchanged); only feedback is added.
@@ -277,6 +280,7 @@ export function damagePlayer(player: PlayerState, amount: number, state: GameSta
     return;
   }
   if (player.hitInvulnTimer > 0) return; // post-hit i-frames: silent
+  state.run.lastHitBy = by;
   // DAMAGE-REDUCTION defensive track: cut the incoming hit by drPerLevel × level (linear,
   // max 24% at tier III). `amount` already carries Heat's spawn-time damage scaling, so this
   // mitigates the Heat-boosted hit — the natural order, no special-casing.

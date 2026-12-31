@@ -105,7 +105,7 @@ export function updateEnemyProjectiles(state: GameState, dt: number): void {
       const dx = player.x - p.x;
       const dy = player.y - p.y;
       if (dx * dx + dy * dy <= r2) {
-        damagePlayer(player, p.damage, state);
+        damagePlayer(player, p.damage, state, 'ranged');
         p.active = false;
       }
     }
