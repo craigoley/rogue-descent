@@ -4,7 +4,7 @@ import { altarDeal } from '../Altar';
 import { generateDungeon } from '../Dungeon';
 import { rollAndSpawnDrop } from '../Encounter';
 import { BASE_RUN_CONFIG, createGameState, startNewRun, update, type GameState } from '../GameState';
-import { currentPowerupLevel } from '../Pickup';
+import { currentPowerupLevel, isLeanableKind } from '../Pickup';
 import { idle, intent, placeInRoom, runFrames } from './l1-harness';
 
 const holdFrames = Math.ceil(ALTAR.holdSec / SIM_DT);
@@ -144,6 +144,16 @@ it('ROGUEDESCENT-T32 the altar offers an unlocked power the player lacks', () =>
       'burn', 'chain', 'crit', ...unlocks, 'knockback', 'lifesteal', 'melee', 'pierce', 'ranged',
     ]);
     expect(altarDeal(state)).toEqual(unlocks.length ? { give: 'pierce', get: 'freeze', level: 2 } : null);
+  }
+});
+
+it('ROGUEDESCENT-T32 the altar offers exactly the powers a run may find', () => {
+  const traded = ['melee', 'ranged', 'pierce', 'knockback', 'lifesteal', 'burn', 'chain', 'crit', 'freeze', 'fireRate'];
+  for (const unlocks of [[], ['freeze'], ['fireRate'], ['freeze', 'fireRate']]) {
+    const state = altarFloor(...unlocks);
+    expect(state.altar.offers.slice().sort()).toEqual(
+      traded.filter((kind) => isLeanableKind(kind, state.config.unlocked)).sort(),
+    );
   }
 });
 

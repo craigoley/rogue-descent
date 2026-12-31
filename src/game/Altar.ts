@@ -1,10 +1,23 @@
 import { ALTAR, PALETTE } from '../utils/constants';
 import { createRng } from '../utils/rng';
 import type { Floor } from './Dungeon';
-import type { GameState } from './GameState';
-import { spawnParticles } from './Particle';
-import { isLeanableKind, type PickupKind } from './Pickup';
+import { spawnParticles, type Particle } from './Particle';
 import type { PlayerState } from './Player';
+
+/** The slice of GameState the altar reads. Declared here, not imported, so this file
+ *  stays out of the GameState <-> Pickup import cycles; GameState satisfies it. */
+export interface AltarHost {
+  altar: Altar;
+  player: PlayerState;
+  particles: Particle[];
+  rooms: readonly { kind: string; phase: string }[];
+  run: { depth: number };
+  config: { unlocked: ReadonlySet<string> };
+}
+
+// Powers a run can hold from the start; the rest enter a run only once unlocked. This
+// mirrors Pickup's LOCKABLE_KINDS for these ten kinds (a test pins it to isLeanableKind).
+const LOCKABLE_POWERS: ReadonlySet<string> = new Set(['freeze', 'fireRate']);
 
 // Order breaks ties when the player holds two powers at the same level.
 const POWER_LEVEL = {
@@ -18,8 +31,8 @@ const POWER_LEVEL = {
   crit: 'critLevel',
   freeze: 'freezeLevel',
   fireRate: 'fireRateLevel',
-} as const satisfies Partial<Record<PickupKind, keyof PlayerState>>;
-type AltarPower = keyof typeof POWER_LEVEL;
+} as const satisfies Record<string, keyof PlayerState>;
+export type AltarPower = keyof typeof POWER_LEVEL;
 const POWERS = Object.keys(POWER_LEVEL) as AltarPower[];
 
 export interface Altar {
@@ -40,7 +53,7 @@ export interface AltarDeal {
 
 const dealScratch: AltarDeal = { give: 'melee', get: 'ranged', level: 0 };
 
-export function placeAltar(state: GameState, floor: Floor, seed: number): void {
+export function placeAltar(state: AltarHost, floor: Floor, seed: number): void {
   const altar = state.altar;
   altar.x = altar.y = 0;
   altar.roomIndex = -1;
@@ -64,7 +77,7 @@ export function placeAltar(state: GameState, floor: Floor, seed: number): void {
   altar.y = (rect.y + rect.h / 2) * floor.room.tileSize;
 
   const offers = altar.offers;
-  for (const kind of POWERS) if (isLeanableKind(kind, unlocked)) offers.push(kind);
+  for (const kind of POWERS) if (!LOCKABLE_POWERS.has(kind) || unlocked.has(kind)) offers.push(kind);
   for (let i = offers.length - 1; i > 0; i--) {
     const j = rng.int(0, i);
     const kind = offers[i];
@@ -74,7 +87,7 @@ export function placeAltar(state: GameState, floor: Floor, seed: number): void {
 }
 
 /** Read the current deal. Frame callers supply a reusable output object. */
-export function altarDeal(state: GameState, out?: AltarDeal): AltarDeal | null {
+export function altarDeal(state: AltarHost, out?: AltarDeal): AltarDeal | null {
   const { altar, player } = state;
   if (altar.roomIndex < 0 || altar.got !== null) return null;
   let give: AltarPower | null = null;
@@ -99,7 +112,7 @@ export function altarDeal(state: GameState, out?: AltarDeal): AltarDeal | null {
   return null;
 }
 
-export function updateAltar(state: GameState, dt: number): void {
+export function updateAltar(state: AltarHost, dt: number): void {
   const { altar, player } = state;
   if (state.rooms[altar.roomIndex]?.phase !== 'cleared' || altar.got !== null) return;
 
