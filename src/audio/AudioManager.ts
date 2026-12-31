@@ -17,6 +17,7 @@
  *   hurt   player.hitFlashTimer 0->>0       (CONTACT — seed-guarded)
  *   dodge  player.dodgeFxTimer 0->>0
  *   seal   activeRoom -1->a room            (boss for the boss room)
+ *   ambush wavesCome increases in the same active room
  *   clear  activeRoom a room->-1, and that room is cleared
  *   chest  chest.opened false->true
  *   power  pickup.active true->false        (heal for health)
@@ -52,7 +53,7 @@ export interface AudioView {
   projectiles: ReadonlyArray<{ active: boolean }>;
   pickups: ReadonlyArray<{ active: boolean; collected: boolean; kind: string }>;
   chests: ReadonlyArray<{ opened: boolean }>;
-  rooms: ReadonlyArray<{ phase: string }>;
+  rooms: ReadonlyArray<{ phase: string; wavesCome: number }>;
   activeRoom: number;
   bossRoom: number;
   runOver: boolean;
@@ -81,6 +82,7 @@ export class AudioManager {
   private readonly prevPickup: boolean[] = [];
   private readonly prevOpened: boolean[] = [];
   private prevRoom = -1;
+  private prevWaves = 0;
   private prevDepth = 1;
   private prevOver = false;
   private prevWon = false;
@@ -139,11 +141,13 @@ export class AudioManager {
     this.prevSeed = game.seed;
   }
 
-  /** The moments between blows: doors, chests, powers, the end of a run. */
+  /** Room events, chests, powers, and the end of a run. */
   private moments(game: AudioView): void {
     if (game.runOver && !this.prevOver) this.sink.play('lose');
     if (game.runWon && !this.prevWon) this.sink.play('win');
     if (this.prevRoom < 0 && game.activeRoom >= 0) this.sink.play(game.activeRoom === game.bossRoom ? 'boss' : 'seal');
+    const room = game.rooms[game.activeRoom];
+    if (room && game.activeRoom === this.prevRoom && room.wavesCome > this.prevWaves) this.sink.play('ambush');
     if (this.prevRoom >= 0 && game.activeRoom < 0 && game.rooms[this.prevRoom]?.phase === 'cleared') this.sink.play('clear');
     for (let i = 0; i < game.chests.length; i++) {
       if (!this.prevOpened[i] && game.chests[i].opened) this.sink.play('chest');
@@ -176,6 +180,7 @@ export class AudioManager {
     for (let i = 0; i < game.pickups.length; i++) this.prevPickup[i] = game.pickups[i].active;
     for (let i = 0; i < game.chests.length; i++) this.prevOpened[i] = game.chests[i].opened;
     this.prevRoom = game.activeRoom;
+    this.prevWaves = game.rooms[game.activeRoom]?.wavesCome ?? 0;
     this.prevDepth = game.run.depth;
     this.prevOver = game.runOver;
     this.prevWon = game.runWon;
