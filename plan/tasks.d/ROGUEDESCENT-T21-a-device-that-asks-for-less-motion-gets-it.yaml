@@ -1,0 +1,61 @@
+- id: ROGUEDESCENT-T21
+  title: "A device set to less motion starts the game with Reduce Motion on"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/state/Settings.ts
+    - src/state/__tests__/Settings.test.ts
+  design: |
+    loadSettings() in src/state/Settings.ts falls back to `reduceMotion: false`. Phones and computers have a switch of their own for
+    less motion, and a browser passes it on as the media query `(prefers-reduced-motion: reduce)`. The game does not ask.
+    1. In src/state/Settings.ts, add a function that is not exported, `defaults(): Settings`. It returns a copy of DEFAULT_SETTINGS
+       with `reduceMotion` true when the device asks for less motion. Ask with
+       `typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches`. The unit tests run in Node, where
+       matchMedia is missing, and the answer there is false.
+    2. loadSettings() uses defaults() in the three places where it uses DEFAULT_SETTINGS for reduceMotion now: nothing saved, a value
+       that is missing or of the wrong type, and storage that throws. A saved boolean wins, whatever the device says.
+    3. DEFAULT_SETTINGS stays as it is. src/main.ts needs no change: it loads the settings once and hands the value to the camera
+       shake, the HUD, the enemies and the dungeon, and the row in the settings shows it.
+    4. Say in the comment at `reduceMotion` where its first value comes from.
+    5. Add the new tests to Settings.test.ts, with vi.stubGlobal('matchMedia', ...) as a stand-in. Change no test that is there.
+    A change of the device's switch counts from the next visit on, as long as the player has saved no setting. Do not listen for it.
+    INVARIANT own-choice-wins: a Reduce Motion that the player saved stays as saved, on or off.
+    INVARIANT plain-default-kept: on a device that does not ask for less motion, the game starts with Reduce Motion off.
+  acceptance:
+    - claim: "With nothing saved, a device that asks for less motion starts with Reduce Motion on, and the sound and the music on."
+      proof: "unit test: ROGUEDESCENT-T21 a device that asks for less motion gets it on the first visit"
+    - claim: "The device is asked too when the saved value is missing or damaged, or the storage is blocked."
+      proof: "unit test: ROGUEDESCENT-T21 the device decides when no usable value is saved"
+    - claim: "invariant:own-choice-wins a saved choice stays, also when the device asks for less motion."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T21 the saved choice wins over the device"
+    - claim: "invariant:plain-default-kept a device that does not ask starts with Reduce Motion off."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T21 a device that does not ask starts with motion"
+  rationale: |
+    Roadmap goal 6 (decided): it feels good to hit and to dodge, and less motion means less of it.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: someone who told their phone that motion makes them ill opens the game, and the camera does not shake at
+    the first blow. The settings show Reduce Motion: On, and they can turn it off. Today the camera shakes until they find that row
+    behind the gear, although the device had already said it.
+    Found by reading the code, not by playing.
+    Settled by lookup: does anything ask the device today? -> no; nothing in src/ or index.html names prefers-reduced-motion.
+    Settled by lookup: which devices have the switch? -> iOS, Android 9 and later, macOS, Windows and the common Linux desktops
+    (https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion).
+    Settled by lookup: does camera shake matter here? -> yes; Microsoft's guideline names it among the movements that can make players
+    ill, and asks games to avoid it or let players turn it off
+    (https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117).
+    Settled by lookup: what happens to a player who saved any setting before? -> nothing changes; saveSettings() writes all three
+    values, so their saved Reduce Motion counts as their choice.
+    Settled by lookup: does an existing test or picture change? -> no; the tests in Settings.test.ts have no matchMedia, and Playwright
+    starts its browser with 'no-preference' unless a test asks for something else, which none does
+    (https://playwright.dev/docs/api/class-testoptions). Settings.test.ts is listed because the new tests go there.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T4 repairs damaged settings and T12 opens them to the keyboard
+    (plan/tasks.d/).
+    Settled by lookup: does it meet ROGUEDESCENT-T20? -> no; the two tasks share no file, so they can be built at the same time.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name src/state/.

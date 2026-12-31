@@ -1,0 +1,81 @@
+- id: ROGUEDESCENT-T20
+  title: "The player hears when the boss's shield stops a hit and when it drops"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/audio/AudioManager.ts
+    - src/audio/__tests__/AudioManager.test.ts
+    - src/utils/constants.ts
+  design: |
+    A hit on the boss's armored side does no damage. damageEnemy() in src/game/Combat.ts then sets `boss.blockedFlash` and leaves
+    `flashTimer` alone, so the picture flashes and AudioManager, which listens to `flashTimer`, plays nothing. When the player breaks
+    the boss's big wind-up, updateBoss() sets `boss.staggerTimer`: for 1.2 seconds every side can be hurt. That is silent too.
+    1. In src/utils/constants.ts, add two short tunes to AUDIO.tunes. SfxTrigger and AudioEngine.play() take a new tune by its name,
+       so src/audio/AudioEngine.ts needs no change.
+       - `blocked`: a short, dull ring of metal, for example 1250 Hz triangle, two notes a semitone apart at the same start, decay
+         about 0.07. It can come several times in a second, so its gain stays at or below that of `boltSoon`, 0.09.
+       - `shieldDown`: something heavy breaks, for example 392 Hz sawtooth, low-pass 1400, falling notes at semitones 0, -5 and -12
+         within 0.15 seconds. Louder than `blocked`, not louder than `boss`. Falling, because the rising tunes are the warnings.
+       Choose the final values by ear.
+    2. In src/audio/AudioManager.ts, AudioView gets `boss: { blockedFlash: number; staggerTimer: number } | null`. The real GameState
+       has it already. Keep the last value of both in two number fields that snapshot() fills, 0 when there is no boss.
+       In sync(), inside the block that `fire` guards:
+       - play `blocked` when blockedFlash is greater than in the last frame. Greater, and not only up from zero, so that a second hit
+         that lands before the flash is over is heard as well.
+       - play `shieldDown` when staggerTimer goes from 0 to more than 0, with rose().
+       Make no object per frame. Add both edges to the list in the comment at the top of the file.
+    3. In AudioManager.test.ts the view() helper gives `boss: null` unless a test asks for one. The tests that are there keep their
+       expected values. Add the new tests to this file.
+    Change nothing in src/game/ or src/rendering/.
+    INVARIANT landed-hit-kept: a hit that hurts the boss sounds as before, without the ring of the shield.
+    INVARIANT mute-stays: with the sound off, the shield is silent.
+    INVARIANT new-floor-stays-quiet: a change of floor plays the stairs and nothing of the shield.
+  acceptance:
+    - claim: "A hit that the shield stops plays its own sound, and not the sound of a hit."
+      proof: "unit test: ROGUEDESCENT-T20 a stopped hit rings on the shield"
+    - claim: "Each stopped hit is heard once, also when the next one comes before the flash is over."
+      proof: "unit test: ROGUEDESCENT-T20 each stopped hit rings once"
+    - claim: "The moment the shield drops plays its own sound once."
+      proof: "unit test: ROGUEDESCENT-T20 the shield drops with a sound of its own"
+    - claim: "invariant:landed-hit-kept a hit that hurts the boss plays only the sound of a hit."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T20 a hit that hurts the boss sounds as before"
+    - claim: "invariant:mute-stays with the sound off the shield is silent."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T20 no shield sound while the sound is off"
+    - claim: "invariant:new-floor-stays-quiet a change of floor plays the stairs and nothing of the shield."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T20 a new floor brings no shield sound"
+  rationale: |
+    Roadmap goal 6 (decided): it feels good to hit and to dodge. Each action has its own sound, sight and moment.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: shots at the wrong side of the boss ring on its shield, and shots at the right side thud, so they hear
+    that they must move. When they break the big wind-up, they hear the shield give way and know that now is the time to strike.
+    Today a stopped hit makes no sound of its own, on the one enemy of each floor that has to be beaten to go on. The line "Only its
+    glowing side can be hurt" is there only down to floor 2 (`bossTipDepth` in src/utils/constants.ts).
+    Found by reading the code, not by playing.
+    Settled by lookup: is a stopped hit silent today? -> yes; the blocked branch of damageEnemy() returns before `flashTimer` is set,
+    and nothing in src/audio/ reads the boss's state (src/game/Combat.ts, src/audio/AudioManager.ts).
+    Settled by lookup: does the picture already tell the two apart? -> yes; src/rendering/EntityRenderer.ts paints the body from
+    blockedFlash and from staggerTimer. Only the sound is missing.
+    Settled by lookup: do the earlier goals have work left outside the files on hold? -> none found that is worth a task. T1 and T10
+    cover goal 1, T2, T6, T8, T11, T12, T15, T17 and T19 goal 2, T18 goal 3, T9 goal 4, and T4, T13, T14 and T16 goal 5. Asking the
+    browser for lasting storage was weighed for goal 5 and left out: Firefox would put a question to the player, and no source found
+    says plainly that it stops Safari from clearing a site after seven days without a visit
+    (https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria).
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T18 gives the wind-ups a sound and T3 wakes the sound
+    (plan/tasks.d/).
+    Settled by lookup: does this change the fight? -> no; src/audio/ only reads the state, so a run stays the same for its seed.
+    Settled by lookup: does an existing test change? -> only the view() helper in AudioManager.test.ts, because AudioView gets one
+    more field and the build checks the types of the tests.
+    Settled by lookup: does open work touch these files? -> ROGUEDESCENT-T19 adds a value to TOUCH in src/utils/constants.ts, in
+    other lines. Neither task needs the other.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md names src/rendering/,
+    src/style.css, index.html and parts of src/game/, not src/audio/ or src/utils/.
