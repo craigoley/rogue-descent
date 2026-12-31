@@ -98,3 +98,49 @@ test('ROGUEDESCENT-T12 the settings work from the keyboard', async ({ page }) =>
   await expect(panel).toBeHidden();
   await expect(music).toHaveText('Music: On');
 });
+
+test('ROGUEDESCENT-T17 the choice before a run works from the keyboard', async ({ page }) => {
+  test.setTimeout(90_000); // The live loop keeps rendering through the choice in software.
+  const liveFrameTimeout = 20_000;
+  await page.setViewportSize({ width: 640, height: 540 });
+  const metaKey = 'rogue-descent:meta';
+  await page.addInitScript((key) => {
+    if (localStorage.getItem(key) === null) {
+      localStorage.setItem(key, JSON.stringify({ unlocked: ['freeze'], runStart: 'burn' }));
+    }
+  }, metaKey);
+  const positions = trackPositions(page);
+  await page.goto('/?debug=1');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15_000 });
+
+  const choice = page.locator('.run-start-overlay.is-visible');
+  const marked = choice.locator('.run-start-row.is-selected');
+  const next = choice.locator('.run-start-row.is-selected + .run-start-row');
+  await expect(marked).toContainText('BURN');
+  await expect(next).toContainText('CHAIN');
+
+  type Snapshot = { frame: number; player: { x: number; y: number } };
+  const read = () => page.evaluate(() => (window as Window & { __validation: () => Snapshot }).__validation());
+  const paused = await read();
+  await page.keyboard.down('d');
+  const heldAt = (await read()).frame;
+  await expect.poll(async () => (await read()).frame, { timeout: liveFrameTimeout }).toBeGreaterThanOrEqual(heldAt + 3);
+  expect((await read()).player).toEqual(paused.player);
+  await page.keyboard.up('d');
+  // A simulation step emits an initial position trace even when the hero is idle.
+  expect(positions).toHaveLength(0);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(choice).toBeHidden();
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}').runStart, metaKey)).toBe('chain');
+
+  const started = (await read()).player;
+  await page.keyboard.down('d');
+  await expect.poll(async () => {
+    const { player } = await read();
+    return Math.hypot(player.x - started.x, player.y - started.y);
+  }, { timeout: liveFrameTimeout }).toBeGreaterThan(0.5);
+  await page.keyboard.up('d');
+});
