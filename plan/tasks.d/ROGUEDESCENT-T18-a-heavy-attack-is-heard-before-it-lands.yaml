@@ -1,0 +1,80 @@
+- id: ROGUEDESCENT-T18
+  title: "The player hears a heavy attack or a bolt coming before it lands"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/audio/AudioManager.ts
+    - src/audio/__tests__/AudioManager.test.ts
+    - src/utils/constants.ts
+  design: |
+    Every enemy winds up before it strikes: its `phase` is 'telegraph' for that time. Only the picture shows it. The sound starts
+    with the hit on the player.
+    1. In src/utils/constants.ts, add three short tunes to AUDIO.tunes. SfxTrigger and AudioEngine.play() take a new tune by its
+       name, so src/audio/AudioEngine.ts needs no change.
+       - `slamSoon`, the boss: low, rough and rising, for example 110 Hz sawtooth, low-pass 900, notes at semitones 0, 3 and 7.
+       - `heavySoon`, the bruiser: two rising notes, a little higher and softer than the boss.
+       - `boltSoon`, the ranged enemy: two quick high notes, the softest of the three, because several can stand in one room. Keep
+         it apart from `heal`, which is a pair of soft sine notes near 523 Hz.
+       Rising means that something comes. None is louder than `boss`, the growl when the boss wakes. Choose the final values by ear.
+       Each one is over before its strike: the start of the last note plus `decay` stays below the wind-up. For the boss that is
+       ENEMY_TYPES.boss.telegraph times BOSS.phase2.telegraphMult, its shortest.
+    2. In src/audio/AudioManager.ts, the enemies in AudioView also have `type: string` and `phase: string`. The real GameState has
+       both already. A small table in this file maps boss, bruiser and ranged to their tunes; other types have none.
+       In sync(), inside the block that `fire` guards, play the tune when an enemy is active and in 'telegraph' now and was not so
+       in the last frame. Keep that last state in a boolean array filled by snapshot(), as for prevEnemyActive. Make no object per
+       frame. Add the new edge to the list in the comment at the top of the file.
+    3. The chaser, the armored chaser, the swarmer and the boss's helpers stay silent when they wind up. They come in groups, and
+       their warnings would bury the three that matter.
+    4. In AudioManager.test.ts the view() helper gives its enemy a type and a phase, 'chaser' and 'chase' unless a test asks for
+       others. The tests that are there keep their expected values. Add the new tests to this file.
+    Change nothing in src/game/ or src/rendering/. The `?debug` panel and the picture stay as they are.
+    INVARIANT mute-stays: with the sound off, no warning is played.
+    INVARIANT new-floor-stays-quiet: a change of floor plays the stairs and no warning.
+  acceptance:
+    - claim: "The boss, the bruiser and the ranged enemy each play their own warning when they wind up."
+      proof: "unit test: ROGUEDESCENT-T18 each heavy attack has its own warning"
+    - claim: "One wind-up plays its warning once, and the next wind-up plays it again."
+      proof: "unit test: ROGUEDESCENT-T18 one wind-up warns once"
+    - claim: "Each warning is over before the strike, also when the boss is faster in its second half."
+      proof: "unit test: ROGUEDESCENT-T18 each warning ends before the strike"
+    - claim: "The enemies that come in groups wind up without a sound."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T18 the small enemies wind up without a sound"
+    - claim: "invariant:mute-stays with the sound off no warning is played."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T18 no warning while the sound is off"
+    - claim: "invariant:new-floor-stays-quiet a change of floor brings no warning."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T18 a new floor brings no warning"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first, and the dash is a way
+    out of each one.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: in a full room they hear the bruiser wind up behind them, or a bolt about to leave, and dash in time.
+    Each kind sounds different, so after a few rooms they know what is coming without looking. Today a wind-up is silent, and a
+    player who watches one enemy first hears the other when it has already hit. On a phone, a thumb can lie over the enemy that
+    winds up.
+    Goal 2 comes first and has its own task, ROGUEDESCENT-T17, in other files, so both can be built at the same time.
+    Found by reading the code, not by playing.
+    Settled by lookup: does any wind-up make a sound today? -> no; the list at the top of src/audio/AudioManager.ts names shots of the
+    player, hits, deaths, doors, chests and powers, and nothing in src/audio/ reads an enemy's phase.
+    Settled by lookup: is a sound for a threat that is shown on screen good practice? -> yes; Microsoft's guideline asks that what a
+    player must see to understand the game also reaches another sense, and names gunfire with a sound as its example
+    (https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/103).
+    Settled by lookup: why these three? -> the bruiser deals 40, the most of any single blow of a common enemy (a chaser deals 18);
+    the boss guards every floor; the ranged enemy strikes from about 6 units away, where the player is less likely to be looking
+    (ENEMY_TYPES in src/utils/constants.ts). Their wind-ups last 0.65, 0.9 and 0.7 seconds, long enough to hear and dash.
+    Settled by lookup: does this change the fight? -> no; src/audio/ only reads the state, so a run stays the same for its seed.
+    Settled by lookup: does an existing test change? -> only the view() helper in AudioManager.test.ts, because AudioView gets two
+    more fields and the build checks the types of the tests.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T3 is the only task about sound, and it is about waking it
+    (plan/tasks.d/).
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md names src/rendering/,
+    src/style.css, index.html and parts of src/game/, not src/audio/ or src/utils/.
