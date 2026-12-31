@@ -1,0 +1,103 @@
+- id: ROGUEDESCENT-T17
+  title: "The choice before a run works from the keyboard"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/main.ts
+    - src/input/menuKeys.ts
+    - src/input/__tests__/menuKeys.test.ts
+    - tests/e2e/keyboard-smoke.spec.ts
+  design: |
+    Two cards can open before a run: the choice of a power (RunStartCard) and, after a first win, the heat (HeatCard). Both are a
+    `.run-start-overlay` that gets the class `is-visible`. After a death the end screen is still up behind the card, and its
+    keydown listener (onKey in src/rendering/RunSummary.ts) takes every Enter: it calls preventDefault(), which stops the click on
+    the focused row, and restarts, which builds the card again. The arrow keys do nothing on the card, and the fight behind the
+    card at the first run of a visit goes on and hears every key.
+    Fix this from outside src/rendering/, which the roadmap holds back.
+    1. src/input/menuKeys.ts gets one more function, `onChoiceKey(e, buttons, focused, preferred): void`. `e` needs only key,
+       repeat, preventDefault() and stopPropagation(). `buttons` is a list of things with focus() and click(). `focused` is the
+       place of the focused button, or -1. `preferred` is the place of the marked one, or -1.
+       - M passes: return at once, so that it still turns the sound on and off.
+       - For every other key call stopPropagation(). The end screen, the hero and the settings then never hear it.
+       - A held Enter (`repeat`) gets preventDefault() and nothing else. The Enter that opened the card must not choose as well.
+       - Enter with focused -1 and a preferred button: preventDefault(), then click() on that button. Enter on a focused button
+         needs nothing here, because the browser clicks it.
+       - Otherwise ask nextRow(focused < 0 ? preferred : focused, e.key, buttons.length). When it gives a number, call
+         preventDefault() and focus that button.
+    2. In src/main.ts, once both cards are made, collect the `.run-start-overlay` elements in #app one time, and add
+       `openChoice()`, which returns the one with `is-visible`, or null. Do not search the page in every frame.
+       Add a keydown listener on window with `{ capture: true }`. While openChoice() gives a card, it calls onChoiceKey() with the
+       buttons of that card in page order, the place of document.activeElement among them, and the place of the button that matches
+       `.run-start-row.is-selected, .heat-confirm`: the last pick on the first card, DESCEND on the second.
+       Capture matters: the end screen adds its own listener to window earlier, and only the capture phase comes before it. The
+       listener that wakes the sound is on window in the capture phase too, so it still hears the key.
+    3. In frame(), add `|| openChoice() !== null` to `menuOpen`. The fight then stands still behind a card as it does behind the
+       settings.
+    4. A dash or a swing pressed while the hero lies dead is kept, because update() returns before it uses them, and it comes out
+       at the start of the next run. In frame() drop the presses in that case too:
+       `if (menuOpen || pictureLost() || game.runOver || game.runWon) dropPresses(controls.intent);`
+    5. The unit tests run in Node: this repository has no jsdom. Use plain objects with vi.fn(). They cannot see main.ts, so add
+       one test to tests/e2e/keyboard-smoke.spec.ts, "ROGUEDESCENT-T17 the choice before a run works from the keyboard". Before
+       the page loads, put `{"unlocked":["freeze"],"runStart":"burn"}` under `rogue-descent:meta` with page.addInitScript, only when
+       nothing is there yet. Open `/?debug=1` without a seed, because a seed skips the card. Hold D: the player in
+       window.__validation() stays where it is. ArrowDown focuses the row below the marked one, Enter closes the card, and the
+       saved `runStart` has changed. Then hold D again, and the player moves.
+    An open pull request (ROGUEDESCENT-T16) also changes src/main.ts, in other lines. This task does not need it.
+    Change nothing in src/rendering/ or src/style.css. The browser's own focus ring shows the chosen button.
+    INVARIANT settings-keys-kept: the arrow keys walk through the settings as before.
+    INVARIANT mute-key-kept: M still turns the sound on and off while a card is open.
+  acceptance:
+    - claim: "Enter takes the marked choice when no button has the focus."
+      proof: "unit test: ROGUEDESCENT-T17 Enter takes the marked choice"
+    - claim: "The arrow keys start from the marked choice and walk through the buttons."
+      proof: "unit test: ROGUEDESCENT-T17 the arrow keys start from the marked choice"
+    - claim: "A key pressed on a card reaches neither the end screen nor the hero."
+      proof: "unit test: ROGUEDESCENT-T17 a key on the card goes no further"
+    - claim: "An Enter that is held down from the end screen chooses nothing."
+      proof: "unit test: ROGUEDESCENT-T17 a held Enter chooses nothing"
+    - claim: "The game sends the keys of an open card through this rule."
+      proof: "grep: onChoiceKey( in src/main.ts"
+    - claim: "The fight stands still while a card is open."
+      proof: "grep: openChoice() !== null in src/main.ts"
+    - claim: "A dash or a swing pressed after the run ended does not come out in the next run."
+      proof: "grep: game.runOver || game.runWon) dropPresses(controls.intent) in src/main.ts"
+    - claim: "A browser test makes the choice with the keyboard alone."
+      proof: "grep: ROGUEDESCENT-T17 the choice before a run works from the keyboard in tests/e2e/keyboard-smoke.spec.ts"
+    - claim: "invariant:settings-keys-kept the arrow keys walk through the settings as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T12 the arrow keys walk through the rows and round"
+    - claim: "invariant:mute-key-kept M goes past the card to the sound."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T17 M still reaches the sound"
+  rationale: |
+    Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys, and every control works by touch and by key.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they die, press Enter to go again, press Enter once more, and the new run starts with the power they
+    took last time. Or they pick another one with the arrow keys. Today, from the first unlock on, Enter does nothing they can see
+    on that card, however often they press it. They need the mouse, or Tab and then Space. That is every run after a death for a
+    player who has beaten one boss. The next run also starts without a dash or a swing that they pressed while they lay dead.
+    Goal 1 comes first and has nothing left worth a task: ROGUEDESCENT-T1 and T10 cover a device that cannot draw and a picture
+    that is lost.
+    Found by reading the code, not tried in a browser.
+    Settled by lookup: does the end screen still listen while the card is open? -> yes; `shown` in src/rendering/RunSummary.ts goes
+    back to false only when runOver and runWon are both false, and startNewRun() runs only after the choice (beginRun in
+    src/main.ts).
+    Settled by lookup: does preventDefault() on that keydown stop the click? -> yes for Enter; the reporter of a Firefox bug saw
+    that Space still clicks there and Enter does not (https://bugzilla.mozilla.org/show_bug.cgi?id=1552419). The end screen takes
+    only Enter, so Space works on the card today.
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T12 did the settings only. It noted that the cards listen for
+    `click` and that Enter restarts a run, and did not see that the two meet. T7 stops the fight for the settings and the unlocks,
+    not for these cards (plan/tasks.d/).
+    Settled by lookup: why arrows, when Tab moves between buttons? -> the settings already use them (ROGUEDESCENT-T12), and by
+    default Tab on a Mac goes only to text fields and pop-up menus (https://bugzilla.mozilla.org/show_bug.cgi?id=1628476).
+    Settled by lookup: does an existing test change? -> no; nothing in tests/e2e/ opens a card, and e2e/play/ presses its rows with
+    a mouse or a finger. menuKeys.test.ts and keyboard-smoke.spec.ts are listed because the new tests go there.
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/main.ts, src/input/ or tests/e2e/.
