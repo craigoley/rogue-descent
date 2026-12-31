@@ -1,0 +1,78 @@
+- id: ROGUEDESCENT-T29
+  title: "The words about a power never lie over the boss bar or a room's name"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/PickupInfo.ts
+    - src/rendering/HUD.ts
+    - src/rendering/__tests__/pickupInfo.test.ts
+    - src/style.css
+  design: |
+    Three things stand at the same place, --hud-wide-slot in src/style.css: the boss bar (.hud-boss), the word for a special room
+    (.hud-room-call) and the cards that say what a power does (.hud-pickup-info). The cards also stay for as long as a choice lies
+    open anywhere on the floor. A player who leaves a choice behind has them on the screen in every later fight, the boss included.
+    1. PickupInfo.update() gets a third parameter, `slotTaken: boolean`. While the cards are on show and slotTaken is true, the root
+       gets the class `is-lower`. It keeps that class until the cards go or show something else, so they never jump back up.
+       Cards that open while the slot is free start without the class. Touch the DOM only when something changes, as today.
+    2. The cards of a choice show only while the player is in the room of that choice. Give openChoice() an optional second parameter
+       `room`, which skips picks of any other room, and pass playerRoomIndex(state) (src/game/Encounter.ts). Without it openChoice()
+       works as today, so its tests stay. The two picks stay on the floor, and the cards return when the player comes back.
+    3. When state.seed changes, forget the line about the last power. The name of the new floor stands there on a short phone.
+    4. In HUD.update(), call updateRoomCall() first. Then set `const slotTaken = <the boss bar shows> || chipNow < this.roomCallUntil`
+       and call `this.pickupInfo.update(state, chipNow, slotTaken)`, on one line and with these names, because a proof looks for it.
+    5. In src/style.css, add `--hud-slot-height: 56px` to :root with a comment: the boss's name, its bar and the tip under it are 49 px
+       high, the word for a room ends at 34 px. `.hud-pickup-info.is-lower` gets
+       `top: calc(var(--safe-top) + var(--hud-wide-slot) + var(--hud-slot-height))`. No transition on `top`.
+    6. Tests go in src/rendering/__tests__/pickupInfo.test.ts, with a small stand-in for document as in
+       src/input/__tests__/controls-hint.test.ts. Its elements also need setAttribute() and style.setProperty().
+    Look at it in a browser at 390 by 844, at 667 by 375 and at 1280 by 800: a card under the boss bar, and a card under the word CHAMPION.
+    Look at the pictures of `npm run play` too.
+    INVARIANT choice-kept: a choice in the room of the player shows both powers, left and right as they stand on the screen.
+    INVARIANT news-kept: the line after a power without a choice stays for HUD_UI.pickupNewsMs, at the top when nothing else is there.
+  acceptance:
+    - claim: "While the boss bar or the word for a room is on the screen, the words about a power stand below it."
+      proof: "unit test: ROGUEDESCENT-T29 the words about a power make room for the boss bar"
+    - claim: "Words that moved down stay down until they go, so they do not jump."
+      proof: "unit test: ROGUEDESCENT-T29 words that moved down stay there until they go"
+    - claim: "The cards of a choice go when the player leaves its room, and return when the player comes back."
+      proof: "unit test: ROGUEDESCENT-T29 the cards of a choice stay in its room"
+    - claim: "A new floor starts without the line about a power from the floor before."
+      proof: "unit test: ROGUEDESCENT-T29 a new floor starts without the old line"
+    - claim: "The running game tells the cards when the boss bar or the word for a room is there."
+      proof: "grep: pickupInfo.update(state, chipNow, slotTaken) in src/rendering/HUD.ts"
+    - claim: "The style sheet gives the lower cards a place below the boss bar."
+      proof: "grep: .hud-pickup-info.is-lower in src/style.css"
+    - claim: "invariant:choice-kept a choice in the room of the player shows both powers in their order."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T29 a choice in this room still shows both powers"
+    - claim: "invariant:news-kept the line about a power stays as long as before, at the top."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T29 the line about a power still stays at the top for its time"
+  rationale: |
+    Roadmap goal 11 (proposed): no message lies over another. On a phone, the line about a new power is drawn across the name and the
+    bar of the boss.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: the boss's name and health can be read from the first moment of the fight. The words CHAMPION and AMBUSH
+    are not covered, and a choice that was left behind no longer fills the top of the screen in every later room.
+    The roadmap took the overlap from the pictures of a run. The causes above were read in the code, and the heights are sums over
+    src/style.css. This planning run did not see the pictures.
+    Settled by lookup: do earlier goals have work left? -> goals 9 and 10 are the open pull requests 264 (ROGUEDESCENT-T27) and 263
+    (ROGUEDESCENT-T28). The decided goals 1 to 6 are covered by the merged tasks T1 to T26, and no open gap in them was found.
+    Settled by lookup: how long can the cards stay today? -> a line for 3.5 seconds (HUD_UI.pickupNewsMs), an open choice until the
+    next floor, because openChoice() does not ask where the player is.
+    Settled by lookup: does a pick know its room? -> yes; popChoice() in src/game/Chest.ts gives both picks the room index.
+    Settled by lookup: do other words meet? -> not in this slot. The arrival words end above the hero, and on a phone of 360 by 640 they
+    begin at about 224 px, where a card can still stand: step 3 covers that. The dodge lesson stands at 64% of the height.
+    Settled by lookup: does it change a fight? -> no; src/game/ is not touched, and the HUD only reads.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings.
+    Settled by lookup: does an existing test change? -> no; pickupInfo.test.ts calls openChoice() with one argument, which stays valid.
+    Settled by lookup: is this already filed? -> no task in plan/tasks.d/ names the cards or the boss bar's place.
+    Settled by lookup: does open work touch these files? -> pull request 264 moves BOSS_NAME out of HUD.ts and styles the end screen in
+    style.css, on other lines. Neither needs the other. ROGUEDESCENT-T30 shares no file with this task.
