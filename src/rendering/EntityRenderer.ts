@@ -44,11 +44,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { GameState } from '../game/GameState';
 import type { BossGimmick } from '../game/Boss';
 import type { Enemy } from '../game/Enemy';
+import { altarDeal, type AltarDeal } from '../game/Altar';
 import { aimDirection } from '../game/Combat';
 import { riposteReady } from '../game/Player';
 import type { InputIntent } from '../game/Input';
 import type { PickupKind } from '../game/Pickup';
 import {
+  ALTAR,
   BARRIER,
   BLOB,
   BOSS,
@@ -557,6 +559,10 @@ export class EntityRenderer {
   /** Golden chests (PR-B) — pooled 3D chests (base + hinged lid + trim + clasp). The
    *  group bobs/sways/glows while closed; on open (frame-diffed) the lid flings open. */
   private readonly chests: Group[] = [];
+  private readonly altar: Group;
+  private readonly altarRim: Mesh<TorusGeometry, MeshBasicMaterial>;
+  private readonly altarProgress: Mesh<CircleGeometry, MeshBasicMaterial>;
+  private readonly deal: AltarDeal = { give: 'melee', get: 'ranged', level: 0 };
   /** Per-chest lid PIVOT groups (rotate to fling the lid open). */
   private readonly chestLids: Group[] = [];
   /** Shared gold material (its emissive pulses globally for the idle glow). */
@@ -815,6 +821,27 @@ export class EntityRenderer {
       this.chestOpenStart.push(-1);
       scene.add(group);
     }
+
+    const stone = new Mesh(
+      new CylinderGeometry(ALTAR.radius, ALTAR.radius, ALTAR.stoneHeight, ALTAR.segments),
+      new MeshStandardMaterial({ color: PALETTE.altarStone }),
+    );
+    stone.position.y = ALTAR.stoneHeight / 2;
+    const rimRadius = ALTAR.radius - ALTAR.rimTube;
+    this.altarRim = new Mesh(
+      new TorusGeometry(rimRadius, ALTAR.rimTube, ALTAR.rimSides, ALTAR.segments).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: PALETTE.altarGlow, toneMapped: false }),
+    );
+    this.altarRim.position.y = ALTAR.stoneHeight;
+    this.altarProgress = new Mesh(
+      new CircleGeometry(rimRadius - ALTAR.rimTube, ALTAR.segments).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: PALETTE.altarGlow, toneMapped: false }),
+    );
+    this.altarProgress.position.y = ALTAR.stoneHeight + ALTAR.discLift;
+    this.altar = new Group();
+    this.altar.add(stone, this.altarRim, this.altarProgress);
+    this.altar.visible = false;
+    scene.add(this.altar);
 
     // --- Melee swing (flat sector, oriented via a parent group) ---
     // Uses the dedicated melee verb colour (no longer aliases the player body).
@@ -1089,6 +1116,7 @@ export class EntityRenderer {
     this.syncParticles(state);
     this.syncChainArcs(state);
     this.syncChests(state, now);
+    this.syncAltar(state);
     this.syncMelee(p, px, py, aim.x, aim.y);
     this.syncPickups(state, now, frameDt);
     this.syncPairChoice(state, now);
@@ -1175,6 +1203,24 @@ export class EntityRenderer {
     this.stairsRing.position.set(s.x, STAIRS.ringHeight, s.y);
     this.stairsRing.scale.setScalar(pulse);
     this.stairsLabel.position.set(s.x, STAIRS.glyphHeight, s.y);
+  }
+
+  private syncAltar(state: GameState): void {
+    const altar = state.altar;
+    this.altar.visible = altar.roomIndex >= 0;
+    if (!this.altar.visible) return;
+    this.altar.position.set(altar.x, 0, altar.y);
+
+    const canTrade = state.rooms[altar.roomIndex].phase === 'cleared' && altarDeal(state, this.deal) !== null;
+    const rim = this.altarRim.material.color;
+    if (altar.got !== null) rim.setHex(PALETTE.altarSpent);
+    else {
+      const glow = this.reduceMotion ? 1 : 1 + ALTAR.pulseAmp * Math.sin(this.lastNow * 0.001 * ALTAR.pulseRate);
+      rim.setHex(PALETTE.altarGlow).multiplyScalar(canTrade ? glow : ALTAR.dimGlow);
+    }
+
+    this.altarProgress.visible = canTrade && altar.held > 0;
+    if (this.altarProgress.visible) this.altarProgress.scale.setScalar(altar.held / ALTAR.holdSec);
   }
 
   private syncPickups(state: GameState, now: number, frameDt: number): void {

@@ -96,6 +96,12 @@ export const PALETTE = {
   /** GOLDEN CHEST dark METAL — near-black iron-bronze for the banding/straps/
    *  lock: a strong two-tone contrast against the gold body (mono-gold flattens it). */
   chestMetal: 0x2a2114,
+  /** The altar's slate base. */
+  altarStone: 0x41404c,
+  /** Pink light for the altar's rim, hold progress and trade sparks. */
+  altarGlow: 0xffa9e3,
+  /** Neutral rim after the altar has traded. */
+  altarSpent: 0x767681,
   /** CHEST CHOICE "pick 1-of-2" pair LINK + "CHOOSE ONE" label — warm chest-gold so
    *  the tether reads as "these two are one reward, take one", tied to the chest. A
    *  deliberately WARM hue, far from the cyan CHAIN bolt (0x9fe8ff) so it never reads
@@ -1215,6 +1221,35 @@ export const STAIRS = {
   /** Billboarded "DESCEND" glyph height above the floor + on-screen size. */
   glyphHeight: 1.6,
   glyphSize: 1.1,
+} as const;
+
+export const ALTAR = {
+  /** First floor that can hold an altar after the unlock. */
+  fromDepth: 2,
+  /** Distance from the centre that counts as standing on the altar. */
+  radius: 0.9,
+  /** Seconds the hero must stay within reach to trade. */
+  holdSec: 1.2,
+  /** Offset for altar placement and offers, independent of other floor rolls. */
+  seedOffset: 0x7f4a7c15,
+  /** Height of the stone above the floor. */
+  stoneHeight: 0.14,
+  /** Thickness of the glowing rim on the stone. */
+  rimTube: 0.05,
+  /** Gap above the stone to keep the progress disc from flickering. */
+  discLift: 0.01,
+  /** Segments around the stone, rim and progress disc. */
+  segments: 32,
+  /** Cross-section segments in the glowing rim. */
+  rimSides: 8,
+  /** Rim brightness before a deal is available. */
+  dimGlow: 0.24,
+  /** Brightness variation while a deal is available. */
+  pulseAmp: 0.25,
+  /** Speed of the rim pulse in radians per second. */
+  pulseRate: 4,
+  /** Sparks released when a trade goes through. */
+  burstCount: 18,
 } as const;
 
 /** GOLDEN CHESTS (risk/reward loot). A chest spawns in 1-2 non-spawn, non-boss rooms

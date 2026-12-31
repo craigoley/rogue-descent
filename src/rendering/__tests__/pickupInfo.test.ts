@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGameState, regenerate } from '../../game/GameState';
+import { BASE_RUN_CONFIG, createGameState, regenerate, update as step } from '../../game/GameState';
+import { createIntent } from '../../game/Input';
 import { spawnPickup, updatePickups, type Pickup } from '../../game/Pickup';
-import { HUD_UI, SIM_DT } from '../../utils/constants';
+import { ALTAR, HUD_UI, SIM_DT } from '../../utils/constants';
 import { openChoice, PickupInfo } from '../PickupInfo';
 import { POWER_TEXT } from '../powerText';
 
@@ -60,16 +61,15 @@ class TestElement {
   }
 }
 
-function setupPickupInfo() {
+function setupPickupInfo(
+  state = createGameState(),
+  marker: { x: number; y: number; roomIndex: number } = state.chests.find((chest) => chest.active)!,
+) {
   vi.stubGlobal('document', { createElement: () => new TestElement() });
   const app = new TestElement();
   const info = new PickupInfo(app as unknown as HTMLElement);
   const [root] = app.children;
-  const state = createGameState();
-  const chest = state.chests.find((chest) => chest.active)!;
-  const x = chest.x;
-  const y = chest.y;
-  const room = chest.roomIndex;
+  const { x, y, roomIndex: room } = marker;
   Object.assign(state.player, { x, y });
 
   function offerChoice() {
@@ -174,4 +174,61 @@ it('ROGUEDESCENT-T29 the line about a power still stays at the top for its time'
   expect(root.classList.contains('is-lower')).toBe(false);
   update(100 + HUD_UI.pickupNewsMs);
   expect(root.classList.contains('is-visible')).toBe(false);
+});
+
+function setupAltarInfo() {
+  const state = createGameState({ ...BASE_RUN_CONFIG, unlocked: new Set(['altar']) });
+  state.run.depth = 2;
+  regenerate(state, state.seed);
+  Object.assign(state.player, {
+    meleeLevel: 1, rangedLevel: 1, pierceLevel: 2, knockbackLevel: 1, lifestealLevel: 1, chainLevel: 1, critLevel: 1,
+  });
+  return setupPickupInfo(state, state.altar);
+}
+
+it('ROGUEDESCENT-T32 the cards name both sides of the trade', () => {
+  const { state, root, update } = setupAltarInfo();
+  const { x, y, roomIndex } = state.altar;
+  const words = () => root.children.map((card) => card.children.map((line) => line.textContent));
+
+  update(100);
+  expect(root.classList.contains('is-visible')).toBe(false);
+  state.rooms[roomIndex].phase = 'cleared';
+  update(101);
+  expect(root.classList.contains('is-visible')).toBe(true);
+  expect(words()).toEqual([
+    ['GIVE PIERCE II', 'Stand on the altar to trade it'],
+    ['GET BURN II', 'Your hits set enemies on fire'],
+  ]);
+
+  Object.assign(state.player, state.spawn);
+  step(state, createIntent(), SIM_DT);
+  update(102);
+  expect(root.classList.contains('is-visible')).toBe(false);
+  Object.assign(state.player, { x, y });
+  state.player.meleeLevel = state.player.pierceLevel = 1;
+  update(103);
+  expect(words().map(([name]) => name)).toEqual(['GIVE MELEE', 'GET BURN']);
+
+  for (let i = 0; i < Math.ceil(ALTAR.holdSec / SIM_DT); i++) step(state, createIntent(), SIM_DT);
+  update(104);
+  expect(state.altar.got).toBe('burn');
+  expect(words()[0]).toEqual(['BURN', 'Your hits set enemies on fire']);
+  expect(root.children[1].style.display).toBe('none');
+  update(104 + HUD_UI.pickupNewsMs - 1);
+  expect(root.classList.contains('is-visible')).toBe(true);
+  update(104 + HUD_UI.pickupNewsMs);
+  expect(root.classList.contains('is-visible')).toBe(false);
+});
+
+it('ROGUEDESCENT-T32 a choice of two pickups comes before the altar', () => {
+  const { state, root, offerChoice, update } = setupAltarInfo();
+  state.rooms[state.altar.roomIndex].phase = 'cleared';
+  update(100);
+  expect(root.children[0].children[0].textContent).toBe('GIVE PIERCE II');
+
+  offerChoice();
+  update(101);
+  expect(root.children.map((card) => card.style.display)).toEqual(['', '']);
+  expect(root.children.map((card) => card.children[0].textContent)).toEqual(['BURN', 'RANGED']);
 });

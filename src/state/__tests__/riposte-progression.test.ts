@@ -121,6 +121,7 @@ it('ROGUEDESCENT-T30 an older save keeps what was earned', () => {
   }));
   bankKeptRun();
   expect(loadMeta()).toEqual({
-    ...oldMeta, stats: { deepestDepth: 6, bossKills: 3, cleanBossKills: 0, wildfireKills: 40, highestHeatWin: 4 },
+    ...oldMeta, unlocked: ['altar', ...oldMeta.unlocked],
+    stats: { deepestDepth: 6, bossKills: 3, cleanBossKills: 0, wildfireKills: 40, highestHeatWin: 4 },
   });
 });
