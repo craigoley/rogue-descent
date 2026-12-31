@@ -1,0 +1,89 @@
+- id: ROGUEDESCENT-T31
+  title: "The choice before a run shows every power at once on a computer"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/rendering/RunStartCard.ts
+    - src/rendering/__tests__/runSummary.test.ts
+    - src/style.css
+  design: |
+    The card CHOOSE YOUR LEAN puts every power in one column. With 13 rows of about 50 px it needs some 760 px, and it may be 84% of the
+    height of the window (.run-start-card in src/style.css). The rest lies below its edge.
+    1. In src/rendering/RunStartCard.ts, give the card a second class: `card.className = 'run-start-card is-lean'`. The heat card
+       (src/rendering/HeatCard.ts) uses `run-start-card heat-card` and stays as it is.
+    2. In src/style.css, next to the other .run-start- rules, add a media query `(min-width: 640px)`:
+         .run-start-card.is-lean                    width: min(820px, 90vw); max-height: calc(100vh - 48px)
+         .is-lean .run-start-list                   display: block; columns: 2; column-gap: 10px
+         .is-lean .run-start-row                    width: 100%; margin-bottom: 7px; break-inside: avoid
+       Use columns and not a grid that fills row by row: the arrow keys walk through the buttons in page order, so the order must run
+       down the first column and then down the second.
+       At 960 by 600 the 13 rows of today need about 465 px of the 552 px there are, and 15 rows need about 515 px.
+    3. Some windows stay too small for the whole list: an upright phone, or a phone on its side. There the choice of last time can lie
+       below the edge. At the end of offer(), after the overlay got `is-visible`, set the card's scrollTop to 0 and call
+       `scrollIntoView({ block: 'nearest' })` on the row that is marked. Keep the card in a field for this. When no row is marked, only
+       set scrollTop. Do not give the row the focus: Enter without a focus already takes the marked row (onChoiceKey in
+       src/input/menuKeys.ts).
+    4. Add the tests to src/rendering/__tests__/runSummary.test.ts, which already has a stand-in for document and its elements. Give
+       ElementStub a scrollTop and a scrollIntoView() as well. Change no test that is there, and add no new test file.
+    Look at it in a browser at 960 by 600, 1366 by 650, 844 by 390 and 390 by 844, with `{"unlocked":["armored-chaser","freeze"],"runStart":
+    "damageReduction"}` under `rogue-descent:meta` in localStorage. At the first two sizes no row may be cut. At 390 by 844 the row ARMOR
+    must be in view. Look at the heat card too (`"stats":{"deepestDepth":8}`): it must look as before.
+    Keep the class names .run-start-overlay, .run-start-row and is-selected: the play script, src/main.ts and
+    tests/e2e/keyboard-smoke.spec.ts use them.
+    INVARIANT choice-kept: a press on a row starts the run with that power, and the rows keep their order, NO LEAN first.
+    INVARIANT heat-kept: the heat card keeps its own shape.
+  acceptance:
+    - claim: "The card for the choice of a power has a shape of its own in the running game."
+      proof: "grep: run-start-card is-lean in src/rendering/RunStartCard.ts"
+    - claim: "On a wide window that card is wider and may be higher."
+      proof: "grep: .run-start-card.is-lean in src/style.css"
+    - claim: "On a wide window its powers stand in two columns."
+      proof: "grep: .is-lean .run-start-list in src/style.css"
+    - claim: "When the card opens, the choice of last time is in view."
+      proof: "unit test: ROGUEDESCENT-T31 the marked choice is in view when the card opens"
+    - claim: "invariant:choice-kept a press on a row gives that power, and NO LEAN stays first."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T31 a press on a row still gives its power"
+    - claim: "invariant:heat-kept the heat card does not get the new shape."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T31 the heat card keeps its own shape"
+  rationale: |
+    note-4fd78f712ad1f4c1. Roadmap goal 4 (decided): progress between runs opens new choices. A choice that is out of sight is not one.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    Seen: computer-keyboard-and-mouse-12-the-end-of-the-run.jpg says "UNLOCKED: New foe: the Knight, Freeze". The next picture,
+    computer-keyboard-and-mouse-13-the-choice-before-the-next-run.jpg, shows the list of powers from NO LEAN to BURN and then the upper
+    edge of one more row at the end of the card. FREEZE is not there, and no word or sign says that the list goes on. In
+    phone-touch-13-the-choice-before-the-next-run.jpg FREEZE is in view, MAX HP is cut in half and ARMOR is missing.
+    Concluded: a player who has just earned Freeze looks for it, does not see it, and can take the list for complete. Five of the
+    twelve powers (CHAIN, CRIT, FREEZE, MAX HP, ARMOR) are out of sight. The space beside the card is empty.
+    What the pictures cannot say: the list does scroll, and a test browser usually draws no scroll bar. Many computers show one, others
+    only while the player scrolls. The window was 960 by 600. By the sum above the list is cut in any window less than about 900 px high.
+    Cause, read in the code: .run-start-card is at most 420 px wide and 84vh high, with one column of rows. Read in the code and not
+    seen: offer() in RunStartCard.ts marks the choice of last time and never brings it into view, so a player who took ARMOR sees no
+    marked row, and Enter still takes it. In this play the mark was on NO LEAN.
+    From the look at play-18303415217: ROGUEDESCENT-T19 did what it set out to do. In phone-touch-11-the-boss-of-floor-3.jpg no thumb is
+    on the ring, and the ring rests below the hero, who stood inside it before. The hem of that boss still reaches into the ring.
+    ROGUEDESCENT-T28 deals with that by raising the hero and the fight on an upright phone. Its code is in this checkout, and the
+    pictures are older. So no task is added for it.
+    From the look at play-18258452664: ROGUEDESCENT-T6 is still gone; phone-touch-2-before-the-first-run-the-settings.jpg and
+    phone-touch-15-after-a-reload-the-settings.jpg show open settings, a dim ring and no bolt. ROGUEDESCENT-T7 was not reached: this
+    play opened no menu during a fight.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T17 made the card work from the keyboard and left its look
+    alone, and no other task in plan/tasks.d/ names its size.
+    Settled by lookup: can a finger scroll the list on a phone? -> yes, by reading the code; the rows answer to click only and allow
+    panning (touch-action: manipulation), and Controls.ts stops only the moves of its own two sticks.
+    Settled by lookup: will the list get longer? -> yes; Fire Rate joins once it is unlocked, and ROGUEDESCENT-T30 adds Riposte. That
+    makes 15 rows, which still fit at 960 by 600.
+    Settled by lookup: does an existing test change? -> no; no unit test opens this card. runSummary.test.ts is listed because the new
+    tests go there. tests/e2e/keyboard-smoke.spec.ts and the play script find the rows by class and by order, and both stay.
+    Settled by lookup: does the running game open this card? -> yes; src/main.ts calls runStartCard.offer() before a run.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings.
+    Settled by lookup: does open work touch these files? -> ROGUEDESCENT-T29 changes src/style.css at the pickup cards, on other lines.
+    ROGUEDESCENT-T30 does not touch the card. Neither needs this task.
