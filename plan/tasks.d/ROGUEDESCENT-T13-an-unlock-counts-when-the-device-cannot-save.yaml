@@ -1,0 +1,67 @@
+- id: ROGUEDESCENT-T13
+  title: "An unlock counts in the next run even when the device cannot save it"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/state/Meta.ts
+    - src/state/__tests__/Meta.test.ts
+  design: |
+    saveMeta() in src/state/Meta.ts drops the new value when localStorage refuses it. The next loadMeta() reads the storage
+    again, and gets the old value or none.
+    1. Add a module variable `let unsaved: string | null = null;`, the text of the last save that failed.
+       saveMeta() makes the text once and tries setItem. When that works, unsaved becomes null. When it throws, unsaved becomes
+       the text. It still never throws.
+       loadMeta() reads `const raw = unsaved ?? localStorage.getItem(STORAGE_KEY);` inside its try, and the rest stays as it is. A
+       text and not an object, so that every caller gets its own copy: src/main.ts changes what loadMeta() returns.
+    2. Every later save tries the storage again with everything earned so far, so a device that gets room again saves it all.
+       Correct the comments in the file that say what a refused save does: the value now lasts until the page is closed.
+    3. The tests: the variable lives as long as the module. Start each new test with vi.resetModules() and
+       `await import('../Meta')`, so no test sees another's value. Test two kinds of storage: one where every call throws, and a
+       full one where only setItem throws and getItem still gives an older save. Add them to the existing file and change no
+       test that is there.
+    Leave src/state/Settings.ts alone: src/main.ts loads the settings once and keeps them for the visit. Leave src/state/Best.ts
+    to ROGUEDESCENT-T14.
+    This helps until the page is closed. Nothing can keep a value for longer on a device that refuses to store it.
+    INVARIANT stored-save-is-read: a save that worked is read from the storage, also when another tab wrote it.
+    INVARIANT blocked-start-plays: a first start with blocked storage begins with nothing unlocked and throws nothing.
+  acceptance:
+    - claim: "With blocked storage, what a run unlocked is still unlocked when the next run loads it."
+      proof: "unit test: ROGUEDESCENT-T13 an unlock stays when the storage is blocked"
+    - claim: "With full storage, the new unlock counts and not the older save."
+      proof: "unit test: ROGUEDESCENT-T13 an unlock stays when the storage is full"
+    - claim: "Once the storage takes a save again, it holds everything earned in between."
+      proof: "unit test: ROGUEDESCENT-T13 the next save that works holds everything earned"
+    - claim: "invariant:stored-save-is-read a save that worked is read from the storage."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T13 a save that worked is read from the storage"
+    - claim: "invariant:blocked-start-plays a first start with blocked storage has nothing unlocked and throws nothing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T13 a first start with blocked storage has nothing unlocked"
+  rationale: |
+    Roadmap goal 5 (decided): what was earned stays through storage that is full, blocked or damaged.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: with cookies blocked or a full device, they beat the first boss and read "UNLOCKED: Freeze", and the
+    next run offers the choice of a power, with Freeze in it. Today the next run knows nothing of it, the unlocks list still
+    shows a lock, and the same unlock is announced again after the next boss.
+    Found by reading the code, not tried in such a browser. How many players have it is not known.
+    Goal 2 comes first and has its own task, ROGUEDESCENT-T12, in other files, so both can be built at the same time. Goals 3 and
+    4 live in src/game/ and src/rendering/, which the roadmap holds back for now.
+    Settled by lookup: does blocking happen? -> yes; localStorage throws a SecurityError when the player set the browser to keep
+    no data, and blocked cookies probably count as that (https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage).
+    Settled by lookup: does full storage refuse a save? -> yes; setItem() throws a QuotaExceededError
+    (https://developer.mozilla.org/en-US/docs/Web/API/Storage/setItem).
+    Settled by lookup: does the game keep the value anywhere else? -> no; src/main.ts and src/rendering/RunSummary.ts call
+    loadMeta() afresh for each run and each end screen.
+    Settled by lookup: one task with the best floor, or two? -> two; the two files share no code and each has its own tests, so
+    each half works without the other. The best floor is ROGUEDESCENT-T14.
+    Settled by lookup: does an existing test change? -> no; the tests with blocked storage expect nothing unlocked, and those that
+    save with a working storage read it back as before (src/state/__tests__/Meta.test.ts).
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T4 covers a damaged value and not a refused save
+    (plan/tasks.d/).
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/state/.

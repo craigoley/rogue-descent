@@ -1,0 +1,60 @@
+- id: ROGUEDESCENT-T14
+  title: "The end screen keeps the best floor even when the device cannot save it"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 3
+  depends_on: [ROGUEDESCENT-T13]
+  files:
+    - src/state/Best.ts
+    - src/state/__tests__/best.test.ts
+  design: |
+    recordRunDepth() in src/state/Best.ts drops the new best when localStorage refuses it. The next loadBest() reads the storage
+    again, and gets the old best or none.
+    1. Do what ROGUEDESCENT-T13 did in src/state/Meta.ts. Add a module variable `let unsaved: string | null = null;`, the text of
+       the last save that failed. recordRunDepth() sets it to null when setItem works and to the text when setItem throws. It
+       still never throws and still returns the best.
+       loadBest() reads `const raw = unsaved ?? localStorage.getItem(STORAGE_KEY);` inside its try, and the rest stays as it is.
+    2. Each finished run tries the storage again with the best so far, so a device that gets room again saves it.
+       Correct the comments in the file that say what a refused save does: the best now lasts until the page is closed.
+    3. The tests: the variable lives as long as the module. Start each new test with vi.resetModules() and
+       `await import('../Best')`, so no test sees another's value. Test two kinds of storage: one where every call throws, and a
+       full one where only setItem throws and getItem still gives an older best. Add them to the existing file and change no
+       test that is there.
+    INVARIANT stored-best-is-read: a best that was saved is read from the storage, also when another tab wrote it.
+    INVARIANT blocked-start-has-no-best: a first start with blocked storage has no best floor and throws nothing.
+  acceptance:
+    - claim: "With blocked storage, the deepest floor of the visit stays the best after a shallower run."
+      proof: "unit test: ROGUEDESCENT-T14 the deepest floor stays when the storage is blocked"
+    - claim: "With full storage, the new deepest floor counts and not the older best."
+      proof: "unit test: ROGUEDESCENT-T14 the deepest floor stays when the storage is full"
+    - claim: "Once the storage takes a save again, it holds the deepest floor of the visit, even after a shallower run."
+      proof: "unit test: ROGUEDESCENT-T14 the next save that works holds the deepest floor"
+    - claim: "invariant:stored-best-is-read a best that was saved is read from the storage."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T14 a best that was saved is read from the storage"
+    - claim: "invariant:blocked-start-has-no-best a first start with blocked storage has no best floor and throws nothing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T14 a first start with blocked storage has no best floor"
+  rationale: |
+    Roadmap goal 5 (decided): the deepest floor stays through storage that is full, blocked or damaged.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: with cookies blocked or a full device, they reach floor 5 and then die on floor 2, and the end screen
+    still says "BEST: DEPTH 5". Today it says "BEST: DEPTH 2" with blocked storage, or the older best with a full one.
+    Found by reading the code, not tried in such a browser. How many players have it is not known.
+    It comes after ROGUEDESCENT-T13 because an unlock matters more to a player, and this task repeats the approach that one
+    settles.
+    Settled by lookup: does the storage refuse a save? -> yes; localStorage throws a SecurityError when the player set the browser
+    to keep no data (https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage), and setItem() throws a
+    QuotaExceededError when it is full (https://developer.mozilla.org/en-US/docs/Web/API/Storage/setItem).
+    Settled by lookup: does the game keep the best anywhere else? -> no; src/rendering/RunSummary.ts shows what recordRunDepth()
+    returns, and that starts from loadBest() each time.
+    Settled by lookup: does an existing test change? -> no; the tests with blocked storage expect no best before anything was
+    recorded, and the one that saves with a working storage reads it back as before (src/state/__tests__/best.test.ts).
+    Settled by lookup: is this already filed? -> no; ROGUEDESCENT-T4 covers a damaged value and not a refused save
+    (plan/tasks.d/).
+    Settled by lookup: may the plan touch these files now? -> yes; the hold under Not now in plan/roadmap.md does not name
+    src/state/.
