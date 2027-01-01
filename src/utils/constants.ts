@@ -548,6 +548,8 @@ export const HUD_UI = {
   /** How long a leveled-up chip FLARES (brighten + pop) out of its collapsed state
    *  before easing back, milliseconds. The chip flare = the pickup/level feedback. */
   chipFlareMs: 900,
+  /** How many held chips keep their labels on a narrow screen before the row compacts. */
+  chipWordsMax: 6,
   /** How long the line about a picked-up power stays, milliseconds: time to read it. */
   pickupNewsMs: 3500,
   /** Down to this floor the boss bar also says how to hurt the boss. */
