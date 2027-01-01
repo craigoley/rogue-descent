@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DROP, ISO_YAW, MELEE, RIPOSTE, SIM_DT, TUNING } from '../../utils/constants';
+import { DESCENT, DROP, ISO_YAW, MELEE, RIPOSTE, SIM_DT, TUNING } from '../../utils/constants';
 import { createRng } from '../../utils/rng';
 import { spawnEnemy } from '../Enemy';
 import { fireEnemyProjectile } from '../EnemyProjectile';
@@ -73,6 +73,7 @@ function descend(state: GameState): void {
   while (state.hitstopTimer > 0) step(state);
   state.player.x = state.stairs.x;
   state.player.y = state.stairs.y;
+  state.stairs.held = DESCENT.holdSec;
   step(state);
   expect(state.run.depth).toBe(2);
 }

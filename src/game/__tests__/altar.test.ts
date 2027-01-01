@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ALTAR, HEAT, ISO_YAW, PALETTE, SIM_DT } from '../../utils/constants';
+import { ALTAR, DESCENT, HEAT, ISO_YAW, PALETTE, SIM_DT } from '../../utils/constants';
 import { altarDeal } from '../Altar';
 import { generateDungeon } from '../Dungeon';
 import { rollAndSpawnDrop } from '../Encounter';
@@ -14,6 +14,7 @@ function descend(state: GameState): void {
   state.bossDefeated = true;
   state.stairs.x = state.player.x;
   state.stairs.y = state.player.y;
+  state.stairs.held = DESCENT.holdSec;
   update(state, idle(), SIM_DT);
 }
 

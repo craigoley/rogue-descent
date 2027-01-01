@@ -4,7 +4,7 @@ import { createGameState, startNewRun, update, type GameState } from '../../game
 import { createIntent } from '../../game/Input';
 import { applyPickup } from '../../game/Pickup';
 import { dashReadiness, dashRechargeProgress, updatePlayer } from '../../game/Player';
-import { DASH_RING, SIM_DT } from '../../utils/constants';
+import { DASH_RING, DESCENT, SIM_DT } from '../../utils/constants';
 import { DashRing } from '../DashRing';
 
 function setup() {
@@ -138,6 +138,7 @@ it('ROGUEDESCENT-T37 no ring while a dash is there', () => {
   state.bossDefeated = true;
   state.player.x = state.stairs.x = state.spawn.x;
   state.player.y = state.stairs.y = state.spawn.y;
+  state.stairs.held = DESCENT.holdSec;
   update(state, createIntent(), SIM_DT);
   expect(state.run.depth).toBe(depth + 1);
   ring.sync(state, 1, SIM_DT);

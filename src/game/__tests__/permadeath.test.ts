@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGameState, update, startNewRun, type GameState } from '../GameState';
 import { createIntent } from '../Input';
-import { PLAYER_COMBAT, SIM_DT } from '../../utils/constants';
+import { DESCENT, PLAYER_COMBAT, SIM_DT } from '../../utils/constants';
 
 const DT = SIM_DT;
 const idle = createIntent;
@@ -100,6 +100,7 @@ describe('Permadeath — run stats accumulate during the run', () => {
     s.player.x = s.stairs.x;
     s.player.y = s.stairs.y;
     const depthBefore = s.run.depth;
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT); // descend
 
     expect(s.run.depth).toBe(depthBefore + 1); // we actually descended

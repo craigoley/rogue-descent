@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createGameState, update, nextFloorSeed, startNewRun, type GameState } from '../GameState';
+import { createGameState, update, nextFloorSeed, regenerate, startNewRun, type GameState } from '../GameState';
 import { createIntent } from '../Input';
-import { DESCENT, PLAYER_COMBAT, SIM_DT } from '../../utils/constants';
+import { BOSS_DEATH, BURN_LEVELS, DESCENT, HEAT, ISO_YAW, PICKUP, PLAYER, PLAYER_COMBAT, SIM_DT } from '../../utils/constants';
+import { intent, runFrames } from './l1-harness';
 
 const DT = SIM_DT;
 const idle = createIntent;
@@ -139,9 +140,10 @@ describe('Descent — boss death unlocks stairs with side rooms UNCLEARED (the f
 
     // Drain the brief boss-death celebration hit-stop before stepping on the stairs.
     while (s.hitstopTimer > 0) update(s, idle(), DT);
-    // And stepping on the (boss-room) stairs descends.
+    // Completing the wait on the boss-room stairs descends.
     s.player.x = s.stairs.x;
     s.player.y = s.stairs.y;
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT);
     expect(s.run.depth).toBe(2);
   });
@@ -152,6 +154,7 @@ describe('Descent — boss death unlocks stairs with side rooms UNCLEARED (the f
     expect(s.stairs.active).toBe(true);
     s.player.x = s.stairs.x;
     s.player.y = s.stairs.y;
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT); // descend -> loadFloor
     expect(s.run.depth).toBe(2);
     expect(s.bossDefeated).toBe(false); // fresh floor: its boss is alive again
@@ -159,12 +162,13 @@ describe('Descent — boss death unlocks stairs with side rooms UNCLEARED (the f
   });
 });
 
-describe('Descent — stepping on active stairs descends', () => {
-  it('contact loads the next floor: depth+1, floorsCleared+1, deterministic new seed, rooms re-armed', () => {
+describe('Descent — waiting on active stairs descends', () => {
+  it('descent loads the next floor: depth+1, floorsCleared+1, deterministic new seed, rooms re-armed', () => {
     const s = createGameState();
     const seed0 = s.seed;
     clearFloor(s, 1);
     standOnStairs(s);
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT);
 
     expect(s.run.depth).toBe(2);
@@ -195,9 +199,11 @@ describe('Descent — stepping on active stairs descends', () => {
     const s = createGameState();
     clearFloor(s, 1);
     standOnStairs(s);
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT); // -> depth 2 (new floor)
     clearFloor(s, 1);
     standOnStairs(s);
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT); // -> depth 3 (new floor)
     expect(s.run.depth).toBe(3);
     expect(s.run.floorsCleared).toBe(2);
@@ -217,6 +223,7 @@ describe('Descent — the build COMPOUNDS across floors', () => {
 
     clearFloor(s, 1);
     standOnStairs(s);
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT); // DESCEND to floor 2
 
     expect(s.run.depth).toBe(2); // confirm we actually descended
@@ -234,9 +241,11 @@ describe('Descent — the build COMPOUNDS across floors', () => {
 
     clearFloor(s, 1);
     standOnStairs(s);
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT); // -> depth 2
     clearFloor(s, 1);
     standOnStairs(s);
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT); // -> depth 3
 
     expect(s.run.depth).toBe(3);
@@ -272,5 +281,148 @@ describe('Descent — seed derivation', () => {
     expect(a).toBeLessThanOrEqual(0xffffffff);
     // Different depth -> different next floor.
     expect(nextFloorSeed(1, 2)).not.toBe(nextFloorSeed(1, 3));
+  });
+});
+
+describe('Descent — holding on the open stairs', () => {
+  const holdFrames = 0.6 / DT;
+  const hitstopFrames = Math.ceil(BOSS_DEATH.hitstop / DT);
+  const east = { moveX: Math.cos(ISO_YAW), moveY: Math.sin(ISO_YAW) };
+
+  function enterBossRoom(s: GameState): void {
+    placeInRoom(s, s.bossRoom);
+    update(s, idle(), DT);
+    expect(s.boss).not.toBeNull();
+    const center = roomCenter(s, s.bossRoom);
+    s.player.x = center.x;
+    s.player.y = center.y;
+  }
+
+  function finishBoss(s: GameState): void {
+    const boss = s.enemies[s.boss!.slot];
+    boss.burnDps = BURN_LEVELS.dps[1];
+    boss.burnTimer = BURN_LEVELS.duration;
+    boss.health = boss.burnDps * DT / 2;
+    update(s, idle(), DT);
+    expect(boss.active).toBe(false);
+    expect(s.stairs.active).toBe(true);
+  }
+
+  function openStairs(s: GameState): void {
+    enterBossRoom(s);
+    s.player.x -= DESCENT.contactRadius + 0.5;
+    finishBoss(s);
+    runFrames(s, idle, hitstopFrames);
+  }
+
+  it('ROGUEDESCENT-T38 standing on the stairs takes the hero down', () => {
+    const s = createGameState();
+    openStairs(s);
+    standOnStairs(s);
+    runFrames(s, idle, holdFrames - 1);
+    expect(s.run.depth).toBe(1);
+    expect(s.stairs.held).toBeCloseTo(0.6 - DT);
+
+    update(s, idle(), DT);
+    expect(s.run.depth).toBe(2);
+    expect(s.stairs.held).toBe(0);
+  });
+
+  it('ROGUEDESCENT-T38 crossing the stairs does not take the hero down', () => {
+    for (const dash of [false, true]) {
+      const s = createGameState();
+      openStairs(s);
+      const farEdge = s.stairs.x + DESCENT.contactRadius;
+      runFrames(s, (frame) => intent({ ...east, dash: dash && frame === 0 }), holdFrames,
+        () => s.stairs.held > 0);
+      expect(s.stairs.held).toBeGreaterThan(0);
+      if (dash) expect(s.player.dashTimer).toBeGreaterThan(0);
+
+      runFrames(s, () => intent(east), holdFrames, () => s.player.x > farEdge);
+      expect(s.player.x).toBeGreaterThan(farEdge);
+      expect(s.run.depth).toBe(1);
+      expect(s.stairs.held).toBe(0);
+
+      standOnStairs(s);
+      update(s, idle(), DT);
+      expect(s.stairs.held).toBe(DT);
+    }
+  });
+
+  it('ROGUEDESCENT-T38 the hero can walk away after the boss falls', () => {
+    const s = createGameState();
+    enterBossRoom(s);
+    finishBoss(s);
+    expect(s.run.depth).toBe(1);
+    expect(s.stairs.held).toBe(DT);
+
+    runFrames(s, idle, hitstopFrames);
+    expect(s.stairs.held).toBe(DT);
+    const farEdge = s.stairs.x + DESCENT.contactRadius;
+    runFrames(s, () => intent(east), holdFrames, () => s.player.x > farEdge);
+    expect(s.player.x).toBeGreaterThan(farEdge);
+    expect(s.run.depth).toBe(1);
+    expect(s.stairs.held).toBe(0);
+  });
+
+  it('ROGUEDESCENT-T38 a drop on the stairs is not lost', () => {
+    const s = createGameState();
+    startNewRun(s, 41); // the first kill's seeded drop is ranged
+    enterBossRoom(s);
+    // The stairs reach slightly farther than pickups do.
+    s.player.x += (PICKUP.radius + PLAYER.radius + DESCENT.contactRadius) / 2;
+    finishBoss(s);
+    const drop = s.pickups.find((p) => p.active)!;
+    expect(drop.kind).toBe('ranged');
+    expect(Math.hypot(drop.x - s.stairs.x, drop.y - s.stairs.y)).toBeLessThan(DESCENT.contactRadius);
+    expect(s.stairs.held).toBe(DT);
+    expect(s.player.rangedLevel).toBe(0);
+    runFrames(s, idle, hitstopFrames);
+
+    runFrames(s, () => intent({ moveX: -east.moveX, moveY: -east.moveY }), holdFrames,
+      () => s.player.rangedLevel === 1);
+    expect(s.run.depth).toBe(1);
+    expect(s.player.rangedLevel).toBe(1);
+    runFrames(s, idle, holdFrames);
+    expect(s.run.depth).toBe(2);
+    expect(s.player.rangedLevel).toBe(1);
+  });
+
+  it('ROGUEDESCENT-T38 the stairs stay shut while the boss lives', () => {
+    const s = createGameState();
+    enterBossRoom(s);
+    runFrames(s, idle, holdFrames + 1);
+    expect(s.bossDefeated).toBe(false);
+    expect(s.stairs.active).toBe(false);
+    expect(s.stairs.held).toBe(0);
+    expect(s.run.depth).toBe(1);
+  });
+
+  it('ROGUEDESCENT-T38 the build still goes along', () => {
+    const s = createGameState();
+    openStairs(s);
+    s.player.pierceLevel = 2;
+    s.player.dashStrike = true;
+    s.player.health = 50;
+    standOnStairs(s);
+
+    runFrames(s, idle, holdFrames);
+    expect(s.run.depth).toBe(2);
+    expect(s.player).toMatchObject({ pierceLevel: 2, dashStrike: true, health: 50 });
+  });
+
+  it('ROGUEDESCENT-T38 the last stairs still win the run', () => {
+    const s = createGameState();
+    s.run.depth = HEAT.unlockDepth;
+    regenerate(s, s.seed);
+    openStairs(s);
+    standOnStairs(s);
+    runFrames(s, idle, holdFrames - 1);
+    expect(s.runWon).toBe(false);
+
+    update(s, idle(), DT);
+    expect(s.runWon).toBe(true);
+    expect(s.runOver).toBe(false);
+    expect(s.run.depth).toBe(HEAT.unlockDepth);
   });
 });

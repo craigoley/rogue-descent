@@ -15,7 +15,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createGameState, startNewRun, update, type GameState } from '../GameState';
-import { SIM_DT } from '../../utils/constants';
+import { DESCENT, SIM_DT } from '../../utils/constants';
 import { idle, placeInRoom } from './l1-harness';
 
 const DT = SIM_DT;
@@ -32,6 +32,7 @@ function descendOnce(s: GameState): void {
   update(s, idle(), DT); // resolve room 1 -> placeStairs(bossRoom) + stairs.active
   s.player.x = s.stairs.x;
   s.player.y = s.stairs.y;
+  s.stairs.held = DESCENT.holdSec;
   update(s, idle(), DT); // step on stairs -> descend (loadFloor)
 }
 

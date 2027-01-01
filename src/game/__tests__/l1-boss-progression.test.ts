@@ -76,6 +76,7 @@ describe('L1 integration: boss progression spine (kill → descend)', () => {
     s.hitstopTimer = 0;
     s.player.x = s.stairs.x;
     s.player.y = s.stairs.y;
+    s.stairs.held = DESCENT.holdSec;
     update(s, intent(), DT);
     expect(s.run.depth).toBe(2); // DESCENDED — the spine is whole
     // Fresh floor re-armed its own boss gate.

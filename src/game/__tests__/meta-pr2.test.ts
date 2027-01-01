@@ -23,7 +23,7 @@ import { spawnEnemy } from '../Enemy';
 import { damageEnemy } from '../Combat';
 import { rollDrop } from '../Pickup';
 import { createRng } from '../../utils/rng';
-import { FIRE_RATE_LEVELS, RANGED, SIM_DT } from '../../utils/constants';
+import { DESCENT, FIRE_RATE_LEVELS, RANGED, SIM_DT } from '../../utils/constants';
 import { idle, placeInRoom } from './l1-harness';
 
 const DT = SIM_DT;
@@ -142,6 +142,7 @@ describe('Armored chaser — enemy gating (depth 3, unlocked only)', () => {
     update(s, idle(), DT);
     s.player.x = s.stairs.x;
     s.player.y = s.stairs.y;
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT);
   }
   function runAtDepth(depth: number, config?: RunConfig): GameState {

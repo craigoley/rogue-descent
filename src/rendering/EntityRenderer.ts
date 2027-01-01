@@ -60,6 +60,7 @@ import {
   CHEST,
   CHEST_CHOICE,
   CRIT,
+  DESCENT,
   ENEMY_COMMON,
   ENEMY_PROJ,
   ENEMY_TYPES,
@@ -607,9 +608,9 @@ export class EntityRenderer {
   private readonly pickups: Mesh[] = [];
   private readonly pickupMats: MeshStandardMaterial[] = [];
   private readonly barriers: Mesh[] = [];
-  /** Descent stairs — a single per-floor entity (ring + billboarded glyph),
-   *  shown only when the floor is cleared. Not pooled (one exit per floor). */
+  /** Descent stairs shown once the boss falls (one exit per floor). */
   private readonly stairsRing: Mesh;
+  private readonly stairsProgress: Mesh<CircleGeometry, MeshBasicMaterial>;
   private readonly stairsLabel: Sprite;
   // Floating type-icons above each pickup (billboarded — always face the camera).
   private readonly pickupIcons: Sprite[] = [];
@@ -952,15 +953,19 @@ export class EntityRenderer {
       scene.add(m);
     }
 
-    // --- Descent stairs: a violet floor ring + a billboarded "DESCEND" glyph,
-    // shown only when the floor is cleared so the exit reads instantly. ---
+    // Descent stairs: a floor ring, progress disc and billboarded "DESCEND" glyph.
     this.stairsRing = new Mesh(
       new TorusGeometry(STAIRS.ringRadius, STAIRS.ringTube, 8, 32),
       new MeshBasicMaterial({ color: PALETTE.stairs, transparent: true, opacity: STAIRS.ringOpacity }),
     );
     this.stairsRing.rotation.x = -Math.PI / 2; // lay flat on the floor
     this.stairsRing.visible = false;
-    scene.add(this.stairsRing);
+    this.stairsProgress = new Mesh(
+      new CircleGeometry(STAIRS.discRadius).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: PALETTE.stairs, toneMapped: false }),
+    );
+    this.stairsProgress.visible = false;
+    scene.add(this.stairsRing, this.stairsProgress);
 
     // --- Bespoke BOSS mesh (Phase 8): a large armored body + head, a bright
     // WEAK-POINT marker that orbits to the vulnerable side (gimmick #1 tell), and
@@ -1197,16 +1202,21 @@ export class EntityRenderer {
     }
   }
 
-  /** Show + pulse the descent stairs when the floor's exit is open. */
+  /** Show the open exit and its hold progress. */
   private syncStairs(state: GameState, now: number): void {
     const s = state.stairs;
     this.stairsRing.visible = s.active;
     this.stairsLabel.visible = s.active;
+    this.stairsProgress.visible = s.active && s.held > 0;
     if (!s.active) return;
     const pulse = 1 + STAIRS.pulseAmp * (0.5 + 0.5 * Math.sin(now * 0.001 * STAIRS.pulseRate));
     this.stairsRing.position.set(s.x, STAIRS.ringHeight, s.y);
     this.stairsRing.scale.setScalar(pulse);
     this.stairsLabel.position.set(s.x, STAIRS.glyphHeight, s.y);
+    if (this.stairsProgress.visible) {
+      this.stairsProgress.position.set(s.x, STAIRS.discHeight, s.y);
+      this.stairsProgress.scale.setScalar(s.held / DESCENT.holdSec);
+    }
   }
 
   private syncAltar(state: GameState): void {

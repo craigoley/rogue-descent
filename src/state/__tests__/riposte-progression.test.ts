@@ -3,7 +3,7 @@ import { spawnEnemy } from '../../game/Enemy';
 import { createGameState, update, type GameState } from '../../game/GameState';
 import type { InputIntent } from '../../game/Input';
 import { idle, intent, placeInRoom, runFrames } from '../../game/__tests__/l1-harness';
-import { ISO_YAW, SIM_DT, TUNING } from '../../utils/constants';
+import { DESCENT, ISO_YAW, SIM_DT, TUNING } from '../../utils/constants';
 import { bankKeptRun, createRunKeeper } from '../KeptRun';
 import { applyRunResult, defaultMeta, loadMeta } from '../Meta';
 
@@ -90,6 +90,7 @@ it('ROGUEDESCENT-T30 a run left after an unhurt win still opens riposte', () => 
   while (state.hitstopTimer > 0) step(state);
   state.player.x = state.stairs.x;
   state.player.y = state.stairs.y;
+  state.stairs.held = DESCENT.holdSec;
   step(state);
   expect(state.run.depth).toBe(2);
   keeper.sync(state);

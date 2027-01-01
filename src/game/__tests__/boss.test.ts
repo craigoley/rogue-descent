@@ -22,7 +22,7 @@ import {
   healthMultForDepth,
 } from '../Difficulty';
 import { activeParticleCount } from '../Particle';
-import { BOSS, BOSS_DEATH, DUNGEON, ENEMY_TYPES, SHAKE, SIM_DT } from '../../utils/constants';
+import { BOSS, BOSS_DEATH, DESCENT, DUNGEON, ENEMY_TYPES, SHAKE, SIM_DT } from '../../utils/constants';
 
 const DT = SIM_DT;
 const idle = createIntent;
@@ -189,6 +189,7 @@ describe('Boss — room spawn + descent gating', () => {
     // Stepping on the stairs descends.
     s.player.x = s.stairs.x;
     s.player.y = s.stairs.y;
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT);
     expect(s.run.depth).toBe(2);
   });

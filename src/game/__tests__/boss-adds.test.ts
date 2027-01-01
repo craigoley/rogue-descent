@@ -18,7 +18,7 @@ import { spawnEnemy, roomEnemyCount, activeEnemyCount } from '../Enemy';
 import { createBossState, updateBoss } from '../Boss';
 import { damageEnemy } from '../Combat';
 import { bossGimmickForDepth, bossPhasesForDepth } from '../Difficulty';
-import { BOSS, POOL, SIM_DT } from '../../utils/constants';
+import { BOSS, DESCENT, POOL, SIM_DT } from '../../utils/constants';
 
 const DT = SIM_DT;
 const idle = createIntent;
@@ -271,6 +271,7 @@ describe('KEY GATING — boss death clears the room even with adds alive', () =>
     // And stepping on the pinned stairs descends.
     s.player.x = s.stairs.x;
     s.player.y = s.stairs.y;
+    s.stairs.held = DESCENT.holdSec;
     update(s, idle(), DT);
     expect(s.run.depth).toBe(2);
   });
