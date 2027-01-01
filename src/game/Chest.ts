@@ -104,6 +104,7 @@ function openChest(state: GameState, c: Chest, ci: number): void {
       if (mimic) {
         mimic.mimic = true;
         mimic.health *= CHEST.mimicHpMult;
+        mimic.fullHealth = mimic.health;
         mimic.attackDamage *= CHEST.mimicDamageMult;
         mimic.stunTimer = CHEST.wobbleDuration; // frozen during the wobble tell (fair)
       }

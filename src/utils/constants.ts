@@ -2303,6 +2303,25 @@ export const BOSS_VFX = {
   weakArcPulseRate: 0.006,
 } as const;
 
+export const HEALTH_MARK = {
+  fromHealth: 100,
+  width: 1.05,
+  height: 0.12,
+  // Floor-to-bar distances for the figures, allowing room for wind-ups.
+  lift: {
+    chaser: 2.4,
+    armored: 2.15,
+    ranged: 2.3,
+    swarmer: 0.9,
+    bruiser: 3,
+    bossadd: 1.4,
+    mimic: 1.55,
+    boss: 0,
+  },
+  trackColor: PALETTE.background,
+  fillColor: PALETTE.enemyBossPhase2,
+} as const;
+
 export const DASH_RING = {
   /** Outer radius around the hero's feet, in world units. */
   radius: 0.9,

@@ -48,6 +48,7 @@ export interface Enemy {
   prevX: number;
   prevY: number;
   health: number;
+  fullHealth: number;
   /** Move speed (world units/sec) — scaled by depth at spawn (Phase 7c). */
   moveSpeed: number;
   /** Strike/projectile damage — scaled by depth at spawn (Phase 7c). */
@@ -129,6 +130,7 @@ export function createEnemyPool(): Enemy[] {
     prevX: 0,
     prevY: 0,
     health: 0,
+    fullHealth: 0,
     moveSpeed: ENEMY_TYPES.chaser.moveSpeed,
     attackDamage: ENEMY_TYPES.chaser.attackDamage,
     phase: 'chase' as EnemyPhase,
@@ -186,6 +188,7 @@ export function spawnEnemy(
     // player is never touched). A boss OVERRIDES health/damage after this (see
     // updateEncounterEntry) and applies Heat there.
     e.health = stats.maxHealth * healthMultForDepth(depth) * heat.health;
+    e.fullHealth = e.health;
     e.moveSpeed = stats.moveSpeed * speedMultForDepth(depth) * heat.speed;
     e.attackDamage = stats.attackDamage * damageMultForDepth(depth) * heat.damage;
     e.phase = 'chase';

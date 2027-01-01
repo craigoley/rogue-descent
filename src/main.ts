@@ -22,6 +22,7 @@ import { SceneManager } from './rendering/SceneManager';
 import { DungeonRenderer } from './rendering/DungeonRenderer';
 import { EntityRenderer } from './rendering/EntityRenderer';
 import { DashRing } from './rendering/DashRing';
+import { HealthMarks } from './rendering/HealthMarks';
 import { EdgeMarks } from './rendering/EdgeMarks';
 import { HUD, isDebugEnabled } from './rendering/HUD';
 import { RunSummary } from './rendering/RunSummary';
@@ -111,6 +112,7 @@ const dungeon = new DungeonRenderer(scene.scene);
 scene.setTheme(dungeon.build(game));
 const entities = new EntityRenderer(scene.scene);
 const dashRing = new DashRing(scene.scene);
+const healthMarks = new HealthMarks(scene.scene);
 const edgeMarks = new EdgeMarks(app);
 const hud = new HUD(app, loadMeta().hasWon); // W=8 climax — surface the won-badge if ever won
 
@@ -530,6 +532,7 @@ function frame(nowMs: number): void {
   dungeon.sync(game, alpha, dt);
   entities.sync(game, alpha, controls.intent);
   dashRing.sync(game, alpha, dt);
+  healthMarks.sync(game, alpha);
   audioMgr.sync(game); // diff state -> play combat SFX (side-effect only)
   audio.syncMusic(game);
   scene.updateFollow(game, alpha, dt);
