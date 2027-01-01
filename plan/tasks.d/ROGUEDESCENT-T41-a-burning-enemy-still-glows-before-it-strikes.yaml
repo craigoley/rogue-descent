@@ -1,0 +1,70 @@
+- id: ROGUEDESCENT-T41
+  title: "An enemy that burns or is frozen still glows before it strikes"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/feedbackFx.ts
+    - src/rendering/EntityRenderer.ts
+    - src/rendering/__tests__/feedbackFx.test.ts
+  design: |
+    Every enemy turns amber while it winds up. An enemy that burns or is slowed does not: syncEnemies() in src/rendering/EntityRenderer.ts asks
+    for the burn and the freeze before it asks for the wind-up. Turn that order round. No rule of the fight changes.
+    1. In src/rendering/feedbackFx.ts export a pure function, which returns a plain word and builds no object:
+       `enemyState(e: Pick<Enemy, 'stunTimer' | 'burnTimer' | 'slowTimer' | 'phase'>): 'stunned' | 'windUp' | 'burning' | 'frozen' | 'rest'`
+       It answers in this order: stunTimer above 0, phase 'telegraph', burnTimer above 0, slowTimer above 0, and else 'rest'. Import Enemy as a
+       type only, as figureMotion.ts does with EnemyPhase.
+    2. In syncEnemies() the branches for the hit flash and for a lit fuse stay first, as they are. In place of the five branches after them
+       stands one `switch (enemyState(e))`, written like that, because a proof looks for it. Each case keeps the paint() or paintRest() call it
+       has today. The case 'stunned' also keeps its sway and `scale = 1`.
+    3. So an enemy that winds up looks the same whether it burns, is slowed, or neither. When the blow has landed, the fire or the ice shows again
+       for as long as it lasts. Bring the comment about the order of the colours up to date.
+    The boss already does this: in syncBoss() its wind-up comes before everything but the shield and the stagger. Leave it as it is.
+    Tests go in src/rendering/__tests__/feedbackFx.test.ts. Put a real ghoul beside the hero, set it alight or slow it with a hit through
+    damageEnemy(), step with update() until it winds up, and ask enemyState(). src/game/__tests__/freeze.test.ts shows how to build the room.
+    Look at it in a browser at 390 by 844 and at 960 by 600, with BURN and then with FREEZE. Start a local build with the level set in
+    createPlayer() for the look, and do not commit that change. Amber must read clearly against the ember orange of a burn.
+    INVARIANT effects-kept: between its blows a burning enemy looks on fire and a slowed one looks frozen.
+    INVARIANT stun-kept: a stunned enemy looks stunned, also when the stun caught it in its wind-up, because it cannot strike then.
+  acceptance:
+    - claim: "An enemy on fire shows the warning colour from the start of its wind-up until the blow."
+      proof: "unit test: ROGUEDESCENT-T41 a burning enemy shows its wind-up"
+    - claim: "An enemy slowed by FREEZE shows the warning colour from the start of its wind-up until the blow."
+      proof: "unit test: ROGUEDESCENT-T41 a frozen enemy shows its wind-up"
+    - claim: "The running game paints the enemies by this rule."
+      proof: "grep: switch (enemyState(e)) in src/rendering/EntityRenderer.ts"
+    - claim: "invariant:effects-kept between its blows an enemy still shows the fire or the ice on it."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T41 fire and ice show between the blows"
+    - claim: "invariant:stun-kept a stunned enemy looks stunned and not about to strike."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T41 a stunned enemy looks stunned"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: with BURN or FREEZE in hand, a ghoul that is about to strike turns amber like any other. Today it stays orange or
+    icy blue through the whole wind-up, so taking one of these powers takes the warning away. CHAIN carries the fire to the whole room, and then
+    nobody in it gives the colour. The end screen still says "It glows before it strikes. Step back or dash."
+    How long it hides: a burn lasts 2.5 seconds and a slow 2 seconds, and each hit starts them anew (BURN_LEVELS and FREEZE_LEVELS in
+    src/utils/constants.ts). The wind-up of a ghoul is 0.55 seconds. Who keeps hitting never sees the colour.
+    Found by reading the code, not by playing.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ names it. A comment in syncEnemies() says the pose shows under
+    every colour and is enough. The pose and a growth of 20% do stay, but they are small on a phone, and the tip on the end screen (ROGUEDESCENT-T27)
+    teaches the glow. This task keeps the pose and gives the colour back.
+    Settled by lookup: do other signs cover it? -> only for the boss and the ogre, which have marks on the floor since ROGUEDESCENT-T35. The ghoul, the
+    knight, the cultist, the beetle and the skull have none. A cultist is also heard, and a ghoul is not (WIND_UP_TUNES in AudioManager.ts).
+    Settled by lookup: do earlier goals have work left? -> none found. Goal 1: startup, a lost picture and a browser without scripts each have
+    their sentence. Goal 2: every control works by touch and by key, and the unlocks are pull request 294 (ROGUEDESCENT-T40).
+    Why it is one task (Rule 19): the rule in feedbackFx.ts and its only caller in EntityRenderer.ts must land together. Alone, the rule changes
+    nothing a player sees, and the caller cannot be built without it. The risk is high for this span only, not for danger to the game.
+    Settled by lookup: does a run stay winnable? -> yes; src/game/ is not touched, and the player only sees more.
+    Settled by lookup: which existing tests change? -> none. No unit test loads EntityRenderer.ts, and feedbackFx.test.ts is listed for the new tests.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts hides the canvas.
+    Settled by lookup: does open work touch these files? -> no; pull request 294 changes UnlocksOverlay.ts, style.css and two tests. ROGUEDESCENT-T42
+    shares no file with this task, so both can be built at the same time.
