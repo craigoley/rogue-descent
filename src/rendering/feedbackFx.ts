@@ -1,14 +1,24 @@
 /**
  * Pure helpers for the render/feedback-polish effects (juice). Kept in their own
- * module — ZERO three/DOM imports — so the timing curves + the once-per-run cue
- * decision are unit-testable without standing up the WebGL renderer (the same
+ * module — ZERO three/DOM imports — so feedback decisions and timing curves
+ * are unit-testable without standing up the WebGL renderer (the same
  * pattern as softlock.ts / depthFade.ts).
  *
- * All three read EXISTING sim edges via render-side frame-diffs (the kill-pop #90
- * idiom); none mutate sim state.
+ * These helpers never mutate sim state.
  */
 
+import type { Enemy } from '../game/Enemy';
 import { BOSS_VFX, ENEMY_COMMON, PICKUP_POP, SPAWN } from '../utils/constants';
+
+export function enemyState(
+  e: Pick<Enemy, 'stunTimer' | 'burnTimer' | 'slowTimer' | 'phase'>,
+): 'stunned' | 'windUp' | 'burning' | 'frozen' | 'rest' {
+  if (e.stunTimer > 0) return 'stunned';
+  if (e.phase === 'telegraph') return 'windUp';
+  if (e.burnTimer > 0) return 'burning';
+  if (e.slowTimer > 0) return 'frozen';
+  return 'rest';
+}
 
 /**
  * Generic POP curve (shared with the kill-pop): a fast UP-phase to 1+overshoot,

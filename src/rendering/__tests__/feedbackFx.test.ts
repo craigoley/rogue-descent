@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { bossHitGlow, pickupPopScale, shouldCueWildfire, spawnInScale } from '../feedbackFx';
-import { ENEMY_COMMON, PICKUP_POP, SPAWN, VFX } from '../../utils/constants';
+import { damageEnemy, meleeAttack } from '../../game/Combat';
+import { spawnEnemy } from '../../game/Enemy';
+import { createGameState, update } from '../../game/GameState';
+import { createIntent } from '../../game/Input';
+import { applyPickup } from '../../game/Pickup';
+import { createPlayer } from '../../game/Player';
+import { buildTestRoom, roomCenter } from '../../game/Room';
+import { ENEMY_COMMON, ENEMY_TYPES, PICKUP_POP, SIM_DT, SPAWN, VFX } from '../../utils/constants';
+import { bossHitGlow, enemyState, pickupPopScale, shouldCueWildfire, spawnInScale } from '../feedbackFx';
 
 describe('spawnInScale (B) — enemy spawn scale-in (ease-out 0→full)', () => {
   it('starts at 0 the instant of spawn (timer full)', () => {
@@ -81,5 +88,84 @@ describe('bossHitGlow: a landed hit on the boss', () => {
   it('is below the attack warning again halfway, and gone at the end', () => {
     expect(bossHitGlow(ENEMY_COMMON.flash / 2)).toBeLessThan(VFX.stateEmissive / 2);
     expect(bossHitGlow(0)).toBe(0);
+  });
+});
+
+describe('enemyState: combat colours', () => {
+  function ghoulArena() {
+    const state = createGameState();
+    state.room = buildTestRoom();
+    state.spawn = roomCenter(state.room);
+    state.player = createPlayer(state.spawn.x, state.spawn.y);
+    state.rooms = [];
+    state.activeRoom = -1;
+    for (const enemy of state.enemies) enemy.active = false;
+    spawnEnemy(state.enemies, state.player.x + 1, state.player.y);
+    const ghoul = state.enemies[0];
+    const intent = createIntent();
+    return { state, ghoul, step: () => update(state, intent, SIM_DT) };
+  }
+
+  function expectEffectDuringWindUp(power: 'burn' | 'freeze', tint: 'burning' | 'frozen') {
+    const { state, ghoul, step } = ghoulArena();
+    applyPickup(state.player, power);
+    damageEnemy(ghoul, 1, 1, 0, 0, state);
+    const timer = power === 'burn' ? 'burnTimer' : 'slowTimer';
+
+    const entrySteps = Math.ceil(state.hitstopTimer / SIM_DT) + 2;
+    for (let i = 0; i < entrySteps && ghoul.phase === 'chase'; i++) step();
+    expect(ghoul.phase).toBe('telegraph');
+    expect(ghoul.timer).toBe(ENEMY_TYPES.chaser.telegraph);
+
+    const windUpSteps = Math.ceil(ENEMY_TYPES.chaser.telegraph / SIM_DT) + 1;
+    for (let i = 0; i < windUpSteps && ghoul.phase === 'telegraph'; i++) {
+      expect(ghoul[timer]).toBeGreaterThan(0);
+      expect(enemyState(ghoul)).toBe('windUp');
+      step();
+    }
+    expect(ghoul.phase).toBe('strike');
+    const health = state.player.health;
+    step();
+    expect(state.player.health).toBeLessThan(health);
+    expect(ghoul[timer]).toBeGreaterThan(0);
+    expect(enemyState(ghoul)).toBe(tint);
+  }
+
+  it('ROGUEDESCENT-T41 a burning enemy shows its wind-up', () => {
+    expectEffectDuringWindUp('burn', 'burning');
+  });
+
+  it('ROGUEDESCENT-T41 a frozen enemy shows its wind-up', () => {
+    expectEffectDuringWindUp('freeze', 'frozen');
+  });
+
+  it('ROGUEDESCENT-T41 fire and ice show between the blows', () => {
+    const burning = ghoulArena();
+    const frozen = ghoulArena();
+    expect(enemyState(burning.ghoul)).toBe('rest');
+    applyPickup(burning.state.player, 'burn');
+    applyPickup(frozen.state.player, 'freeze');
+    damageEnemy(burning.ghoul, 1, 1, 0, 0, burning.state);
+    damageEnemy(frozen.ghoul, 1, 1, 0, 0, frozen.state);
+    expect(enemyState(burning.ghoul)).toBe('burning');
+    expect(enemyState(frozen.ghoul)).toBe('frozen');
+  });
+
+  it('ROGUEDESCENT-T41 a stunned enemy looks stunned', () => {
+    const { state, ghoul, step } = ghoulArena();
+    step();
+    expect(ghoul.phase).toBe('telegraph');
+    const windUpTimer = ghoul.timer;
+    applyPickup(state.player, 'knockback');
+    applyPickup(state.player, 'knockback');
+    meleeAttack(state, 1, 0);
+
+    const flashSteps = Math.ceil((state.hitstopTimer + ENEMY_COMMON.flash) / SIM_DT) + 2;
+    for (let i = 0; i < flashSteps && ghoul.flashTimer > 0; i++) step();
+    expect(ghoul.flashTimer).toBe(0);
+    expect(ghoul.stunTimer).toBeGreaterThan(0);
+    expect(ghoul.phase).toBe('telegraph');
+    expect(ghoul.timer).toBe(windUpTimer);
+    expect(enemyState(ghoul)).toBe('stunned');
   });
 });
