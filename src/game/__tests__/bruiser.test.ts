@@ -163,7 +163,7 @@ describe('Bruiser — Heat scales it like every type', () => {
     const be = base.enemies.find((e) => e.active)!;
 
     const hot = arena();
-    const m = heatStatMults({ hardLabor: 3, swiftDeath: 3, thickSkin: 3, crowd: 0 });
+    const m = heatStatMults({ hardLabor: 3, swiftDeath: 3, thickSkin: 3, crowd: 0, shortFuse: 0, shieldWall: 0 });
     spawnEnemy(hot.enemies, 25, 20, 1, 'bruiser', -1, m);
     const he = hot.enemies.find((e) => e.active)!;
 

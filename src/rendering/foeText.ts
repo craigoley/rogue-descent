@@ -22,6 +22,8 @@ export function deathText(by: HitSource | null, boss: BossGimmick | null): { wha
       return { what: 'Killed by a swarm of beetles', tip: 'They are weak. Shoot before they reach you.' };
     case 'bruiser':
       return { what: "Killed by an ogre's leap", tip: 'It leaps straight ahead. Dash to its side.' };
+    case 'burst':
+      return { what: 'Killed by a bursting enemy', tip: 'It lights up first. Finish it or get away.' };
     case 'bossadd':
       return { what: 'Killed by a burning skull', tip: 'It breaks easily. Shoot it as it comes.' };
     case 'slam':

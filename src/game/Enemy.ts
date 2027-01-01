@@ -16,13 +16,18 @@
  * collision stay in sync.
  */
 
-import { ENEMY_COMMON, ENEMY_TYPES, POOL, type EnemyType } from '../utils/constants';
+import { ENEMY_COMMON, ENEMY_DEATH_TINT, ENEMY_TYPES, HEAT, PARTICLE, POOL, type EnemyType } from '../utils/constants';
 import { clamp } from '../utils/math';
 import { resolveX, resolveY } from './Collision';
 import { damageEnemy, damagePlayer } from './Combat';
 import { fireEnemyProjectile } from './EnemyProjectile';
 import { damageMultForDepth, healthMultForDepth, speedMultForDepth } from './Difficulty';
-import { NO_HEAT_MULTS, type HeatStatMults } from './Heat';
+import { NO_HEAT_MULTS, heatDamageMult, heatHealthMult, type HeatStatMults } from './Heat';
+
+// SHIELD WALL's rule lives in Heat.ts (no game imports there, so Projectile.ts can use it
+// without an import cycle through this file); it is exported from here too.
+export { guards } from './Heat';
+import { spawnParticles } from './Particle';
 import { updateBoss } from './Boss';
 import type { GameState } from './GameState';
 
@@ -102,6 +107,15 @@ export interface Enemy {
   /** The strong one of a champion room: drawn larger, and it leaves a choice of two
    *  powers. Its stats are raised once, at its spawn. */
   champion: boolean;
+  /** SHORT FUSE (Heat): seconds left before a lit enemy bursts; 0 = not lit. Only
+   *  updateEnemies() sets it, and only with the option on. Reset on spawn. */
+  fuse: number;
+  /** SHIELD WALL (Heat): >0 for a moment after a bolt was stopped, so the renderer
+   *  brightens the plate and the audio plays 'blocked'. Cosmetic; reset on spawn. */
+  blockTimer: number;
+  /** SHIELD WALL (Heat): lifetime count for this slot. Audio detects blocks between
+   *  snapshots even when blockTimer has already ticked back down. */
+  blocks: number;
 }
 
 export function createEnemyPool(): Enemy[] {
@@ -132,6 +146,9 @@ export function createEnemyPool(): Enemy[] {
     lungeDirX: 0,
     lungeDirY: 0,
     champion: false,
+    fuse: 0,
+    blockTimer: 0,
+    blocks: 0,
   }));
 }
 
@@ -185,7 +202,38 @@ export function spawnEnemy(
     e.lungeDirX = 0; // ...nor a stale bruiser lunge vector
     e.lungeDirY = 0;
     e.champion = false;
+    e.fuse = 0; // ...nor a lit fuse
+    e.blockTimer = 0; // ...nor a shield flash
     return true;
+  }
+  return false;
+}
+
+/** SHORT FUSE (Heat): the kinds that light up (not the boss or its helpers). */
+function canLight(type: EnemyType): boolean {
+  return type !== 'boss' && type !== 'bossadd';
+}
+
+/** SHORT FUSE: a lit enemy runs at the hero, its fuse burns down, and at 0 it bursts.
+ *  Returns true if it burst (the slot is then free: skip the rest of the step). A stun
+ *  skips this call entirely, so a stunned lit enemy neither runs nor burns. */
+function runLit(e: Enemy, state: GameState, dt: number, dx: number, dy: number, d: number): boolean {
+  const { player } = state;
+  e.fuse = Math.max(0, e.fuse - dt);
+  if (e.fuse <= 0) {
+    if (player.alive && d <= HEAT.fuseReach) {
+      const dmg = HEAT.fuseDamage * damageMultForDepth(state.run.depth) * heatDamageMult(state.config.heat);
+      damagePlayer(player, dmg, state, 'burst');
+    }
+    e.active = false;
+    spawnParticles(state.particles, e.x, e.y, PARTICLE.deathCount, ENEMY_DEATH_TINT[e.type]);
+    return true;
+  }
+  _vel.x = 0;
+  _vel.y = 0;
+  if (player.alive && d > 0) {
+    _vel.x = (dx / d) * HEAT.fuseSpeed;
+    _vel.y = (dy / d) * HEAT.fuseSpeed;
   }
   return false;
 }
@@ -505,6 +553,7 @@ function updateBruiser(e: Enemy, state: GameState, dt: number, dx: number, dy: n
 export function updateEnemies(state: GameState, dt: number): void {
   const { player, room, enemies } = state;
   const kbDecay = Math.pow(ENEMY_COMMON.knockbackDecay, dt);
+  const heat = state.config.heat;
 
   for (const e of enemies) {
     if (!e.active) continue;
@@ -515,6 +564,7 @@ export function updateEnemies(state: GameState, dt: number): void {
     // FREEZE/SLOW tick (meta PR1): count down, but do NOT touch the AI — a slowed
     // enemy still decides + acts; only its movement is scaled (in the integrate tail).
     if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+    if (e.blockTimer > 0) e.blockTimer = Math.max(0, e.blockTimer - dt);
 
     // SYNERGY ARC PR2 — BURN tick (DoT). Continuous dps × dt, deterministic (fixed
     // SIM_DT, no accumulator, no RNG). Ticks BEFORE the stun/AI branch so a stunned
@@ -533,6 +583,20 @@ export function updateEnemies(state: GameState, dt: number): void {
       if (!e.active) continue; // burned to death this step — slot freed, skip the rest
     }
 
+    // SHORT FUSE (Heat): an enemy at or below fuseBelow of the health its KIND has on this
+    // floor (a champion / mimic counts as its kind, so it lights later) lights up: it
+    // takes phase 'chase' (so no bolt or ogre warning sounds for it) and starts its fuse.
+    // Off by default → this never runs and enemies fight exactly as before.
+    if (heat.shortFuse > 0 && e.fuse <= 0 && canLight(e.type)) {
+      const kindHealth = ENEMY_TYPES[e.type].maxHealth * healthMultForDepth(state.run.depth) * heatHealthMult(heat);
+      if (e.health <= kindHealth * HEAT.fuseBelow) {
+        e.fuse = HEAT.fuseSec;
+        e.phase = 'chase';
+        e.timer = 0;
+        e.struck = false;
+      }
+    }
+
     const dx = player.x - e.x;
     const dy = player.y - e.y;
     const d = Math.hypot(dx, dy);
@@ -545,6 +609,9 @@ export function updateEnemies(state: GameState, dt: number): void {
       e.stunTimer = Math.max(0, e.stunTimer - dt);
       _vel.x = 0;
       _vel.y = 0;
+    } else if (e.fuse > 0) {
+      // A lit enemy no longer runs its own behaviour: it runs at the hero, then bursts.
+      if (runLit(e, state, dt, dx, dy, d)) continue;
     } else {
       // Per-type behaviour writes the desired velocity into _vel.
       switch (e.type) {
