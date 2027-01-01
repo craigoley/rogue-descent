@@ -21,6 +21,7 @@ import { nextRow, onChoiceKey, onPress } from './input/menuKeys';
 import { SceneManager } from './rendering/SceneManager';
 import { DungeonRenderer } from './rendering/DungeonRenderer';
 import { EntityRenderer } from './rendering/EntityRenderer';
+import { DashRing } from './rendering/DashRing';
 import { HUD, isDebugEnabled } from './rendering/HUD';
 import { RunSummary } from './rendering/RunSummary';
 import { UnlocksOverlay } from './rendering/UnlocksOverlay';
@@ -108,6 +109,7 @@ const pictureLost = watchPicture(app);
 const dungeon = new DungeonRenderer(scene.scene);
 scene.setTheme(dungeon.build(game));
 const entities = new EntityRenderer(scene.scene);
+const dashRing = new DashRing(scene.scene);
 const hud = new HUD(app, loadMeta().hasWon); // W=8 climax — surface the won-badge if ever won
 
 // META L2 — run-start LEAN ritual. Shown before a run begins ONCE the player has
@@ -523,6 +525,7 @@ function frame(nowMs: number): void {
   scene.setShake(shake);
   dungeon.sync(game, alpha, dt);
   entities.sync(game, alpha, controls.intent);
+  dashRing.sync(game, alpha, dt);
   audioMgr.sync(game); // diff state -> play combat SFX (side-effect only)
   audio.syncMusic(game);
   scene.updateFollow(game, alpha, dt);

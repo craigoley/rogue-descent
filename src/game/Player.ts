@@ -201,6 +201,20 @@ export function dashMaxCharges(player: PlayerState): number {
   return DASH.baseCharges + player.extraChargeLevel * DASH.extraChargeBonus;
 }
 
+/** Fraction of the next charge refilled, or zero if no charge is recharging. */
+export function dashRechargeProgress(player: PlayerState): number {
+  if (player.dashRechargeTimer <= 0 || player.dashCharges >= dashMaxCharges(player)) return 0;
+  const rechargeTime = TUNING.dashRecharge * (player.fasterRecharge ? TUNING.dashFasterRechargeFactor : 1);
+  const progress = 1 - Math.min(1, player.dashRechargeTimer / rechargeTime);
+  // A tiny positive timer can round the fraction up to 1 before the sim grants a charge.
+  return Math.min(progress, 1 - Number.EPSILON);
+}
+
+/** A full meter means there is a charge in reserve. */
+export function dashReadiness(player: PlayerState): number {
+  return player.dashCharges >= 1 ? 1 : dashRechargeProgress(player);
+}
+
 /** True while the player can't be damaged (dash i-frames or post-hit i-frames). */
 export function isInvulnerable(player: PlayerState): boolean {
   return player.iframeTimer > 0 || player.hitInvulnTimer > 0;
