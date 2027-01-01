@@ -3,9 +3,8 @@
  *   - SUMMON spawns a FINITE wave of weak adds in a line (pierce-friendly),
  *     tagged to the boss room, deterministically.
  *   - GATED re-summon: no new wave while one is alive (no instant respawn / drip).
- *   - Phase/depth gating: summon is phase-2-only, so single-phase (depth<3) adds
- *     bosses never summon; positioning bosses never summon; first summoning boss
- *     is depth 5 (with the 3-gimmick roster: positioning / adds / knockback).
+ *   - The adds boss summons in its only phase or in phase 2 of a two-phase fight.
+ *     The positioning boss never summons.
  *   - THE KEY GATING TEST: the boss's DEATH clears the room EVEN WITH adds alive
  *     (adds despawn) and opens descent — adds aren't a kill-everything grind, and
  *     despawned adds aren't counted as kills / don't roll drops.
@@ -137,22 +136,22 @@ describe('GATED re-summon — never more than one wave alive', () => {
   });
 });
 
-describe('Phase / depth gating — shallow + positioning bosses never summon', () => {
-  it('a PHASE-1 adds boss never summons (summon is phase-2-only)', () => {
-    const { s, e } = withBoss(2); // depth 2: adds gimmick BUT single-phase
+describe('Summon gating by gimmick and phase', () => {
+  it.each([2, 5])('the adds boss on depth %i uses the correct phase-1 table', (depth) => {
+    const { s, e } = withBoss(depth);
     expect(s.boss!.gimmick).toBe('adds');
-    expect(s.boss!.phases).toBe(1);
-    // Drive several full attack cycles in phase 1; the table is [SLAM] only.
-    s.player.x = e.x + 5;
+    expect(s.boss!.phases).toBe(depth === 2 ? 1 : 2);
+    s.player.x = e.x + 3;
     s.player.y = e.y;
     for (let i = 0; i < 600; i++) {
+      s.player.health = 100;
       const dx = s.player.x - e.x;
       const dy = s.player.y - e.y;
       updateBoss(e, s, DT, dx, dy, Math.hypot(dx, dy), SCRATCH);
+      consumeBossSummon(s);
     }
-    expect(s.boss!.pendingSummon).toBeNull(); // never even REQUESTED a summon
-    consumeBossSummon(s);
-    expect(addsOf(s)).toHaveLength(0); // ...so no adds spawn
+    expect(s.boss!.outerPhase).toBe(1);
+    expect(addsOf(s)).toHaveLength(depth === 2 ? BOSS.summon.count : 0);
   });
 
   it('a POSITIONING boss never summons (no SUMMON in its table)', () => {
@@ -170,20 +169,14 @@ describe('Phase / depth gating — shallow + positioning bosses never summon', (
     expect(addsOf(s)).toHaveLength(0);
   });
 
-  it('rotation cadence: first SUMMONING boss is depth 5 (3-gimmick roster)', () => {
-    // depth 1 positioning; depth 2 adds-but-single-phase; depth 3 knockback(2ph);
-    // depth 4 positioning(2ph); depth 5 adds + two-phase = the first boss that summons.
+  it('standalone bosses default to the depth rotation and phase counts', () => {
     expect(bossGimmickForDepth(1)).toBe('positioning');
     expect(bossGimmickForDepth(2)).toBe('adds');
-    expect(bossPhasesForDepth(2)).toBe(1); // single-phase -> never summons
-    expect(bossGimmickForDepth(3)).toBe('knockback'); // gimmick #3 first appears here
+    expect(bossPhasesForDepth(2)).toBe(1);
+    expect(bossGimmickForDepth(3)).toBe('knockback');
     expect(bossGimmickForDepth(4)).toBe('positioning');
     expect(bossGimmickForDepth(5)).toBe('adds');
-    expect(bossPhasesForDepth(5)).toBe(2); // two-phase + adds -> SUMMONS
-    // No depth < 5 is both adds-gimmick AND two-phase.
-    for (let d = 1; d <= 4; d++) {
-      expect(bossGimmickForDepth(d) === 'adds' && bossPhasesForDepth(d) === 2).toBe(false);
-    }
+    expect(bossPhasesForDepth(5)).toBe(2);
   });
 });
 

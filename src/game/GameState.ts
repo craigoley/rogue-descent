@@ -14,6 +14,7 @@ import { BOSS, BOSS_DEATH, DESCENT, DUNGEON, ENEMY_DEATH_TINT, FIRE_RATE_LEVELS,
 import { createPlayer, dashMaxCharges, updatePlayer, type PlayerState } from './Player';
 import type { RoomState } from './Room';
 import { generateDungeon } from './Dungeon';
+import { dealBosses, type BossGimmickId } from './Difficulty';
 import {
   createEnemyPool,
   spawnEnemy,
@@ -66,6 +67,8 @@ import type { BossState } from './Boss';
 export interface RunState {
   /** Current floor, 1-based. */
   depth: number;
+  /** Bosses dealt when the run starts, in floor order. */
+  bosses: BossGimmickId[];
   /** Floors fully cleared + descended this run. */
   floorsCleared: number;
   /** Enemies killed this run. */
@@ -243,7 +246,7 @@ export function createGameState(config?: RunConfig): GameState {
     room: { tilesX: 0, tilesY: 0, tileSize: 1, walls: [], solid: [] },
     config: config ?? BASE_RUN_CONFIG,
     // Run state starts a fresh run; loadFloor below does NOT reset this.
-    run: { depth: 1, floorsCleared: 0, kills: 0, timeSec: 0, lastHitBy: null, cleanBossKill: false, wildfireKills: 0, leanFirstDelivered: false },
+    run: { depth: 1, bosses: [], floorsCleared: 0, kills: 0, timeSec: 0, lastHitBy: null, cleanBossKill: false, wildfireKills: 0, leanFirstDelivered: false },
     stairs: { x: 0, y: 0, roomIndex: -1, active: false, held: 0 },
     spawn: { x: 0, y: 0 },
     seed: DUNGEON.defaultSeed,
@@ -363,6 +366,7 @@ export function startNewRun(state: GameState, seed: number, config?: RunConfig):
   // content). Omitted (tests / no-meta) → keep the existing config (base by default).
   if (config) state.config = config;
   state.run.depth = 1;
+  state.run.bosses = dealBosses(seed);
   state.run.floorsCleared = 0;
   state.run.kills = 0;
   state.run.timeSec = 0;

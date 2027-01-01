@@ -27,6 +27,8 @@ function arena(type: EnemyType, depth: number, x = center, y = center, tileSize 
   }];
   state.chests.forEach(chest => { chest.active = false; });
   state.run.depth = depth;
+  state.run.bosses[2] = 'knockback';
+  state.run.bosses[4] = 'adds';
   state.bossRoom = type === 'boss' ? 0 : -1;
   state.stairs.roomIndex = -1;
   state.altar.roomIndex = -1;
