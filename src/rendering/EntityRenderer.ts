@@ -13,7 +13,7 @@
  * FACING (the iso trap — a bare cylinder looks the same from many angles):
  *  - Player figure faces the AIM vector (the exact vector the ranged/aim system
  *    uses — resolved here via the pure `aimDirection`, no sim state added).
- *  - Enemy figure faces the player (its chase/telegraph/strike target).
+ *  - Enemies face the player, and a committed ogre faces down its leap.
  *  - A bright front visor makes the facing unambiguous from the iso camera.
  *
  * Game (x, y) maps to three (x, z); the floor is y = 0.
@@ -86,6 +86,7 @@ import { addBossWeapons, buildShape, makeFigure, type BossWeapon, type Figure } 
 import { advanceGait, attackPose, legSwing, newGait, posesFor, resetGait, walkBob, type Gait, type Pose } from './figureMotion';
 import { DROP_COLOR, POWER_TEXT } from './powerText';
 import { bossHitGlow, pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
+import { DangerMarks } from './DangerMarks';
 
 /** The hue of each kind: its glow, and what tells the kinds apart. */
 const ENEMY_BODY_COLOR: Record<EnemyType, number> = {
@@ -504,6 +505,7 @@ const BOSS_WEAPON: Record<BossGimmick, BossWeapon> = {
 const BOSS_WEAPONS = Object.values(BOSS_WEAPON);
 
 export class EntityRenderer {
+  private readonly dangerMarks: DangerMarks;
   private readonly player: Figure;
   private readonly playerGait = newGait();
   /** Sword sweep direction flips with every swing; the bow stays up after a shot. */
@@ -649,6 +651,7 @@ export class EntityRenderer {
   private readonly aim: Vec2 = { x: 0, y: 0 };
 
   constructor(scene: Scene) {
+    this.dangerMarks = new DangerMarks(scene);
     // --- Player figure ---
     const heroShape = buildShape('player');
     this.player = makeFigure(heroShape, PALETTE.player, FIGURE.glow.player);
@@ -1111,6 +1114,7 @@ export class EntityRenderer {
     this.syncTrail(p, px, py);
     this.syncEnemies(state, alpha, px, py, now, frameDt);
     this.syncBoss(state, alpha, px, py, now, frameDt);
+    this.dangerMarks.sync(state, alpha);
     this.syncProjectiles(state, alpha);
     this.syncEnemyProjectiles(state, alpha);
     this.syncParticles(state);
@@ -1441,11 +1445,14 @@ export class EntityRenderer {
       this.enemyBlobs[i].position.set(ex, BLOB.y, ey);
       this.enemyBlobs[i].visible = true;
 
-      // Face the player (chase/telegraph/strike target). Keep prior facing if
-      // exactly coincident (degenerate).
+      // Keep a committed leap pointed along its fixed direction.
       const dx = px - ex;
       const dy = py - ey;
-      if (dx * dx + dy * dy > 1e-6) fig.group.rotation.y = Math.atan2(-dy, dx);
+      if (e.type === 'bruiser' && (e.phase === 'telegraph' || e.phase === 'strike')) {
+        fig.group.rotation.y = Math.atan2(-e.lungeDirY, e.lungeDirX);
+      } else if (dx * dx + dy * dy > 1e-6) {
+        fig.group.rotation.y = Math.atan2(-dy, dx);
+      }
 
       this.moveEnemy(fig, e, this.enemyGaits[i], ex, ey, now, frameDt);
 
