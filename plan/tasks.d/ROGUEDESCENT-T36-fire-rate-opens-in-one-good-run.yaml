@@ -1,0 +1,86 @@
+- id: ROGUEDESCENT-T36
+  title: "Fire Rate opens after one good run and no longer by adding up"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/state/Meta.ts
+    - src/state/__tests__/Meta.test.ts
+    - src/state/__tests__/keptRun.test.ts
+    - src/state/__tests__/riposte-progression.test.ts
+    - src/rendering/__tests__/unlocks.test.ts
+    - src/rendering/RunSummary.ts
+    - src/game/GameState.ts
+  design: |
+    Fire Rate opens today after 30 kills by chained fire, added up over all runs. It is the only unlock that a player gets by playing
+    the same way often enough. Make it a deed of one run.
+    1. In applyRunResult() (src/state/Meta.ts), stats.wildfireKills becomes the most such kills in a single run: the larger one of the saved
+       number and the number of this run, as for deepestDepth. The field keeps its name, so no save has to be converted. A sum from an older
+       save stays as it is and counts as that player's best.
+    2. In UNLOCKS, the first entry of fireRate gets target 5 and the hint 'In one run, kill 5 enemies with fire that CHAIN carried to them'.
+       The number is a first guess. The list then shows the best run so far, for example 3/5.
+    3. The second entry says 'Or win at Heat 2+', but it opens when the run reaches the last floor, won or not. Keep the rule, and let the
+       hint say what it does: `Or reach floor ${HEAT.unlockDepth} at Heat ${HEAT.fireRateRewardHeat} or more`. Both entries are joined into one
+       line in the list, so read that line once as a whole.
+    4. An older save with 5 to 29 such kills opens Fire Rate at the end of the next run, whatever happens in it, and the end screen says so.
+       loadMeta() and the numbers in a save stay untouched.
+    5. Bring the comments up to date that call this number cumulative: in Meta.ts, at wildfireKills in RunState (src/game/GameState.ts) and at the
+       call in src/rendering/RunSummary.ts. Change no code in those last two files.
+    In the tests, change only what follows from the new rule: the test of the 30 kills in Meta.test.ts (it must now say that two
+    small runs do not add up), the sums and targets there, the sum 33 + 7 in riposte-progression.test.ts (now 33), and the '30 enemies' in
+    unlocks.test.ts. keptRun.test.ts only gets a new test.
+    INVARIANT earned-kept: a player who has Fire Rate keeps it, and no number in an older save gets smaller.
+    INVARIANT heat-way-kept: reaching the last floor at Heat 2 still opens Fire Rate, and at Heat 1 it does not.
+    INVARIANT others-kept: Freeze, the knight, the altar and Riposte open as before.
+  acceptance:
+    - claim: "Five kills by chained fire in one run open Fire Rate, and the end of that run reports it as new."
+      proof: "unit test: ROGUEDESCENT-T36 one good run opens fire rate"
+    - claim: "Kills from several smaller runs no longer add up."
+      proof: "unit test: ROGUEDESCENT-T36 small runs do not add up"
+    - claim: "An older save with 12 such kills opens Fire Rate at the end of the next run."
+      proof: "unit test: ROGUEDESCENT-T36 an older sum counts as the best run"
+    - claim: "A run with five such kills that was left half-way opens Fire Rate on the next visit."
+      proof: "unit test: ROGUEDESCENT-T36 a run that was left opens fire rate too"
+    - claim: "The Unlocks list says that it takes one run, and names the floor and the Heat of the other way."
+      proof: "unit test: ROGUEDESCENT-T36 the list says how fire rate opens"
+    - claim: "invariant:earned-kept an older save keeps Fire Rate and its numbers."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T36 an older save loses nothing"
+    - claim: "invariant:heat-way-kept the last floor at Heat 2 still opens Fire Rate."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T36 the way through heat still opens fire rate"
+    - claim: "invariant:others-kept the other four open as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T36 the other unlocks open as before"
+  rationale: |
+    Roadmap goal 4 (decided): progress between runs opens new ways to play, and nothing rewards grinding. Goal 12 (proposed) says it again:
+    each unlock opens by doing something once, never by adding up.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: the Unlocks list asks for one deed, "In one run, kill 5 enemies with fire that CHAIN carried to them", and not
+    for 30 kills that take many runs. Who builds BURN and CHAIN together gets the reward at the end of that same run, and can start
+    the next one with FIRE RATE.
+    Goal 3 comes first and has its own task, ROGUEDESCENT-T35. The two share no file, so both can be built at the same time.
+    Found by reading the code, not by playing.
+    Settled by lookup: does any other unlock add up? -> no. Freeze and Riposte need one boss, and the knight and the altar the deepest floor
+    of a single run (UNLOCKS in src/state/Meta.ts). Only wildfireKills is a sum with a target above 1.
+    Settled by lookup: did T30 or T32 settle this? -> no; they list what opens today and add unlocks of their own. HEAT in src/utils/constants.ts
+    itself calls the 30 kills a grind.
+    Settled by lookup: can it be done in one run? -> by the code, yes. A run can lean on BURN, which then comes as its first power. Each
+    floor has one or two chests, and most offer one of BURN, CHAIN, CRIT or LIFESTEAL. Rooms hold 3 to 7 enemies, and an arc jumps to 1 to 3 more.
+    Settled by lookup: does it make the player stronger? -> no; the unlock only puts the power among those that can be found.
+    Settled by lookup: is what was earned kept (goal 5)? -> yes; an unlock is never taken back, and the larger one of two numbers cannot shrink.
+    Settled by lookup: is the second hint wrong? -> yes; RunSummary.ts and KeptRun.ts pass reachedWinDepth for a run that only reached the last
+    floor. Changing the rule would take a way to Fire Rate from players, so the text changes.
+    Settled by lookup: which existing tests change? -> Meta.test.ts, riposte-progression.test.ts and unlocks.test.ts, as the design says. In keptRun.test.ts every
+    expectation holds, because each test there banks one run on an empty save. meta-pr2.test.ts counts within one run and stays.
+    Settled by lookup: does the rule of the fight change? -> no; src/game/ still counts per run as before, so a run stays winnable and the same for its seed.
+    Settled by lookup: is this already filed? -> no task in plan/tasks.d/ changes how Fire Rate opens.
+    Settled by lookup: does open work touch these files? -> pull request 274 changes the expected Heat in one test of Meta.test.ts. This
+    task needs nothing from it. The comment at HEAT in constants.ts names the old 30 and stays, so that this task keeps clear of that file.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts opens the settings, not the list of unlocks.
