@@ -3,7 +3,7 @@ import { createGameState, update, startNewRun, type GameState } from '../GameSta
 import { createIntent } from '../Input';
 import { bossDamageForDepth, bossGimmickForDepth, bossHpForDepth } from '../Difficulty';
 import { attacksFor } from '../Boss';
-import { BOSS, HEAT, SIM_DT } from '../../utils/constants';
+import { BOSS, DESCENT, HEAT, SIM_DT } from '../../utils/constants';
 
 const DT = SIM_DT;
 const idle = createIntent;
@@ -25,6 +25,7 @@ function clearFloor(s: GameState, lastIdx = 1): void {
 function standOnStairs(s: GameState): void {
   s.player.x = s.stairs.x;
   s.player.y = s.stairs.y;
+  s.stairs.held = DESCENT.holdSec;
 }
 
 describe('W=8 climax — the WIN state (the counterpart to death)', () => {

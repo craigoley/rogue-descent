@@ -4,7 +4,7 @@ import { createPlayer, updatePlayer, dashMaxCharges, type PlayerState } from '..
 import { createIntent } from '../Input';
 import { applyPickup, activePickupCount, spawnPickup } from '../Pickup';
 import { buildTestRoom } from '../Room';
-import { DASH, POOL, POWERUP_MAX_LEVEL, SIM_DT, TUNING } from '../../utils/constants';
+import { DASH, DESCENT, POOL, POWERUP_MAX_LEVEL, SIM_DT, TUNING } from '../../utils/constants';
 
 const DT = SIM_DT;
 const room = buildTestRoom();
@@ -36,6 +36,7 @@ function descendOnce(s: GameState): void {
   update(s, idle(), DT); // resolve room 1 -> stairs placed + active
   s.player.x = s.stairs.x;
   s.player.y = s.stairs.y;
+  s.stairs.held = DESCENT.holdSec;
   update(s, idle(), DT); // descend
 }
 

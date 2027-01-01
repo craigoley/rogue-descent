@@ -88,7 +88,7 @@ export interface RunState {
 
 /** Descent stairs for the CURRENT floor (per-floor; RESET unplaced by loadFloor,
  *  PINNED to the boss room by the encounter resolve on its clear — see #44).
- *  Inactive until the floor's BOSS is dead (Phase 8), then steppable to descend. */
+ *  Opens when the floor's boss dies. Staying within reach leads to descent. */
 export interface Stairs {
   /** World position (centre of the boss room; (0,0) until first placed). */
   x: number;
@@ -98,6 +98,8 @@ export interface Stairs {
   /** True once this floor's BOSS is defeated (bossDefeated) — the exit is open.
    *  (Was "every room cleared"; side rooms are optional as of Phase 8.) */
   active: boolean;
+  /** Seconds the player has stayed within reach of the open stairs. */
+  held: number;
 }
 
 /** META PR1 — per-run CONFIG fed in from the app/meta layer (the unlocked-content set,
@@ -215,7 +217,7 @@ export interface GameState {
    *  and the sim is frozen, awaiting an explicit startNewRun (the restart). */
   runOver: boolean;
   /** VICTORY (W=8 climax): true once the player beats the FINAL boss at the win-depth W
-   *  (HEAT.unlockDepth) and steps on the stairs — the run is WON + capped (no floor
+   *  (HEAT.unlockDepth) and completes the stairs wait — the run is WON + capped (no floor
    *  beyond W) and the sim freezes, awaiting restart. ⚠️ MUTUALLY EXCLUSIVE with runOver:
    *  runWon is set only on the win path (player alive, in descendIfReady), runOver only
    *  on death (!player.alive) — a dead player never reaches the win path, so a run ends
@@ -242,7 +244,7 @@ export function createGameState(config?: RunConfig): GameState {
     config: config ?? BASE_RUN_CONFIG,
     // Run state starts a fresh run; loadFloor below does NOT reset this.
     run: { depth: 1, floorsCleared: 0, kills: 0, timeSec: 0, lastHitBy: null, cleanBossKill: false, wildfireKills: 0, leanFirstDelivered: false },
-    stairs: { x: 0, y: 0, roomIndex: -1, active: false },
+    stairs: { x: 0, y: 0, roomIndex: -1, active: false, held: 0 },
     spawn: { x: 0, y: 0 },
     seed: DUNGEON.defaultSeed,
     time: 0,
@@ -320,6 +322,7 @@ function loadFloor(state: GameState, seed: number): void {
   state.stairs.x = 0;
   state.stairs.y = 0;
   state.stairs.active = false;
+  state.stairs.held = 0;
   state.dropRng = createRng(dropSeed(seed));
   state.combatRng = createRng(combatSeed(seed)); // independent stream, reseeded per floor
   state.chestRng = createRng(chestSeed(seed)); // independent stream, reseeded per floor
@@ -408,10 +411,9 @@ export function nextFloorSeed(seed: number, depth: number): number {
   return (seed + Math.imul(DESCENT.seedStride, depth)) >>> 0;
 }
 
-/** Refresh stairs.active from the boss-death signal and, if the player is on the
- *  open stairs, DESCEND: bump run depth/floorsCleared and load the next floor.
- *  Returns true if a descent happened (caller should end the frame). */
-function descendIfReady(state: GameState): boolean {
+/** Open the stairs on boss death and count time within reach. Returns true once
+ *  the wait ends in a descent or victory (the caller should end the frame). */
+function descendIfReady(state: GameState, dt: number): boolean {
   const stairs = state.stairs;
   // Phase 8: the BOSS is the floor's climax + descent gate. Stairs unlock when the
   // floor's boss is DEAD — NOT when every room is cleared. The spanning-tree layout
@@ -422,11 +424,15 @@ function descendIfReady(state: GameState): boolean {
   // boss room by placeStairs on its clear (same frame), so they're positioned the
   // moment they activate and the player is standing on them.
   stairs.active = state.bossDefeated;
-  if (!stairs.active) return false;
   const p = state.player;
-  if (Math.hypot(p.x - stairs.x, p.y - stairs.y) > DESCENT.contactRadius) return false;
+  if (!stairs.active || Math.hypot(p.x - stairs.x, p.y - stairs.y) > DESCENT.contactRadius) {
+    stairs.held = 0;
+    return false;
+  }
+  stairs.held = Math.min(stairs.held + dt, DESCENT.holdSec);
+  if (stairs.held < DESCENT.holdSec) return false;
   // WIN (W=8 climax — the HARD CAP): at the win-depth W (HEAT.unlockDepth) the boss is
-  // the FINAL boss; beating it + reaching the stairs ENDS the run in VICTORY instead of
+  // the FINAL boss; beating it + completing the stairs wait ends the run in victory instead of
   // descending — there is no floor beyond W. Sets runWon (the counterpart to runOver);
   // the player is alive here (this fn isn't reached when dead), so runWon/runOver stay
   // mutually exclusive. `>=` is defensive (the cap means depth can never exceed W).
@@ -499,7 +505,7 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
   const p = state.player;
 
   // WON (W=8 climax): the run is over (victory) — freeze the sim, like runOver, until an
-  // explicit startNewRun (restart). Set in descendIfReady the frame the final boss falls.
+  // explicit startNewRun (restart). Set in descendIfReady once the final stairs wait ends.
   if (state.runWon) return;
 
   // Dead: the death pause plays the death particles/shake as a lead-in, then the
@@ -618,9 +624,8 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
   updatePickups(state, dt);
   updateAltar(state, dt);
 
-  // Descent: once the boss is dead the stairs open; stepping on them loads the
-  // next floor. On descend the state is rebuilt, so end the frame here.
-  if (descendIfReady(state)) return;
+  // The stairs open when the boss dies. Staying in reach completes the descent.
+  if (descendIfReady(state, dt)) return;
 
   updateParticles(state.particles, dt);
   updateChainArcs(state.chainArcs, dt); // fade chain-arc bolts (cosmetic)

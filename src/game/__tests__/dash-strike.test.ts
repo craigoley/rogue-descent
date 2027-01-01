@@ -5,7 +5,7 @@ import { createIntent } from '../Input';
 import { applyPickup } from '../Pickup';
 import { damagePlayer } from '../Combat';
 import { buildTestRoom } from '../Room';
-import { DASH_STRIKE, ENEMY, SIM_DT, TUNING } from '../../utils/constants';
+import { DASH_STRIKE, DESCENT, ENEMY, SIM_DT, TUNING } from '../../utils/constants';
 
 const DT = SIM_DT;
 const room = buildTestRoom();
@@ -52,6 +52,7 @@ function descendOnce(s: GameState): void {
   update(s, idle(), DT);
   s.player.x = s.stairs.x;
   s.player.y = s.stairs.y;
+  s.stairs.held = DESCENT.holdSec;
   update(s, idle(), DT);
 }
 

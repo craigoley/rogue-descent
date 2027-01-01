@@ -1182,15 +1182,12 @@ export const HEAT = {
   fireRateRewardHeat: 2,
 } as const;
 
-/**
- * Descent (Phase 8a/7a). Stairs appear in the LAST-cleared room once every room
- * is cleared (so the exit lands where the final fight ended, no backtrack);
- * stepping onto them descends to the next floor. SIM values only — the visuals
- * live in STAIRS below.
- */
+/** Descent rules for the stairs that open in the boss room when the boss dies. */
 export const DESCENT = {
-  /** Player-to-stairs distance (world units) that triggers descent on contact. */
+  /** Maximum player-to-stairs distance (world units) that counts toward the wait. */
   contactRadius: 0.9,
+  /** Seconds on the open stairs before they take the hero down. */
+  holdSec: 0.6,
   /** Deterministic next-floor seed stride: nextSeed = seed + stride*depth
    *  (32-bit, via Math.imul). The golden-ratio constant, as used by dropSeed. */
   seedStride: 0x9e3779b9,
@@ -1213,6 +1210,9 @@ export const STAIRS = {
   ringTube: 0.12,
   /** Ring height above the floor, world units. */
   ringHeight: 0.06,
+  /** Progress disc radius and height above the floor, world units. */
+  discRadius: 0.58,
+  discHeight: 0.04,
   /** Scale-pulse amplitude + speed (rad/s) so the active exit throbs. */
   pulseAmp: 0.12,
   pulseRate: 4,
