@@ -1,0 +1,87 @@
+- id: ROGUEDESCENT-T42
+  title: "The player sees every power they hold during a run"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/rendering/PowerChips.ts
+    - src/rendering/HUD.ts
+    - src/rendering/__tests__/powerChips.test.ts
+    - src/style.css
+    - src/utils/constants.ts
+  design: |
+    Under the health bar stands one small sign, a chip, for each power the player holds. FAST DASH, DASH STRIKE and RIPOSTE have none. Give them
+    one, and keep the chips clear of the boss bar on a phone.
+    A. The chips, moved out of src/rendering/HUD.ts into a new file src/rendering/PowerChips.ts, built like PickupInfo.ts.
+    1. `class PowerChips` takes the element it stands in. Its constructor makes the row (classes as today: hud-bar-row is-powers hud-powers) and one
+       chip for each kind, in the order of today: melee, ranged, pierce, knockback, lifesteal, burn, chain, crit, freeze, fireRate, maxHp,
+       damageReduction. After them come fasterRecharge, dashStrike and riposte. Each keeps its class from today, and the new ones get is-fast-dash,
+       is-dash-strike and is-riposte. Names come from POWER_TEXT and colours from DROP_COLOR, which hold the same words and colours as today.
+       EXTRA DASH needs no chip: each level of it adds a pip to the dash bar.
+    2. The three new powers have no levels, so their chips have no pips. currentPowerupLevel() returns the highest level for them.
+    3. `update(player: PlayerState, now: number, reduceMotion: boolean): void` does what setChipLevel() does today for every chip, with
+       currentPowerupLevel(). It also sets the class `is-tight` on the row while more than HUD_UI.chipWordsMax chips are lit. Nothing is allocated per
+       frame. HUD.ts loses its twelve chip fields, LevelChip and setChipLevel(), and calls
+       `this.powerChips.update(state.player, chipNow, this.reduceMotion)`, on one line and with these names, because a proof looks for it.
+    B. In src/utils/constants.ts add HUD_UI.chipWordsMax: 6, with a comment.
+    C. In src/style.css.
+    4. A ::before sign for each of the three, drawn from currentColor like the others. Follow drawRecharge, drawBladeDash and drawRiposte in
+       EntityRenderer.ts, so a chip looks like the pickup it came from.
+    5. Up to 960 px width, a row that `is-tight` shows signs and pips without words:
+       `.hud-powers.is-tight .hud-chip:not(.is-flaring) .hud-chip-label { display: none; }`. A power that was just taken shows its word while it flares.
+       Why six: a chip is 18 px high with a gap of 6, and the row starts about 48 px from the top. On a phone 360 px wide two long words do not fit
+       side by side. Six rows end near 186 px, and the boss bar starts at 190 (--hud-wide-slot). Without words, all fifteen fit in five rows.
+    Tests go in src/rendering/__tests__/powerChips.test.ts, with a small stand-in for document as in pickupInfo.test.ts. Give powers with applyPickup().
+    Look at it in a browser at 360 by 640, 390 by 844, 844 by 390 and 960 by 600, with three powers and with all of them, beside a boss. Look at the
+    pictures of `npm run play` too.
+    INVARIANT levels-kept: a power with levels shows one filled pip for each level, and flares when it goes up.
+    INVARIANT calm-kept: with Reduce Motion a chip flares without growing.
+    INVARIANT empty-kept: a power the player does not hold has no lit chip, and a new run starts with none.
+  acceptance:
+    - claim: "FAST DASH, DASH STRIKE and RIPOSTE each light a chip with their name once the player holds them."
+      proof: "unit test: ROGUEDESCENT-T42 the three powers of the dash have a chip"
+    - claim: "A power without levels shows no pips."
+      proof: "unit test: ROGUEDESCENT-T42 a power without levels shows no pips"
+    - claim: "With more than six powers the row is marked as tight, and with six it is not."
+      proof: "unit test: ROGUEDESCENT-T42 many powers make the row tight"
+    - claim: "A tight row on a small screen shows signs without words."
+      proof: "grep: .hud-powers.is-tight in src/style.css"
+    - claim: "The running game keeps the chips up to date."
+      proof: "grep: this.powerChips.update(state.player, chipNow, this.reduceMotion) in src/rendering/HUD.ts"
+    - claim: "invariant:levels-kept a power with levels shows its level and flares when it goes up."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T42 a chip still shows its level and flares"
+    - claim: "invariant:calm-kept with Reduce Motion a chip flares without growing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T42 a chip stays calm with reduce motion"
+    - claim: "invariant:empty-kept a power that is not held has no lit chip, and a new run starts with none."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T42 a new run starts without lit chips"
+  rationale: |
+    Roadmap goal 4 (decided): every run takes another shape, and progress opens new ways to play. It also finishes goal 11: no message lies
+    over another.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: after taking DASH STRIKE or RIPOSTE, its name stands with the other powers for the rest of the run. Today the words about
+    it go after 3.5 seconds, and then nothing says that a dash now wounds or that a dodge now strikes back. These powers change how one
+    moves and fights, so a player who forgets them plays as if they were not there. On a small phone, many powers no longer run into
+    the name of the boss.
+    Found by reading the code, not by playing. The heights are sums over src/style.css, not taken from a picture.
+    Settled by lookup: which powers have a chip today? -> twelve of the sixteen (makeChip() in src/rendering/HUD.ts). EXTRA DASH shows as pips of the
+    dash bar. The other three show only in the ?debug readout and on the end screen.
+    Settled by lookup: does anything else show them? -> the hero glows after a dodge with RIPOSTE, for 1.2 seconds. Nothing shows that it is held.
+    Settled by lookup: is this already filed or decided? -> no. ROGUEDESCENT-T27 lists the powers on the end screen, ROGUEDESCENT-T30 added RIPOSTE without a
+    chip and does not say why, and ROGUEDESCENT-T29 moved the cards about a power away from the boss bar, not the chips.
+    Settled by lookup: do earlier goals have work left? -> goal 3 has ROGUEDESCENT-T41, which shares no file with this task. In goals 1 and 2 nothing was
+    found beyond pull request 294. Goals 9, 10 and 12 to 14 were built by ROGUEDESCENT-T27, T28, T30, T32, T34, T36 and W1-T20509.
+    Settled by lookup: does it change a fight? -> no; src/game/ is not touched, and the HUD only reads.
+    Settled by lookup: which existing tests change? -> none. No unit test loads HUD.ts, and no test or play script reads a chip.
+    Settled by lookup: do the stored pictures change? -> no; a chip that is not lit takes no room, and the opening screen of
+    tests/e2e/hud-baselines.spec.ts has no power yet.
+    Settled by lookup: does open work touch these files? -> pull request 294 (ROGUEDESCENT-T40) changes only the .unlocks- rules in src/style.css. This task does
+    not need it.
