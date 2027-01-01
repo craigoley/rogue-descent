@@ -86,6 +86,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('ROGUEDESCENT-T51 the controls tell keys from fingers', () => {
+  expect(setupControls(0, true).controls.keysLead).toBe(true);
+  expect(setupControls(1, true).controls.keysLead).toBe(true);
+
+  const { controls, pressKey } = setupControls(1, false);
+  expect(controls.keysLead).toBe(false);
+  pressKey('Escape');
+  expect(controls.keysLead).toBe(false);
+  pressKey('ArrowUp');
+  expect(controls.keysLead).toBe(true);
+  vi.advanceTimersByTime(TOUCH.hintFadeMs);
+  expect(controls.keysLead).toBe(true);
+});
+
 it('ROGUEDESCENT-T8 a laptop with a touch screen shows the keys and the mouse', () => {
   const { app, hint, aim, window } = setupControls(1, true);
   expect(hint.textContent).toBe(KEYS_HINT);

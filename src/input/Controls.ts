@@ -154,6 +154,10 @@ export class Controls {
     else this.fadeHint();
   }
 
+  get keysLead(): boolean {
+    return !this.fingerHint;
+  }
+
   private onResize = (): void => {
     if (this.aimTouchId === null && this.aimBase.classList.contains('is-home')) this.placeAimHome();
   };

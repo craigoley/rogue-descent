@@ -31,6 +31,7 @@ import { PickupInfo } from './PickupInfo';
 import { PowerChips } from './PowerChips';
 import { BOSS_NAME } from './foeText';
 import { RoomCall } from './roomCall';
+import { DodgeLesson } from './dodgeLesson';
 import { themeForDepth } from './floorTheme';
 import { nearestLiveEnemyInRoom } from './softlock';
 import { playerRoomIndex } from '../game/Encounter';
@@ -43,7 +44,6 @@ import {
   DESCENT,
   HEAT,
   HUD_UI,
-  PLAYER_COMBAT,
   POWERUP_MAX_LEVEL,
   SOFTLOCK_DETECT,
   TUNING,
@@ -147,8 +147,7 @@ export class HUD {
   private depthFaded = false;
   private readonly powerChips: PowerChips;
   private readonly tutorialEl: HTMLDivElement;
-  private tutorialState: 'idle' | 'showing' | 'done' = 'idle';
-  private tutorialShownAt = 0;
+  private readonly dodgeLesson = new DodgeLesson();
   private readonly minimap: Minimap;
   /** The HUD root (#app). Carries the at-rest→compacted layout state as classes so a
    *  single toggle drives the right-side cluster (minimap + settings gear/panel) the way
@@ -256,11 +255,8 @@ export class HUD {
 
     container.appendChild(bars);
 
-    // One-time dodge tutorial — revealed the first time an enemy telegraphs (the
-    // dodge window), so the player learns dash = dodge IN CONTEXT, then it fades.
     this.tutorialEl = document.createElement('div');
     this.tutorialEl.className = 'combat-tutorial';
-    this.tutorialEl.textContent = 'DASH through attacks to DODGE';
     container.appendChild(this.tutorialEl);
 
     // Softlock banner (always created, hidden until the detector fires). It's an
@@ -352,25 +348,6 @@ export class HUD {
     row.appendChild(label);
     row.appendChild(input);
     return row;
-  }
-
-  /** Reveal the dodge tutorial on first enemy telegraph, then retire it after a
-   *  few seconds (shown once per page load). Pure DOM; reads state only. */
-  private updateTutorial(state: GameState): void {
-    if (this.tutorialState === 'done') return;
-    if (this.tutorialState === 'idle') {
-      const telegraphing = state.enemies.some((e) => e.active && e.phase === 'telegraph');
-      if (telegraphing) {
-        this.tutorialEl.classList.add('is-visible');
-        this.tutorialState = 'showing';
-        this.tutorialShownAt = state.time;
-      }
-      return;
-    }
-    if (state.time - this.tutorialShownAt > PLAYER_COMBAT.dodgeTutorialDuration) {
-      this.tutorialEl.classList.remove('is-visible');
-      this.tutorialState = 'done';
-    }
   }
 
   /** Console trace of the kill->clear sequence (ALWAYS on). Logs each enemy
@@ -700,7 +677,9 @@ export class HUD {
     // Minimap (always on) — rebuilds itself on floor-change (seed change).
     this.minimap.update(state, alpha);
 
-    this.updateTutorial(state);
+    const lesson = this.dodgeLesson.next(state, controls.keysLead);
+    if (lesson && !this.tutorialEl.classList.contains('is-visible')) this.tutorialEl.textContent = lesson;
+    this.tutorialEl.classList.toggle('is-visible', lesson !== '');
 
     // Softlock instrumentation runs ALWAYS (no ?debug gate) so the intermittent
     // bug is captured live for BOTH players: console kill/clear trace + the
