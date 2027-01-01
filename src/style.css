@@ -16,6 +16,7 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+  --edge-mark-inset: 19px;
   /* Top-band offset: the corner widgets (bars, minimap, gear) sit this far below
      --safe-top. The title/depth are a centre-screen arrival beat (not in the band),
      so the band is compact from spawn — no rise-on-combat. */
@@ -75,6 +76,33 @@ body {
 
 #app canvas {
   display: block;
+}
+
+.edge-mark {
+  position: fixed;
+  z-index: 4;
+  pointer-events: none;
+  display: none;
+  width: 24px;
+  height: 24px;
+  left: clamp(calc(var(--edge-mark-inset) + env(safe-area-inset-left, 0px)), var(--x),
+    calc(100% - var(--edge-mark-inset) - var(--safe-right)));
+  top: clamp(calc(var(--edge-mark-inset) + var(--safe-top)), var(--y),
+    calc(100% - var(--edge-mark-inset) - var(--safe-bottom)));
+  transform: translate(-50%, -50%) rotate(var(--turn));
+  filter: drop-shadow(0 0 2px var(--bg)) drop-shadow(0 1px 2px var(--bg));
+}
+
+.edge-mark.is-visible {
+  display: block;
+}
+
+.edge-mark::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 /* Full-screen damage vignette (juice) — a red edge-glow that pulses on taking a
