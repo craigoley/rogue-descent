@@ -1,0 +1,76 @@
+- id: ROGUEDESCENT-T40
+  title: "The unlocks fit their card, and the CLOSE button is always in view"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/rendering/UnlocksOverlay.ts
+    - src/rendering/__tests__/unlocks.test.ts
+    - src/style.css
+    - tests/e2e/keyboard-smoke.spec.ts
+  design: |
+    The card UNLOCKS scrolls as a whole, so in a low window its CLOSE button lies below the edge. And a deed without a count, such as Riposte's,
+    is written twice: beside the name, where it does not fit on a phone, and again in the text below.
+    1. In src/rendering/UnlocksOverlay.ts export a pure function `unlockStatus(row: UnlockRow): string`: 'UNLOCKED' for an unlocked row, an
+       empty string for a locked one with binary true, and `current/target` for the others. makeRow() uses it in place of progressText(),
+       which goes. The text below the name already ends with the hint, so nothing is lost. Bring the comments up to date.
+    2. In src/style.css only the list scrolls, and the title and CLOSE stay:
+         .unlocks-card                              no overflow-y any more
+         .unlocks-list                              min-height: 0; overflow-y: auto
+         .unlocks-title, .unlocks-close             flex: 0 0 auto
+    3. After the .unlocks- rules add `@media (min-width: 640px)`:
+         .unlocks-card                              width: min(820px, 90vw)
+         .unlocks-list                              display: grid; grid-template-columns: 1fr 1fr; align-items: start
+       Use a grid and not `columns`: in a list that is held to a height, columns run out to the side. By the heights in the picture the five
+       rows then need about 400 px at 960 by 600, and the card may have 480.
+    4. Tests: one for unlockStatus() in src/rendering/__tests__/unlocks.test.ts, with the rows of unlockProgress() for an empty save and for one
+       that has Riposte. One in tests/e2e/keyboard-smoke.spec.ts, with the title named below: open the settings with Escape and then the
+       unlocks, at 960 by 600, 844 by 390 and 390 by 844. At each size CLOSE lies inside the card and the card inside the window, and no
+       `.unlocks-row` has a scrollWidth above its clientWidth. At 960 by 600 the list does not scroll. At the end CLOSE closes the card.
+    Keep the class names: the play script uses .unlocks-overlay, .unlocks-list, .unlocks-row-status and .unlocks-close.
+    INVARIANT way-kept: the list still says how each locked thing opens, with both ways to Fire Rate in one row.
+  acceptance:
+    - claim: "A deed without a count is no longer written beside the name, and a count and UNLOCKED still are."
+      proof: "unit test: ROGUEDESCENT-T40 the status beside a name is a count or nothing"
+    - claim: "The list in the running game uses this rule."
+      proof: "grep: status.textContent = unlockStatus(row) in src/rendering/UnlocksOverlay.ts"
+    - claim: "A browser test finds CLOSE in view and every word inside its row, on a computer and on a phone."
+      proof: "grep: ROGUEDESCENT-T40 the list of unlocks always shows CLOSE in tests/e2e/keyboard-smoke.spec.ts"
+    - claim: "On a wide window the unlocks stand in two columns."
+      proof: "grep: grid-template-columns: 1fr 1fr in src/style.css"
+    - claim: "invariant:way-kept the list still says how a locked thing opens."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T36 the list says how fire rate opens"
+  rationale: |
+    note-c1eff7fc1004e89b. Roadmap goal 4 (decided): progress between runs opens new ways to play. This list is where a player reads what is
+    left to do. Goal 2 (decided): it plays on a phone as well as with a mouse and keys.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    Seen: computer-keyboard-and-mouse-3-before-the-first-run-the-unlocks.jpg and computer-keyboard-and-mouse-16-after-a-reload-the-unlocks.jpg
+    end in the middle of the text of Fire Rate. There is no CLOSE button in either picture, and no word says how to get back.
+    In phone-touch-3-before-the-first-run-the-unlocks.jpg and phone-touch-16-after-a-reload-the-unlocks.jpg the words "Beat a boss without being
+    hit" run across the edge of their row, the name Riposte has slipped below its lock, and the same words stand in the text below.
+    Concluded: a new player with a mouse sees no way out of this card and only half of how Fire Rate opens. On a phone the row of Riposte
+    looks broken.
+    What the pictures cannot say: the card does scroll, and Escape or a click beside it closes it. Nothing on the card says so. A test browser
+    usually draws no scroll bar. The window was 960 by 600; a higher one shows more.
+    Cause, read in the code: .unlocks-card is at most 80vh high, one column wide, and scrolls with CLOSE inside it. progressText() in
+    src/rendering/UnlocksOverlay.ts returns the whole hint for a deed without a count, .unlocks-row-status never wraps, and makeRow() adds the
+    hint to the text as well. Freeze has the same doubling, and its hint is short enough to fit.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T12 made the row that opens this list work from the keyboard, T30, T32
+    and T36 changed what it says, and no task in plan/tasks.d/ names its size.
+    Settled by lookup: did something merged after the play fix it? -> no; of the three later commits only 40a097e87 changes src/style.css, and the
+    .unlocks- rules in this checkout are as described.
+    Settled by lookup: which existing tests change? -> none. unlocks.test.ts reads oneRowEach() and unlockProgress(), and both stay. It is listed
+    for the new test, as keyboard-smoke.spec.ts is.
+    Settled by lookup: who runs the browser test? -> `E2E smoke`, a required check (CLAUDE.md).
+    Settled by lookup: does the play script still work? -> yes; it reads the text beside the names and presses CLOSE. Its report then no longer
+    repeats the deed of Riposte.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings.
+    Settled by lookup: does other work touch these files? -> ROGUEDESCENT-T39 changes the .run-start- rules and adds a browser test to the same
+    file, and W1-T20509 changes the .heat- rules. None needs another.
