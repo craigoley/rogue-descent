@@ -12,7 +12,7 @@
  * alongside the current one; the renderer lerps between them by the frame alpha.
  */
 
-import { DASH, DEFENSE, ENEMY_COMMON, ISO_YAW, PLAYER, PLAYER_COMBAT, TUNING } from '../utils/constants';
+import { DASH, DEFENSE, EARLY_PRESS, ENEMY_COMMON, ISO_YAW, PLAYER, PLAYER_COMBAT, TUNING } from '../utils/constants';
 import { clamp } from '../utils/math';
 import { resolveX, resolveY } from './Collision';
 import type { RoomState } from './Room';
@@ -48,12 +48,16 @@ export interface PlayerState {
   dashCharges: number;
   /** Time left until the next charge regenerates, seconds (0 = idle/at-max). */
   dashRechargeTimer: number;
+  /** Seconds left for a waiting dash press, or 0 when none is waiting. */
+  dashWait: number;
   /** Invulnerability from a dash, seconds. */
   iframeTimer: number;
   /** Brief invulnerability after taking a hit, seconds. */
   hitInvulnTimer: number;
   /** Melee cooldown, seconds. */
   meleeCdTimer: number;
+  /** Seconds left for a waiting melee press, or 0 when none is waiting. */
+  meleeWait: number;
   /** Melee swing animation window (for rendering the arc), seconds. */
   meleeAnimTimer: number;
   riposteSwing: boolean;
@@ -159,9 +163,11 @@ export function createPlayer(x: number, y: number): PlayerState {
     // Starts FULL: no powerups yet, so max = base charges.
     dashCharges: DASH.baseCharges,
     dashRechargeTimer: 0,
+    dashWait: 0,
     iframeTimer: 0,
     hitInvulnTimer: 0,
     meleeCdTimer: 0,
+    meleeWait: 0,
     meleeAnimTimer: 0,
     riposteSwing: false,
     riposteTimer: 0,
@@ -257,9 +263,11 @@ export function riposteReady(player: PlayerState): boolean {
 
 function tickTimers(player: PlayerState, dt: number): void {
   if (player.dashTimer > 0) player.dashTimer = Math.max(0, player.dashTimer - dt);
+  if (player.dashWait > 0) player.dashWait = Math.max(0, player.dashWait - dt);
   if (player.iframeTimer > 0) player.iframeTimer = Math.max(0, player.iframeTimer - dt);
   if (player.hitInvulnTimer > 0) player.hitInvulnTimer = Math.max(0, player.hitInvulnTimer - dt);
   if (player.meleeCdTimer > 0) player.meleeCdTimer = Math.max(0, player.meleeCdTimer - dt);
+  if (player.meleeWait > 0) player.meleeWait = Math.max(0, player.meleeWait - dt);
   if (player.meleeAnimTimer > 0) player.meleeAnimTimer = Math.max(0, player.meleeAnimTimer - dt);
   if (player.riposteTimer > 0) player.riposteTimer = Math.max(0, player.riposteTimer - dt);
   if (player.rangedCdTimer > 0) player.rangedCdTimer = Math.max(0, player.rangedCdTimer - dt);
@@ -297,20 +305,21 @@ export function updatePlayer(
     player.facingY = mdy;
   }
 
-  // Dash (edge-triggered, consumed here so one press = one dash). Spends a charge
-  // (the dash economy); recharge above refills them one at a time.
+  // Consume each dash press. Outside a dash it can wait briefly for a charge.
   if (intent.dash) {
     intent.dash = false;
-    if (player.dashCharges >= 1 && player.dashTimer <= 0) {
-      player.dashCharges -= 1;
-      player.dashTimer = DASH.duration;
-      // DASH-STRIKE trades invulnerability for offence: a damaging dash gets the
-      // REDUCED i-frame duration; a normal dodge-dash keeps the full one.
-      player.iframeTimer = player.dashStrike ? TUNING.dashStrikeIframes : TUNING.dashIframes;
-      player.dashHits.clear(); // fresh per-dash hit-set
-      player.dashDirX = hasInput ? mdx : player.facingX;
-      player.dashDirY = hasInput ? mdy : player.facingY;
-    }
+    if (player.dashTimer <= 0) player.dashWait = EARLY_PRESS.holdSec;
+  }
+  if (player.dashWait > 0 && player.dashCharges >= 1 && player.dashTimer <= 0) {
+    player.dashWait = 0;
+    player.dashCharges -= 1;
+    player.dashTimer = DASH.duration;
+    // DASH-STRIKE trades invulnerability for offence: a damaging dash gets the
+    // REDUCED i-frame duration; a normal dodge-dash keeps the full one.
+    player.iframeTimer = player.dashStrike ? TUNING.dashStrikeIframes : TUNING.dashIframes;
+    player.dashHits.clear(); // fresh per-dash hit-set
+    player.dashDirX = hasInput ? mdx : player.facingX;
+    player.dashDirY = hasInput ? mdy : player.facingY;
   }
 
   if (player.dashTimer > 0) {
