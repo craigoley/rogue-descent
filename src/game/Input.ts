@@ -25,14 +25,16 @@ export interface InputIntent {
   /** Dash request — EDGE-triggered: set true on the press, consumed (cleared)
    *  by the sim so one press = one dash. */
   dash: boolean;
-  /** Melee swing — EDGE-triggered, consumed by the sim. */
+  /** Melee press — EDGE-triggered, consumed by the sim even after release. */
   melee: boolean;
+  /** Melee hold — swings whenever the sword is ready while held. */
+  meleeHeld: boolean;
   /** Ranged fire — LEVEL (held); the sim fires at the weapon's cooldown rate. */
   ranged: boolean;
 }
 
 export function createIntent(): InputIntent {
-  return { moveX: 0, moveY: 0, aimX: 0, aimY: 0, dash: false, melee: false, ranged: false };
+  return { moveX: 0, moveY: 0, aimX: 0, aimY: 0, dash: false, melee: false, meleeHeld: false, ranged: false };
 }
 
 /** Keys (lowercased) that drive each screen direction. */
