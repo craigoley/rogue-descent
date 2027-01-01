@@ -15,7 +15,7 @@ import type { GameState } from '../game/GameState';
 import type { RoomEncounter } from '../game/Encounter';
 import { isoRotate, type InputIntent } from '../game/Input';
 import { isSolid } from '../game/Room';
-import { dashMaxCharges, playerMaxHealth } from '../game/Player';
+import { dashMaxCharges, dashReadiness, dashRechargeProgress, playerMaxHealth } from '../game/Player';
 import type { Controls } from '../input/Controls';
 import {
   damageMultForDepth,
@@ -218,6 +218,7 @@ export class HUD {
     this.hasWon = hasWon;
     this.debug = isDebugEnabled();
     this.container = container;
+    container.style.setProperty('--dash-empty-opacity', String(HUD_UI.dashEmptyOpacity));
     this.minimap = new Minimap(container);
 
     // Full-screen damage vignette — a red edge-glow over the canvas (below the
@@ -728,9 +729,8 @@ export class HUD {
     // Dash pips: show `maxCharges` of them; full = available charge, the next pip
     // shows the in-progress recharge, the rest empty.
     const maxCharges = dashMaxCharges(p);
-    const rechargeTime = TUNING.dashRecharge * (p.fasterRecharge ? TUNING.dashFasterRechargeFactor : 1);
-    const rechargeProg =
-      p.dashRechargeTimer > 0 ? 1 - Math.min(1, p.dashRechargeTimer / rechargeTime) : 0;
+    const rechargeProg = dashRechargeProgress(p);
+    this.container.classList.toggle('is-dash-empty', dashReadiness(p) < 1);
     for (let i = 0; i < this.dashPips.length; i++) {
       const shown = i < maxCharges;
       this.dashPips[i].style.display = shown ? '' : 'none';
