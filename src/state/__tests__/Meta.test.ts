@@ -123,7 +123,7 @@ describe('Meta — persistence', () => {
     const reopened = await import('../Meta');
     const saved = reopened.loadMeta();
     expect(saved.unlocked).toEqual(['armored-chaser', 'fireRate', 'freeze']);
-    expect(saved.stats).toEqual({ deepestDepth: 3, bossKills: 2, cleanBossKills: 0, wildfireKills: 30, highestHeatWin: 0 });
+    expect(saved.stats).toEqual({ deepestDepth: 3, bossKills: 2, cleanBossKills: 0, wildfireKills: 12, highestHeatWin: 0 });
     expect(meta.loadMeta()).toEqual(saved);
     const cleared = reopened.resetMeta();
     expect(meta.loadMeta()).toEqual(cleared);
@@ -199,6 +199,8 @@ describe('Meta — unlock rules (pure, no I/O)', () => {
   });
 });
 
+const shortRun = { depth: 1, bossDefeated: false, wildfireKills: 0, heat: 0, reachedWinDepth: false };
+
 describe('Meta — PR2 milestones (enemy + track dimensions)', () => {
   it('⭐ reaching depth 3 (cumulative) unlocks the ARMORED CHASER; depth 2 does not', () => {
     expect(applyRunResult(defaultMeta(), { depth: 2, bossDefeated: false, wildfireKills: 0, heat: 0, reachedWinDepth: false }).unlocked).not.toContain(
@@ -212,15 +214,21 @@ describe('Meta — PR2 milestones (enemy + track dimensions)', () => {
     expect(applyRunResult(deep, { depth: 1, bossDefeated: false, wildfireKills: 0, heat: 0, reachedWinDepth: false }).unlocked).toContain('armored-chaser');
   });
 
-  it('⭐ 30 CUMULATIVE wildfire kills unlocks FIRE RATE — accrued across runs, not one lucky run', () => {
-    // 29 in a single run → not yet.
-    const r1 = applyRunResult(defaultMeta(), { depth: 1, bossDefeated: false, wildfireKills: 29, heat: 0, reachedWinDepth: false });
-    expect(r1.stats.wildfireKills).toBe(29);
-    expect(r1.unlocked).not.toContain('fireRate');
-    // +1 next run → crosses 30 cumulatively → unlocked.
-    const r2 = applyRunResult(r1, { depth: 1, bossDefeated: false, wildfireKills: 1, heat: 0, reachedWinDepth: false });
-    expect(r2.stats.wildfireKills).toBe(30);
-    expect(r2.unlocked).toContain('fireRate');
+  it('ROGUEDESCENT-T36 small runs do not add up', () => {
+    const first = applyRunResult(defaultMeta(), { ...shortRun, wildfireKills: 3 });
+    expect(first.unlocked).toEqual([]);
+    const second = applyRunResult(first, { ...shortRun, wildfireKills: 2 });
+    expect(second.stats.wildfireKills).toBe(3);
+    expect(second.unlocked).toEqual([]);
+  });
+
+  it('ROGUEDESCENT-T36 one good run opens fire rate', () => {
+    const before = applyRunResult(defaultMeta(), { ...shortRun, wildfireKills: 4 });
+    expect(before.unlocked).toEqual([]);
+    const after = applyRunResult(before, { ...shortRun, wildfireKills: 5 });
+    expect(after.stats.wildfireKills).toBe(5);
+    expect(after.unlocked).toEqual(['fireRate']);
+    expect(newlyUnlocked(before, after)).toEqual(['fireRate']);
   });
 
   it('the milestone fn maps a full stats set → the correct unlock set', () => {
@@ -235,6 +243,55 @@ describe('Meta — PR2 milestones (enemy + track dimensions)', () => {
   it('the catalog covers all three dimensions (one entry per unlockable)', () => {
     expect(UNLOCKS.map((u) => u.id).sort()).toEqual(['altar', 'armored-chaser', 'fireRate', 'fireRate', 'freeze', 'riposte']); // fireRate has 2 paths (milestone + Heat)
   });
+});
+
+it('ROGUEDESCENT-T36 an older sum counts as the best run', () => {
+  const store = installStorage();
+  const base = defaultMeta();
+  const oldMeta = { ...base, stats: { ...base.stats, deepestDepth: 1, wildfireKills: 12 } };
+  const saved = JSON.stringify(oldMeta);
+  store.set('rogue-descent:meta', saved);
+
+  const before = loadMeta();
+  expect(before).toEqual(oldMeta);
+  expect(store.get('rogue-descent:meta')).toBe(saved);
+  const after = applyRunResult(before, shortRun);
+  expect(after.stats.wildfireKills).toBe(12);
+  expect(newlyUnlocked(before, after)).toEqual(['fireRate']);
+  saveMeta(after);
+  expect(loadMeta().unlocked).toEqual(['fireRate']);
+});
+
+it('ROGUEDESCENT-T36 an older save loses nothing', () => {
+  const store = installStorage();
+  const oldMeta = {
+    ...defaultMeta(),
+    unlocked: ['altar', 'armored-chaser', 'fireRate', 'freeze', 'riposte'],
+    stats: { deepestDepth: 8, bossKills: 7, cleanBossKills: 2, wildfireKills: 33, highestHeatWin: 3 },
+    runStart: 'fireRate',
+    heat: { hardLabor: 3, swiftDeath: 0, thickSkin: 0, crowd: 0 },
+    hasWon: true,
+  };
+  store.set('rogue-descent:meta', JSON.stringify(oldMeta));
+
+  const before = loadMeta();
+  const after = applyRunResult(before, { ...shortRun, wildfireKills: 2 });
+  expect(newlyUnlocked(before, after)).toEqual([]);
+  saveMeta(after);
+  expect(loadMeta()).toEqual(oldMeta);
+});
+
+it('ROGUEDESCENT-T36 the other unlocks open as before', () => {
+  const before = applyRunResult(defaultMeta(), { ...shortRun, depth: 2 });
+  expect(before.unlocked).toEqual([]);
+  const boss = applyRunResult(before, { ...shortRun, depth: 2, bossDefeated: true });
+  expect(newlyUnlocked(before, boss)).toEqual(['freeze']);
+  const third = applyRunResult(boss, { ...shortRun, depth: 3 });
+  expect(newlyUnlocked(boss, third)).toEqual(['armored-chaser']);
+  const fourth = applyRunResult(third, { ...shortRun, depth: 4, bossDefeated: true, cleanBossKill: true });
+  expect(newlyUnlocked(third, fourth)).toEqual(['riposte']);
+  const fifth = applyRunResult(fourth, { ...shortRun, depth: 5 });
+  expect(newlyUnlocked(fourth, fifth)).toEqual(['altar']);
 });
 
 it('ROGUEDESCENT-T32 reaching floor 5 opens the altar', () => {
@@ -259,7 +316,7 @@ describe('Meta — unlockProgress (the surface helper, pure)', () => {
     expect(rows.every((r) => r.current === 0)).toBe(true);
     expect(byId(rows, 'freeze').target).toBe(1);
     expect(byId(rows, 'armored-chaser').target).toBe(3);
-    expect(byId(rows, 'fireRate').target).toBe(30);
+    expect(byId(rows, 'fireRate').target).toBe(5);
     expect(byId(rows, 'freeze').binary).toBe(true);
     expect(byId(rows, 'fireRate').binary).toBe(false);
     // Each row carries its label + description + hint (the catalog copy).
@@ -268,11 +325,10 @@ describe('Meta — unlockProgress (the surface helper, pure)', () => {
   });
 
   it('partial progress → in-progress counts shown, still locked', () => {
-    // deepestDepth 2, wildfire 12, no boss — and nothing persisted as unlocked.
-    const meta = { ...defaultMeta(), stats: { deepestDepth: 2, bossKills: 0, cleanBossKills: 0, wildfireKills: 12, highestHeatWin: 0 } };
+    const meta = applyRunResult(defaultMeta(), { ...shortRun, depth: 2, wildfireKills: 3 });
     const rows = unlockProgress(meta);
     expect(byId(rows, 'armored-chaser')).toMatchObject({ unlocked: false, current: 2, target: 3 });
-    expect(byId(rows, 'fireRate')).toMatchObject({ unlocked: false, current: 12, target: 30 });
+    expect(byId(rows, 'fireRate')).toMatchObject({ unlocked: false, current: 3, target: 5 });
     expect(byId(rows, 'freeze')).toMatchObject({ unlocked: false, current: 0, target: 1 });
   });
 
@@ -287,7 +343,7 @@ describe('Meta — unlockProgress (the surface helper, pure)', () => {
   it('current CLAMPS to target (a counted bar never overshoots)', () => {
     const meta = { ...defaultMeta(), stats: { deepestDepth: 9, bossKills: 4, cleanBossKills: 0, wildfireKills: 45, highestHeatWin: 0 } };
     const rows = unlockProgress(meta);
-    expect(byId(rows, 'fireRate').current).toBe(30); // 45 clamped to 30
+    expect(byId(rows, 'fireRate').current).toBe(5); // 45 clamped to 5
     expect(byId(rows, 'armored-chaser').current).toBe(3); // 9 clamped to 3
     expect(byId(rows, 'freeze').current).toBe(1); // 4 clamped to 1
   });
@@ -321,11 +377,14 @@ describe('Meta — L3 HEAT (the reward + the post-win gate, pure)', () => {
     expect(c.stats.highestHeatWin).toBe(5); // monotonic max — a lower-heat win never lowers it
   });
 
-  it('fireRate unlocks via the HEAT path at highestHeatWin >= the threshold (the L3→L1 loop)', () => {
-    const below = applyRunResult(defaultMeta(), win(HEAT.fireRateRewardHeat - 1, true));
-    expect(below.unlocked).not.toContain('fireRate'); // not yet (and no wildfire kills)
-    const at = applyRunResult(defaultMeta(), win(HEAT.fireRateRewardHeat, true));
-    expect(at.unlocked).toContain('fireRate'); // the Heat win unlocked it (alternate path)
+  it('ROGUEDESCENT-T36 the way through heat still opens fire rate', () => {
+    const below = applyRunResult(defaultMeta(), win(1, true));
+    expect(below.unlocked).not.toContain('fireRate');
+    const shallow = applyRunResult(defaultMeta(), win(2, false));
+    expect(shallow.unlocked).not.toContain('fireRate');
+    const at = applyRunResult(defaultMeta(), win(2, true));
+    expect(at.unlocked).toContain('fireRate');
+    expect(at.hasWon).toBe(false);
   });
 
   it('shouldOfferHeat is SUPPRESSED until the first win (deepestDepth >= W)', () => {

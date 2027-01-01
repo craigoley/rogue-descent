@@ -33,9 +33,8 @@ export interface MetaState {
     bossKills: number;
     /** Runs in which at least one boss was beaten unhurt. */
     cleanBossKills: number;
-    /** META PR2 — cumulative WILDFIRE kills across all runs (burn-tick kills on
-     *  chain-spread enemies). The first SKILL-attributed milestone source: sustained
-     *  chain×burn play unlocks the fire-rate track. */
+    /** Most burn-tick kills on chain-ignited enemies in one run. An older save's
+     *  cumulative total counts as its starting best. */
     wildfireKills: number;
     /** META L3 — the HIGHEST Heat total at which the player has WON (reached the
      *  win-depth W). The reward-stat Heat unlocks dispense against (a Heat win at N
@@ -67,7 +66,7 @@ export interface UnlockDef {
   label: string;
   /** What it IS — shown when unlocked, and as a teaser while locked (not a spoiler). */
   description: string;
-  /** The cumulative stat this milestone watches. */
+  /** The stat this milestone watches. */
   statKey: StatKey;
   /** Threshold on that stat to unlock (met when stat >= target). */
   target: number;
@@ -122,9 +121,9 @@ export const UNLOCKS: readonly UnlockDef[] = [
     label: 'Fire Rate',
     description: 'A new power: you shoot faster.',
     statKey: 'wildfireKills',
-    target: 30,
+    target: 5,
     binary: false,
-    hint: 'Kill 30 enemies with fire that CHAIN carried to them',
+    hint: 'In one run, kill 5 enemies with fire that CHAIN carried to them',
   },
   // META L3 — the Heat REWARD: an ALTERNATE path to the SAME fireRate content, proving
   // the L3→L1 loop (crank Heat → earn variety). A second row for the same id is fine —
@@ -136,7 +135,7 @@ export const UNLOCKS: readonly UnlockDef[] = [
     statKey: 'highestHeatWin',
     target: HEAT.fireRateRewardHeat,
     binary: false,
-    hint: `Or win at Heat ${HEAT.fireRateRewardHeat}+`,
+    hint: `Or reach floor ${HEAT.unlockDepth} at Heat ${HEAT.fireRateRewardHeat} or more`,
   },
 ];
 
@@ -159,8 +158,8 @@ export function defaultMeta(): MetaState {
  *
  *  Triggers span all three lockable DIMENSIONS:
  *    - EFFECT  (PR1): defeat the first boss            → 'freeze'
- *    - ENEMY   (PR2): reach depth 3 (cumulative)       → 'armored-chaser'
- *    - TRACK   (PR2): 30 cumulative WILDFIRE kills     → 'fireRate' (skill-attributed)
+ *    - ENEMY   (PR2): reach depth 3                    → 'armored-chaser'
+ *    - TRACK   (PR2): 5 WILDFIRE kills in one run       → 'fireRate' (skill-attributed)
  *  Each unlock is power-NEUTRAL (more variety, never more raw power). Pure (run outcome +
  *  meta → meta), so it's unit-testable; persisted unlocked order is sorted/stable. */
 export function applyRunResult(
@@ -183,7 +182,7 @@ export function applyRunResult(
     deepestDepth: Math.max(meta.stats.deepestDepth, outcome.depth),
     bossKills: meta.stats.bossKills + (outcome.bossDefeated ? 1 : 0),
     cleanBossKills: meta.stats.cleanBossKills + (outcome.cleanBossKill ? 1 : 0),
-    wildfireKills: meta.stats.wildfireKills + outcome.wildfireKills,
+    wildfireKills: Math.max(meta.stats.wildfireKills, outcome.wildfireKills),
     // L3: a WIN (reached W) records the Heat it was won at; a non-win records nothing.
     // Monotonic max → the highest Heat ever cleared, the reward stat.
     highestHeatWin: Math.max(meta.stats.highestHeatWin, outcome.reachedWinDepth ? outcome.heat : 0),
