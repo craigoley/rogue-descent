@@ -145,6 +145,31 @@ test('ROGUEDESCENT-T17 the choice before a run works from the keyboard', async (
   await page.keyboard.up('d');
 });
 
+test('ROGUEDESCENT-T39 an upright phone shows every power', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    localStorage.setItem('rogue-descent:meta', JSON.stringify({ unlocked: ['freeze'] }));
+  });
+  await page.goto('/?debug=1');
+
+  const card = page.locator('.run-start-overlay.is-visible .run-start-card.is-lean');
+  const rows = card.locator('.run-start-row');
+  await expect(rows.filter({ hasText: 'FREEZE' })).toBeVisible({ timeout: 15_000 });
+
+  const obscuredRows = await card.evaluate((card) => {
+    const bounds = card.getBoundingClientRect();
+    return Array.from(card.querySelectorAll('.run-start-row'))
+      .filter((row) => {
+        const { left, right, top, bottom } = row.getBoundingClientRect();
+        const insideCard = left >= bounds.left && right <= bounds.right && top >= bounds.top && bottom <= bounds.bottom;
+        const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+        return !insideCard || !row.contains(hit);
+      })
+      .map((row) => row.querySelector('.run-start-row-name')?.textContent);
+  });
+  expect(obscuredRows, 'rows outside the card or covered at their center').toEqual([]);
+});
+
 test('ROGUEDESCENT-T23 leaving the game opens the settings and the fight waits', async ({ page }) => {
   test.setTimeout(90_000); // The paused loop keeps rendering in software.
   const liveFrameTimeout = 20_000;
