@@ -1,0 +1,71 @@
+- id: ROGUEDESCENT-T52
+  title: "The controls are on the screen whenever the player pauses"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-hint.test.ts
+    - src/main.ts
+    - src/style.css
+  design: |
+    The hint that names the controls fades 7 seconds after the page opened and never comes back. From now on it is on the screen for as long as the settings are open,
+    which is also the pause.
+    1. In src/input/Controls.ts add `holdHint(on: boolean): void`. It toggles the class `is-held` on the hint and touches nothing else: not the text, not
+       `is-hidden`, not the timer of fadeHint(). So the hint is exactly as it was when the pause ends.
+    2. In src/style.css add the rule `.touch-hint.is-held` after `.touch-hint.is-hidden`, with the opacity of the visible hint (0.9). Both rules weigh the same, so
+       the later one wins.
+    3. In src/main.ts openSettings() calls `controls.holdHint(true)` and closeSettings() calls `controls.holdHint(false)`. Every way into and out of a pause
+       goes through these two: Escape, the gear, a press outside, and leaving for another window or app. The unlocks close the settings first and cover the screen,
+       and Escape there leads back to the settings, so the hint comes back with them.
+    The text is the one that the hint had last: for keys and mouse, for keys alone, or "Drag here to MOVE". Change none of them, and add no row to the settings,
+    because the stored pictures of that panel must stay.
+    Tests go in controls-hint.test.ts with setupControls() and its fake clock. Look at a pause in a browser at 1280 by 720, 390 by 844 and 844 by 390, in the
+    middle of a fight and after the hint has faded. The hint must be readable and must not lie over the settings or the dodge lesson.
+    INVARIANT hint-still-fades: the hint fades after 7 seconds of an open page without a pause, as before.
+    INVARIANT fade-after-pause-kept: a pause in the first 7 seconds does not make the hint stay longer.
+  acceptance:
+    - claim: "While the game is paused, a hint that has faded is on the screen again, and when the pause ends it is gone."
+      proof: "unit test: ROGUEDESCENT-T52 a pause brings the hint back"
+    - claim: "On a tablet whose player uses keys, a pause shows the hint for keys."
+      proof: "unit test: ROGUEDESCENT-T52 a pause shows the hint that fits the player"
+    - claim: "Opening the settings in the running game shows the hint."
+      proof: "grep: controls.holdHint(true) in src/main.ts"
+    - claim: "Closing the settings in the running game lets it go."
+      proof: "grep: controls.holdHint(false) in src/main.ts"
+    - claim: "The style sheet makes a held hint visible."
+      proof: "grep: .touch-hint.is-held in src/style.css"
+    - claim: "invariant:hint-still-fades without a pause the hint fades by itself after as long as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T8 the hint on a laptop with a touch screen fades by itself"
+    - claim: "invariant:fade-after-pause-kept after a pause in the first seconds the hint fades when it would have."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T52 a pause does not move the fade"
+  rationale: |
+    Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys, and every hint names the control that the player really has.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: in the third room they no longer know which button swings the sword. They press Escape, the fight stands still, and the line at the lower edge
+    says "WASD move · Mouse aim · L-click FIRE · R-click MELEE · Space DASH". They press Escape again and go on.
+    Today no place in the game tells them. The hint shows for 7 seconds after the page opened (TOUCH.hintFadeMs), and the settings have four rows: sound, music, motion
+    and unlocks. To see the controls again one has to load the page again, which ends the run.
+    It is worse for a player who comes back: once something is unlocked, the choice before a run lies over the hint. Who takes 7 seconds to choose
+    a power never sees the controls at all.
+    Found by reading the code, not by playing.
+    Settled by lookup: does the hint come back by any way today? -> once, for a player who walks and has used no mouse button, no J and no K (ROGUEDESCENT-T26).
+    Settled by lookup: does a pause always go through the settings? -> yes; pauseRun() and the Escape listener in src/main.ts both call openSettings().
+    Settled by lookup: why not a list of controls in the settings? -> it would change the stored pictures, and the hint exists, with the text for each player.
+    Settled by lookup: do the stored pictures change? -> no; in both pictures of the open settings the hint is already on the screen, in the same place and look
+    (tests/e2e/hud-baselines.spec.ts-snapshots/).
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T8 and T26 chose the text of the hint, and T7, T12 and T23 made the pause.
+    Settled by lookup: do goals 9 to 14 have work left? -> none found; ROGUEDESCENT-T27, T28, T29, T30, T32, W1-T20509 and T34 built them.
+    Settled by lookup: does it change a fight, or make a run less winnable? -> no; src/game/ is not touched.
+    Settled by lookup: which existing tests change? -> none has to; controls-hint.test.ts only gains tests, and keyboard-smoke.spec.ts reads the panel and not the hint.
+    Settled by lookup: does open work touch these files? -> no; pull request 312 (ROGUEDESCENT-T49) changes none of them. ROGUEDESCENT-T51 also changes Controls.ts
+    and its test, in another place. Neither needs the other, and they are built one after the other.
+    Why it is one task (Rule 19): the class, its rule and the two calls are of no use alone. The risk is high for this span only.
