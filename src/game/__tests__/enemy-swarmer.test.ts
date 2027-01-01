@@ -70,7 +70,7 @@ describe('Swarmer — LUNGE (moving wind-up), distinct from the chaser telegraph
     updateEnemies(ss, DT); // chase -> telegraph (no move on the transition frame)
     expect(sw.phase).toBe('telegraph');
     const sx = sw.x;
-    for (let k = 0; k < 5; k++) updateEnemies(ss, DT); // still within the 0.18s tell
+    for (let k = 0; k < 5; k++) updateEnemies(ss, DT); // still within the wind-up
     expect(Math.abs(sw.x - sx)).toBeGreaterThan(0.05); // MOVED during the wind-up
 
     // Chaser: enters telegraph and stays put.
@@ -96,6 +96,84 @@ describe('Swarmer — lunge deals damage (dart closes the gap)', () => {
     for (let k = 0; k < 60; k++) updateEnemies(s, DT);
     expect(sw.struck).toBe(true);
     expect(s.player.health).toBeLessThan(startHp);
+  });
+});
+
+describe.each([
+  { depth: 2, biteDamage: 8.96 },
+  { depth: 8, biteDamage: 14.72 },
+])('Swarmer — time to dodge on floor $depth', ({ depth, biteDamage }) => {
+  const reactionSteps = Math.round(0.3 / DT);
+
+  function approach() {
+    const s = arena();
+    s.run.depth = depth;
+    spawnEnemy(s.enemies, s.player.x + 5, s.player.y, s.run.depth, 'swarmer');
+    const beetle = s.enemies.find((e) => e.active)!;
+    const intent = idle();
+    const startHp = s.player.health;
+    for (let k = 0; k < 60 && beetle.phase === 'chase'; k++) update(s, intent, DT);
+    expect(beetle.phase).toBe('telegraph');
+    return { s, beetle, intent, startHp };
+  }
+
+  function finishLunge({ s, beetle, intent }: ReturnType<typeof approach>): void {
+    for (let k = 0; k < 60 && beetle.phase !== 'recover'; k++) update(s, intent, DT);
+    expect(beetle.phase).toBe('recover');
+  }
+
+  it('ROGUEDESCENT-T47 walking away from a crouching beetle is in time', () => {
+    const fight = approach();
+    const { s, beetle, intent, startHp } = fight;
+    for (let k = 0; k < reactionSteps; k++) update(s, intent, DT);
+    expect(beetle.phase).toBe('telegraph');
+
+    // Up-left on screen is straight away from the beetle on the floor (-X).
+    intent.moveX = -1;
+    intent.moveY = -1;
+    finishLunge(fight);
+    expect(s.player.health).toBe(startHp);
+  });
+
+  describe.each([
+    { direction: 'away', axis: -1 },
+    { direction: 'through', axis: 1 },
+  ])('dash $direction', ({ axis }) => {
+    it('ROGUEDESCENT-T47 a dash after the crouch avoids the bite', () => {
+      const fight = approach();
+      const { s, beetle, intent, startHp } = fight;
+      for (let k = 0; k < reactionSteps; k++) update(s, intent, DT);
+      expect(beetle.phase).toBe('telegraph');
+
+      intent.moveX = axis;
+      intent.moveY = axis;
+      intent.dash = true;
+      update(s, intent, DT);
+      expect(s.player.dashTimer).toBeGreaterThan(0);
+      expect(s.player.dashDirX).toBeCloseTo(axis);
+      expect(s.player.dashDirY).toBeCloseTo(0);
+      // Release movement so the dash itself has to carry the hero clear.
+      intent.moveX = 0;
+      intent.moveY = 0;
+      finishLunge(fight);
+      expect((s.player.x - beetle.x) * axis).toBeGreaterThan(0);
+      expect(s.player.health).toBe(startHp);
+    });
+  });
+
+  it('ROGUEDESCENT-T47 a beetle still bites a hero who stands still', () => {
+    const fight = approach();
+    finishLunge(fight);
+    expect(fight.s.player.health).toBeCloseTo(fight.startHp - biteDamage);
+  });
+
+  it('ROGUEDESCENT-T47 a beetle keeps coming while it winds up', () => {
+    const { s, beetle, intent } = approach();
+    expect(beetle.timer).toBeCloseTo(0.4);
+    const startDistance = dist(beetle, s.player);
+    for (let k = 0; k < reactionSteps; k++) update(s, intent, DT);
+    expect(beetle.phase).toBe('telegraph');
+    expect(startDistance - dist(beetle, s.player)).toBeCloseTo(beetle.moveSpeed * 0.35 * 0.3);
   });
 });
 

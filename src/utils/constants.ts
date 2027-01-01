@@ -880,8 +880,8 @@ export const ENEMY_TYPES = {
     knockbackMult: 1,
   },
   /** Phase 7.6 swarmer: a FAST, FRAGILE pack that FLOCKS to surround the player
-   *  (steer toward player + separate from other swarmers) and LUNGES (a short
-   *  MOVING wind-up dart, not the chaser's planted telegraph). The threat is the
+   *  (steer toward player + separate from other swarmers) and LUNGES (a creeping
+   *  wind-up followed by a dart). The threat is the
    *  surround + numbers, not durability — fragility is intentional; the lever for
    *  threat is flock pressure, NOT health. All first-guess, playtest-tunable. */
   swarmer: {
@@ -897,8 +897,10 @@ export const ENEMY_TYPES = {
     attackReach: 1,
     /** Distance at which it commits the lunge (enters the moving wind-up). */
     lungeRange: 2.2,
-    /** Moving wind-up before the dart, seconds (short — frantic but a real tell). */
-    telegraph: 0.18,
+    /** Wind-up before the dart, seconds, giving the player time to dodge. */
+    telegraph: 0.4,
+    /** Share of its movement speed at which it creeps during the wind-up. */
+    windUpPace: 0.35,
     /** Dart (strike) window, seconds — drives toward the player at lungeSpeed. */
     strike: 0.12,
     /** Brief pause after a lunge before flocking again, seconds. */
