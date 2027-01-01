@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { leanableKinds } from '../../game/Pickup';
 import { applyRunResult, defaultMeta, unlockProgress } from '../../state/Meta';
-import { oneRowEach } from '../UnlocksOverlay';
+import { oneRowEach, unlockStatus } from '../UnlocksOverlay';
 import { POWER_TEXT } from '../powerText';
 
 describe('unlocks list', () => {
+  it('ROGUEDESCENT-T40 the status beside a name is a count or nothing', () => {
+    const fresh = defaultMeta();
+    const locked = unlockProgress(fresh);
+    expect(unlockStatus(locked.find((row) => row.id === 'riposte')!)).toBe('');
+    expect(unlockStatus(locked.find((row) => row.id === 'fireRate')!)).toBe('0/5');
+
+    const afterBoss = applyRunResult(fresh, {
+      depth: 1, bossDefeated: true, cleanBossKill: true, wildfireKills: 3, heat: 0, reachedWinDepth: false,
+    });
+    const progress = unlockProgress(afterBoss);
+    expect(unlockStatus(progress.find((row) => row.id === 'riposte')!)).toBe('UNLOCKED');
+    expect(unlockStatus(progress.find((row) => row.id === 'fireRate')!)).toBe('3/5');
+  });
+
   it('ROGUEDESCENT-T36 the list says how fire rate opens', () => {
     const meta = applyRunResult(defaultMeta(), {
       depth: 2, bossDefeated: false, wildfireKills: 3, heat: 0, reachedWinDepth: false,
