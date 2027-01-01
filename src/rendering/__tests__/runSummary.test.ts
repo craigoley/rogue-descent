@@ -241,31 +241,27 @@ it('ROGUEDESCENT-T34 the end screen offers the dungeon of the day', () => {
   expect(root.child('run-summary-day').textContent).toBe(`DUNGEON OF THE DAY · ${today()}`);
   expect(dayBtn.child('run-summary-day-note').textContent).toBe('Best: floor 4, 63 kills');
   expect(loadDayBest(today())).toEqual({ day: today(), depth: 4, kills: 63, won: false });
-});
 
-it('ROGUEDESCENT-T34 an end screen left open through midnight shows the best of the new day', () => {
+  // The screen stays open through local midnight: the button starts the NEW date's dungeon,
+  // so the note beside it must show the best of the new date, not yesterday's.
   vi.useFakeTimers();
   try {
-    vi.setSystemTime(new Date(2027, 0, 1, 23, 59, 0));
-    const { summary, root, state } = setup();
-    const note = root.child('run-summary-buttons').child('run-summary-day-btn').child('run-summary-day-note');
-    recordDayResult({ day: '2027-01-01', depth: 4, kills: 63, won: false });
-    state.runOver = true;
+    recordDayResult({ day: '2098-05-05', depth: 6, kills: 90, won: false });
+    vi.setSystemTime(new Date(2098, 4, 5, 23, 59, 0));
     summary.update(state);
-    expect(note.textContent).toBe('Best: floor 4, 63 kills');
+    expect(dayBtn.child('run-summary-day-note').textContent).toBe('Best: floor 6, 90 kills');
 
-    // Midnight passes with the screen open: the note follows the date the button starts.
-    vi.setSystemTime(new Date(2027, 0, 2, 0, 1, 0));
+    vi.setSystemTime(new Date(2098, 4, 6, 0, 1, 0));
     summary.update(state);
-    expect(note.textContent).toBe('Same for everyone');
+    expect(dayBtn.child('run-summary-day-note').textContent).toBe('Same for everyone');
     // The refresh only writes the note: the kept result is untouched.
-    expect(loadDayBest('2027-01-01')).toEqual({ day: '2027-01-01', depth: 4, kills: 63, won: false });
+    expect(loadDayBest('2098-05-05')).toEqual({ day: '2098-05-05', depth: 6, kills: 90, won: false });
 
-    // The next midnight refreshes again, and a result kept for that day shows.
-    recordDayResult({ day: '2027-01-03', depth: 2, kills: 5, won: false });
-    vi.setSystemTime(new Date(2027, 0, 3, 0, 1, 0));
+    // The next midnight refreshes again, and a result kept for that date shows.
+    recordDayResult({ day: '2098-05-07', depth: 2, kills: 5, won: false });
+    vi.setSystemTime(new Date(2098, 4, 7, 0, 1, 0));
     summary.update(state);
-    expect(note.textContent).toBe('Best: floor 2, 5 kills');
+    expect(dayBtn.child('run-summary-day-note').textContent).toBe('Best: floor 2, 5 kills');
   } finally {
     vi.useRealTimers();
   }
