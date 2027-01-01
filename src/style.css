@@ -726,6 +726,20 @@ body {
   opacity: 0;
 }
 
+.touch-hint.is-held {
+  opacity: 0.9;
+}
+
+@media (max-width: 960px) and (max-height: 500px) {
+  /* Use the touch hint's slot so the keyboard hint clears the dodge lesson and settings. */
+  .touch-hint.is-held:not(.is-touch) {
+    left: 12px;
+    bottom: calc(var(--safe-bottom) + var(--touch-btn-bottom) + var(--touch-btn-size) / 2);
+    transform: translateY(50%);
+    max-width: calc(100vw - 2 * var(--touch-btn-size) - var(--touch-btn-edge) - var(--touch-btn-gap) - 24px);
+  }
+}
+
 /* One-time dodge tutorial — centred, prominent, fades in/out. */
 .combat-tutorial {
   position: fixed;

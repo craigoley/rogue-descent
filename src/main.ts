@@ -330,6 +330,7 @@ settingsBtn.addEventListener('pointerdown', (e) => {
 const openSettings = (): void => {
   settingsPanel.classList.add('is-open');
   settingsBtn.classList.add('is-open');
+  controls.holdHint(true);
 };
 const pauseRun = (): void => {
   if (settingsPanel.classList.contains('is-open') || unlocksOverlay.isOpen()) return;
@@ -346,6 +347,7 @@ const closeSettings = (): void => {
   if (focused instanceof HTMLElement && settingsPanel.contains(focused)) focused.blur();
   settingsPanel.classList.remove('is-open');
   settingsBtn.classList.remove('is-open');
+  controls.holdHint(false);
 };
 window.addEventListener('keydown', (e) => {
   // Controls has already handled this key. Clear presses even between frames in Unlocks.

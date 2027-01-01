@@ -165,6 +165,10 @@ export class Controls {
     }, TOUCH.hintFadeMs);
   }
 
+  holdHint(on: boolean): void {
+    this.hint.classList.toggle('is-held', on);
+  }
+
   private static makeStick(className: string): HTMLDivElement {
     const el = document.createElement('div');
     el.className = className;
