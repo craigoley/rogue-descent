@@ -1,0 +1,85 @@
+- id: ROGUEDESCENT-T51
+  title: "The dodge lesson names the key and comes back until the player has dashed"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/dodgeLesson.ts
+    - src/rendering/__tests__/dodgeLesson.test.ts
+    - src/rendering/HUD.ts
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-hint.test.ts
+    - src/utils/constants.ts
+  design: |
+    At the first wind-up of an enemy the HUD says "DASH through attacks to DODGE" for 3.5 seconds, once per page load. It names no key, and a
+    player who misses it gets no second one. From now on it names the key to a player with keys, and it comes again to a player who has not dashed.
+    1. In src/utils/constants.ts, PLAYER_COMBAT gets `dodgeTutorialTimes: 3`, with a comment: the most times the lesson shows per page load.
+       dodgeTutorialDuration stays.
+    2. In src/input/Controls.ts add a getter `keysLead: boolean`. It is true when the hint on the screen is one for keys, which is `!this.fingerHint`. So it
+       is true on a computer and on a laptop with a touch screen, and on a tablet from the first key that plays.
+    3. Move the rule of updateTutorial() out of src/rendering/HUD.ts into a new file src/rendering/dodgeLesson.ts, with a class DodgeLesson that touches no page.
+       `next(state: GameState, keysLead: boolean): string` returns the words to show in this frame, or ''.
+       - With keys the words are 'SPACE: DASH through attacks to DODGE'. With fingers they stay 'DASH through attacks to DODGE', because the button on the screen
+         is labelled DASH. They are chosen when the lesson starts and do not change while it is shown.
+       - The first lesson starts at the first wind-up of any enemy, also for a player who has dashed before, as today.
+       - Remember that the hero has dashed once dashCharges is below dashMaxCharges(player) in any frame. Do not look at dashTimer: a dash lasts 0.16 seconds,
+         which a slow frame can skip.
+       - After a lesson has ended and no room is active, and the hero has not dashed yet, the next wind-up starts it again. It starts at most
+         PLAYER_COMBAT.dodgeTutorialTimes times.
+       - It ends after PLAYER_COMBAT.dodgeTutorialDuration by state.time, which stands still in a pause. It also ends when state.time is lower than at its start:
+         then a new floor or a new run has begun, and that clock starts at 0.
+       Allocate nothing per frame.
+    4. HUD.ts keeps the element. Each frame it asks `this.dodgeLesson.next(state, controls.keysLead)`, written like that on one line, because a proof looks for it.
+       It sets the text only when words start, so that they stay in place while the line fades out, and it toggles `is-visible`.
+    Change nothing in src/style.css. 'SPACE: DASH through attacks to DODGE' has 36 characters and must fit on one line of a window 390 px wide: look at it there and
+    at 1280 by 720, with and without a boss.
+    Tests: the rule goes in the new dodgeLesson.test.ts, with a real game state, real enemies from spawnEnemy() and steps of update(). Let the hero dash with
+    intent.dash, and do not set the charges by hand. The getter goes in controls-hint.test.ts, with setupControls().
+    INVARIANT first-lesson-kept: the first wind-up of an enemy brings the lesson for 3.5 seconds of play.
+    INVARIANT finger-words-kept: a player with fingers reads the same words as before.
+  acceptance:
+    - claim: "A player with keys reads in the lesson that SPACE is the dash."
+      proof: "unit test: ROGUEDESCENT-T51 the lesson names the key"
+    - claim: "A player who has not dashed gets the lesson again in the next room, three times at most, and after a dash it does not come again."
+      proof: "unit test: ROGUEDESCENT-T51 the lesson comes back until the first dash"
+    - claim: "A new run or a new floor takes a lesson that is still on the screen away."
+      proof: "unit test: ROGUEDESCENT-T51 a new run takes the lesson away"
+    - claim: "The controls know whether the player has keys, also on a tablet after its first key."
+      proof: "unit test: ROGUEDESCENT-T51 the controls tell keys from fingers"
+    - claim: "The running game asks for these words."
+      proof: "grep: this.dodgeLesson.next(state, controls.keysLead) in src/rendering/HUD.ts"
+    - claim: "invariant:first-lesson-kept the first wind-up brings the lesson, and it stays for as long as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T51 the first wind-up brings the lesson"
+    - claim: "invariant:finger-words-kept a player with fingers reads the same words as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T51 a phone keeps the words of the lesson"
+  rationale: |
+    Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys, and every hint names the control that the player really has.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: as the first ghoul lifts its arms, the screen says "SPACE: DASH through attacks to DODGE", and they press it. Who was busy and missed it reads
+    it again in the next room. On a phone the words stay, because the button says DASH.
+    Today a player at a computer reads "DASH through attacks" at the moment it matters, and nothing on the screen says what DASH is. The only text that names
+    Space is the hint at the lower edge. It is gone 7 seconds after the page opened (TOUCH.hintFadeMs), often before the first enemy. The dash is the way out of
+    every attack (goal 3), so a player who does not find it loses to blows that are fair.
+    A second fault goes with it: the lesson counts by state.time, which starts at 0 again in each run. A player who dies while it shows sees it for too long in the
+    next run.
+    Found by reading the code, not by playing. The number of repeats is to be tuned on the live site.
+    Settled by lookup: does any other text name the key? -> only the two hints in src/input/Controls.ts, and each fades after 7 seconds.
+    Settled by lookup: is a lesson without a key a ruling? -> no; ROGUEDESCENT-T8 saw that the lesson has no key and left it, because its task was the hint.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T8 and T26 chose the text of the hint, and T48 quotes the lesson and leaves it.
+    Settled by lookup: do goals 9 to 14 have work left? -> none found; ROGUEDESCENT-T27, T28, T29, T30, T32, W1-T20509 and T34 built them.
+    Settled by lookup: does the lesson stand over another text? -> no; it stands at 64% of the height, below the hero (src/style.css), and that place stays.
+    Settled by lookup: does it change a fight, or make a run less winnable? -> no; src/game/ is not touched.
+    Settled by lookup: which existing tests change? -> none has to; controls-hint.test.ts only gains a test. No unit test loads HUD.ts, and no test reads the words
+    of the lesson or dodgeTutorialDuration.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures stop in the first frame, before any enemy, and e2e/play/ does not read the lesson.
+    Settled by lookup: does open work touch these files? -> pull request 312 (ROGUEDESCENT-T49) changes updateRoomCall() in HUD.ts and not the lesson.
+    ROGUEDESCENT-T52 also changes Controls.ts and its test, in other methods. Neither needs the other, and they are built one after the other.
+    Why it is one task (Rule 19): the words need the rule, the controls and the HUD together. The risk is high for this span only.
