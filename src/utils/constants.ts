@@ -524,8 +524,10 @@ export const PLAYER_COMBAT = {
   /** Tiny freeze-frame on a successful dodge — a cheap time-dilation cue so the
    *  dodge FEELS earned. Reuses the existing hit-stop mechanism, seconds. */
   dodgeHitstop: 0.07,
-  /** How long the one-time dodge tutorial stays on screen, seconds. */
+  /** How long the dodge tutorial stays on screen, seconds. */
   dodgeTutorialDuration: 3.5,
+  /** The most times the dodge tutorial shows per page load. */
+  dodgeTutorialTimes: 3,
 } as const;
 
 /** Red screen edge for low health, with a brief flash on top when the player takes damage. */
