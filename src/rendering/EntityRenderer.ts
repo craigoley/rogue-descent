@@ -548,6 +548,8 @@ export class EntityRenderer {
   /** One figure pool PER enemy type (slot i mirrors enemy-pool slot i); the
    *  matching-type figure is shown, the other-type figure at i is hidden. */
   private readonly enemyFigs: Record<EnemyType, Figure[]> = { chaser: [], armored: [], ranged: [], swarmer: [], bruiser: [], boss: [], bossadd: [] };
+  private readonly mimicFig: Figure;
+  private mimicSlot = -1;
   /** Bespoke single boss mesh (Phase 8): a large armored body + head, a glowing
    *  WEAK-SIDE ARC (gimmick #1 tell — a floor wedge tracking the vulnerable angle)
    *  and a floor ring. Not pooled. */
@@ -696,6 +698,9 @@ export class EntityRenderer {
         scene.add(fig.group);
       }
     }
+    this.mimicFig = makeFigure(buildShape('mimic'), PALETTE.chest, FIGURE.glow.enemy);
+    this.mimicFig.group.visible = false;
+    scene.add(this.mimicFig.group);
     this.championRing = new Mesh(
       new TorusGeometry(FIGURE.championRing.radius, FIGURE.championRing.tube, 6, 32).rotateX(-Math.PI / 2),
       new MeshBasicMaterial({ color: PALETTE.crit }),
@@ -1146,7 +1151,8 @@ export class EntityRenderer {
     this.movePlayer(p, px, py, now, frameDt);
 
     this.syncTrail(p, px, py);
-    this.syncEnemies(state, alpha, px, py, now, frameDt);
+    const mimicWobbling = this.syncChests(state, now);
+    this.syncEnemies(state, alpha, px, py, now, frameDt, mimicWobbling);
     this.syncHeatSigns(state, alpha);
     this.syncBoss(state, alpha, px, py, now, frameDt);
     this.dangerMarks.sync(state, alpha);
@@ -1154,7 +1160,6 @@ export class EntityRenderer {
     this.syncEnemyProjectiles(state, alpha);
     this.syncParticles(state);
     this.syncChainArcs(state);
-    this.syncChests(state, now);
     this.syncAltar(state);
     this.syncMelee(p, px, py, aim.x, aim.y);
     this.syncPickups(state, now, frameDt);
@@ -1446,9 +1451,20 @@ export class EntityRenderer {
     py: number,
     now: number,
     frameDt: number,
+    mimicWobbling: boolean,
   ): void {
     const list = state.enemies;
     this.championRing.visible = false;
+    this.mimicFig.group.visible = false;
+    // A live mimic gets the shared figure ahead of any lingering death pop.
+    if (!list[this.mimicSlot]?.mimic) this.mimicSlot = -1;
+    const prevMimicSlot = this.mimicSlot;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].active && list[i].mimic) {
+        this.mimicSlot = i;
+        break;
+      }
+    }
     // WILDFIRE cue (A): captured position of a chain-lit enemy that died THIS frame
     // (the wildfire kill), used to place the one-shot label. -1 = none captured.
     let wfX = NaN;
@@ -1471,7 +1487,8 @@ export class EntityRenderer {
       // Spawn SCALE-IN trigger (B): a genuine inactive→active edge (=== false, so the
       // frame-1 undefined state never false-triggers). Render-only motion → gated by
       // reduce-motion (enemies appear at full size instantly, like the kill-pop skip).
-      if (this.enemyPrevActive[i] === false && e.active) {
+      // A chest can also reuse the last normal enemy's slot in its death step.
+      if (e.active && (this.enemyPrevActive[i] === false || (e.mimic && i !== prevMimicSlot))) {
         resetGait(this.enemyGaits[i], e.x, e.y);
         if (!this.reduceMotion) this.enemySpawnTimer[i] = SPAWN.scaleInDuration;
       }
@@ -1486,12 +1503,13 @@ export class EntityRenderer {
       }
       // Show the figure matching this slot's enemy type; hide every other kind's
       // figure at this slot (slots are reused across types as the pool recycles).
-      const fig = this.enemyFigs[e.type][i];
+      const fig = e.mimic ? this.mimicFig : this.enemyFigs[e.type][i];
       for (const kind of ENEMY_KINDS) {
-        if (kind !== e.type) this.enemyFigs[kind][i].group.visible = false;
+        if (e.mimic || kind !== e.type) this.enemyFigs[kind][i].group.visible = false;
       }
       if (!e.active) {
         this.enemyBlobs[i].visible = false;
+        if (e.mimic && i !== this.mimicSlot) continue;
         // Play the death pop on the dead figure until it elapses, then hide. The
         // dead enemy isn't moving, so (e.x, e.y) is its final position. If the slot
         // recycles (active→true) the normal branch below takes over → pop aborts.
@@ -1508,12 +1526,13 @@ export class EntityRenderer {
       }
       // Active → cancel any lingering pop on this slot (it's a live enemy now).
       this.enemyDyingTimer[i] = 0;
-      fig.group.visible = true;
+      const revealed = !e.mimic || !mimicWobbling;
+      fig.group.visible = revealed;
       const ex = lerp(e.prevX, e.x, alpha);
       const ey = lerp(e.prevY, e.y, alpha);
       fig.group.position.set(ex, 0, ey);
       this.enemyBlobs[i].position.set(ex, BLOB.y, ey);
-      this.enemyBlobs[i].visible = true;
+      this.enemyBlobs[i].visible = revealed;
 
       // Keep a committed leap pointed along its fixed direction.
       const dx = px - ex;
@@ -1573,7 +1592,7 @@ export class EntityRenderer {
             paint(fig, PALETTE.enemyFrozen, VFX.stateEmissive);
             break;
           case 'rest':
-            paintRest(fig, ENEMY_BODY_COLOR[e.type], FIGURE.glow.enemy);
+            paintRest(fig, e.mimic ? PALETTE.chest : ENEMY_BODY_COLOR[e.type], FIGURE.glow.enemy);
             break;
         }
       }
@@ -1583,7 +1602,7 @@ export class EntityRenderer {
       // scale the branch above set, so the enemy scales in from nothing on spawn. Fast
       // (SPAWN.scaleInDuration) → done well before any telegraph/strike, so it never
       // hides an incoming threat. reduce-motion never arms the timer (full size at once).
-      if (this.enemySpawnTimer[i] > 0) {
+      if (revealed && this.enemySpawnTimer[i] > 0) {
         this.enemySpawnTimer[i] = Math.max(0, this.enemySpawnTimer[i] - frameDt);
         fig.group.scale.multiplyScalar(spawnInScale(this.enemySpawnTimer[i]));
       }
@@ -1868,9 +1887,10 @@ export class EntityRenderer {
    *  emissive pulse — the "treasure, come get me" beckon), then a lid-fling reveal on
    *  open. The open is frame-diffed off the sim `opened` flag (render-only — no sim
    *  timer), so src/game stays untouched. Reduce-motion stills the idle motion. */
-  private syncChests(state: GameState, now: number): void {
+  private syncChests(state: GameState, now: number): boolean {
     const list = state.chests;
     const rm = this.reduceMotion;
+    let mimicWobbling = false;
     // Idle emissive PULSE (shared material → all chests glow together). Base glow
     // stays under reduce-motion (it's light, not motion); only the pulse is stilled.
     this.chestGoldMat.emissiveIntensity = rm
@@ -1894,12 +1914,13 @@ export class EntityRenderer {
         // MIMIC burst-out: the chest SHAKES for the tell (wobbleDuration), then hides —
         // revealing the mimic (already spawned + stunned beneath it). Reduce-motion
         // stills the shake but keeps the timing (the burst particles + the reveal still
-        // read). The mimic itself renders via the normal chaser path.
+        // read). Hold the mimic's scale-in until the chest is hidden.
         const elapsed = (now - this.chestOpenStart[i]) * 0.001;
         if (elapsed >= CHEST.wobbleDuration) {
           g.visible = false;
           continue;
         }
+        mimicWobbling = true;
         g.visible = true;
         const sh = rm ? 0 : CHEST.wobbleAmp;
         g.position.set(c.x + Math.sin(now * CHEST.wobbleFreqX) * sh, CHEST.bodyHeight, c.y + Math.cos(now * CHEST.wobbleFreqY) * sh);
@@ -1937,6 +1958,7 @@ export class EntityRenderer {
       lid.rotation.x = -CHEST.lidOpenAngle * ease;
       g.scale.setScalar(1 + CHEST.openPopScale * Math.sin(Math.PI * t)); // brief swell
     }
+    return mimicWobbling;
   }
 
   private showRiposteSwing(on: boolean): void {

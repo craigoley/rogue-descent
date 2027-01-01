@@ -107,6 +107,8 @@ export interface Enemy {
   /** The strong one of a champion room: drawn larger, and it leaves a choice of two
    *  powers. Its stats are raised once, at its spawn. */
   champion: boolean;
+  /** The chaser released by a chest. Used for its figure and hit attribution. */
+  mimic: boolean;
   /** SHORT FUSE (Heat): seconds left before a lit enemy bursts; 0 = not lit. Only
    *  updateEnemies() sets it, and only with the option on. Reset on spawn. */
   fuse: number;
@@ -146,6 +148,7 @@ export function createEnemyPool(): Enemy[] {
     lungeDirX: 0,
     lungeDirY: 0,
     champion: false,
+    mimic: false,
     fuse: 0,
     blockTimer: 0,
     blocks: 0,
@@ -202,6 +205,7 @@ export function spawnEnemy(
     e.lungeDirX = 0; // ...nor a stale bruiser lunge vector
     e.lungeDirY = 0;
     e.champion = false;
+    e.mimic = false;
     e.fuse = 0; // ...nor a lit fuse
     e.blockTimer = 0; // ...nor a shield flash
     return true;
@@ -329,7 +333,8 @@ function updateChaser(e: Enemy, state: GameState, dt: number, dx: number, dy: nu
       if (!e.struck) {
         e.struck = true;
         if (player.alive && d <= C.attackReach) {
-          damagePlayer(player, e.attackDamage, state, e.type === 'armored' ? 'armored' : 'chaser');
+          const by = e.type === 'armored' ? 'armored' : 'chaser';
+          damagePlayer(player, e.attackDamage, state, e.mimic ? 'mimic' : by);
         }
       }
       e.timer -= dt;

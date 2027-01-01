@@ -27,10 +27,10 @@ import {
 import { loadBest } from '../state/Best';
 import type { SceneManager } from './SceneManager';
 import { Minimap } from './Minimap';
-import type { RoomKind } from '../game/RoomKinds';
 import { PickupInfo } from './PickupInfo';
 import { PowerChips } from './PowerChips';
 import { BOSS_NAME } from './foeText';
+import { RoomCall } from './roomCall';
 import { themeForDepth } from './floorTheme';
 import { nearestLiveEnemyInRoom } from './softlock';
 import { playerRoomIndex } from '../game/Encounter';
@@ -49,16 +49,6 @@ import {
   TUNING,
   TUNING_RANGES,
 } from '../utils/constants';
-
-/** One word when a room is not a plain fight. An ambush says it when it springs. */
-const ROOM_CALL: Record<RoomKind, string> = {
-  brawl: '',
-  ambush: '',
-  nest: 'NEST',
-  crossfire: 'CROSSFIRE',
-  champion: 'CHAMPION',
-};
-const WAVE_CALL = 'AMBUSH';
 
 const f2 = (n: number): string => n.toFixed(2);
 /** Format an NDC screen delta and tag the dominant visual direction. */
@@ -125,8 +115,7 @@ export class HUD {
   private readonly bossFill: HTMLDivElement;
   private readonly pickupInfo: PickupInfo;
   private readonly roomCallEl: HTMLDivElement;
-  private prevActiveRoom = -1;
-  private prevWaves = 0;
+  private readonly roomCall = new RoomCall();
   private roomCallUntil = 0;
   private readonly bossPhaseMark: HTMLDivElement;
   private readonly dashPips: HTMLDivElement[] = [];
@@ -328,15 +317,8 @@ export class HUD {
     for (const el of [this.depthAnnounceEl, this.placeEl, this.goalEl]) el.style.transition = 'none';
   }
 
-  /** Call out a special room as its doors shut, and an ambush as its wave comes. */
   private updateRoomCall(state: GameState, now: number): void {
-    const enc = state.activeRoom >= 0 ? state.rooms[state.activeRoom] : null;
-    let call = '';
-    // A mimic shuts a room again that was won before: that is no new call.
-    if (enc && state.activeRoom !== this.prevActiveRoom && enc.wavesCome === 0) call = ROOM_CALL[enc.kind];
-    if (enc && state.activeRoom === this.prevActiveRoom && enc.wavesCome > this.prevWaves) call = WAVE_CALL;
-    this.prevActiveRoom = state.activeRoom;
-    this.prevWaves = enc ? enc.wavesCome : 0;
+    const call = this.roomCall.next(state);
     if (call) {
       this.roomCallEl.textContent = call;
       this.roomCallUntil = now + HUD_UI.roomCallMs;

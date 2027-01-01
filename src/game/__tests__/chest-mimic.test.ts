@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGameState, update, type GameState } from '../GameState';
 import { createIntent } from '../Input';
-import { roomEnemyCount } from '../Enemy';
+import { roomEnemyCount, spawnEnemy } from '../Enemy';
 import { activePickupCount } from '../Pickup';
 import { CHEST, SIM_DT } from '../../utils/constants';
 import type { Rng } from '../../utils/rng';
@@ -82,6 +82,42 @@ describe('Chest mimic — open re-locks + counts (atomic)', () => {
     for (let i = 0; i < Math.ceil(CHEST.wobbleDuration / DT) + 2; i++) update(s, createIntent(), DT);
     expect(mimic.active).toBe(true);
     expect(mimic.stunTimer).toBe(0);
+  });
+
+  it('ROGUEDESCENT-T49 the blow of a mimic carries its name', () => {
+    const { s, ri } = armedChest(0);
+    const intent = createIntent();
+    update(s, intent, DT);
+    const mimic = mimicOf(s, ri)!;
+    expect(mimic.mimic).toBe(true);
+
+    const before = s.player.health;
+    for (let step = 0; step < 120 && s.player.health === before; step++) update(s, intent, DT);
+    expect(s.player.health).toBeCloseTo(before - 22.5);
+    expect(s.run.lastHitBy).toBe('mimic');
+
+    mimic.active = false;
+    expect(spawnEnemy(s.enemies, mimic.x, mimic.y)).toBe(true);
+    expect(mimic.active).toBe(true);
+    expect(mimic.mimic).toBe(false);
+  });
+
+  it('ROGUEDESCENT-T49 a mimic is as strong as before', () => {
+    const { s, ri } = armedChest(0);
+    const intent = createIntent();
+    update(s, intent, DT);
+    const mimic = mimicOf(s, ri)!;
+    expect(mimic.type).toBe('chaser');
+    expect(mimic.health).toBe(100);
+    expect(mimic.attackDamage).toBe(22.5);
+    expect(mimic.moveSpeed).toBe(3.3);
+    expect(mimic.stunTimer).toBe(0.35);
+
+    const before = s.player.health;
+    for (let step = 0; step < 20; step++) update(s, intent, DT);
+    expect(mimic.phase).toBe('chase');
+    expect(mimic.stunTimer).toBeCloseTo(0.35 - 20 * DT);
+    expect(s.player.health).toBe(before);
   });
 });
 
