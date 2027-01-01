@@ -541,8 +541,10 @@ export const VIGNETTE = {
   reducedOpacity: 0.15,
 } as const;
 
-/** HUD surface-area reduction (render/UI). The dynamic-HUD timing dials. */
+/** Dynamic HUD feedback (render/UI). */
 export const HUD_UI = {
+  /** Touch DASH button opacity while all charges are spent. */
+  dashEmptyOpacity: 0.45,
   /** How long a leveled-up chip FLARES (brighten + pop) out of its collapsed state
    *  before easing back, milliseconds. The chip flare = the pickup/level feedback. */
   chipFlareMs: 900,
@@ -2239,6 +2241,25 @@ export const BOSS_VFX = {
   weakArcOpacityMax: 0.88,
   /** Weak-arc breathe rate (per-ms frequency for performance.now()). */
   weakArcPulseRate: 0.006,
+} as const;
+
+export const DASH_RING = {
+  /** Outer radius around the hero's feet, in world units. */
+  radius: 0.9,
+  /** Width of the band, in world units. */
+  width: 0.1,
+  /** Height above other floor marks, including the boss's weak-side wedge. */
+  height: BOSS_VFX.weakArcHeight + 0.01,
+  /** Fixed number of segments revealed during recharge. */
+  segments: 48,
+  /** Opacity of the full circle behind the progress arc. */
+  trackOpacity: 0.18,
+  /** Opacity of the arc marking the recovered portion. */
+  fillOpacity: 0.5,
+  /** Seconds to show the full ring at peak brightness. */
+  readyHold: 0.10,
+  /** Seconds for the full ring to fade out after the hold. */
+  fadeTime: 0.24,
 } as const;
 
 // ============================================================================
