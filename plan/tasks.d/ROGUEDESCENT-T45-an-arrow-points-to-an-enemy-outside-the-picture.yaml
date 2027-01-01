@@ -1,0 +1,88 @@
+- id: ROGUEDESCENT-T45
+  title: "An arrow points to an enemy that winds up outside the picture"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/EdgeMarks.ts
+    - src/rendering/__tests__/edgeMarks.test.ts
+    - src/main.ts
+    - src/style.css
+  design: |
+    While an enemy winds up (phase 'telegraph') and stands outside the picture, an amber arrow at the edge of the screen points to it. It goes
+    when the blow or the bolt is released, or when the enemy comes into the picture. No rule of the fight changes.
+    A. The place, in a new file src/rendering/EdgeMarks.ts.
+    1. Export the pure function `edgePoint(heroX, heroY, foeX, foeY, width, height, out): boolean`, all in screen pixels. It returns false when the
+       foe is inside the picture. Otherwise it fills `out` with x and y, the point where the straight line from the hero to the foe leaves
+       the picture, and with `turn`, the direction of that line in radians, and returns true. It allocates nothing.
+    B. The arrows, in the same file.
+    2. The class EdgeMarks takes the container. In its constructor it makes one element per enemy slot (POOL.enemies) with the class `edge-mark`
+       and aria-hidden, and colours it with PALETTE.enemyTelegraph, the colour every wind-up has already.
+    3. `sync(state, alpha, view)` runs once per frame. `view` only needs worldToScreenPx(x, y), so that a test can hand in its own. That method
+       returns one object that it uses again, so copy the hero's numbers before asking for the foe. Hero and foe are interpolated by alpha
+       as in EntityRenderer.ts. For each slot that is active and in 'telegraph' and for which edgePoint() is true, set the custom
+       properties --x and --y in px and --turn in rad, and the class `is-visible`. Hide every other one. A dead hero has no arrows.
+       The size of the picture is clientWidth and clientHeight of the container. Write to the page only where something changed.
+    4. In src/main.ts make it beside the HUD, and call `edgeMarks.sync(game, alpha, scene)` directly before hud.update(), so that the camera of
+       this frame has been placed and drawn.
+    C. The look, in src/style.css.
+    5. `.edge-mark` is fixed, has no pointer events, and is a triangle of about 24 px that points right and is turned by --turn. A dark outline or
+       shadow keeps it clear on every floor colour (FLOOR_THEMES). Hold its centre inside the screen with clamp() on left and top, with
+       one inset token in :root, and add the safe areas. Its z-index is 4: above the fight, and below the boss bar, the touch buttons,
+       the settings and the end screen.
+    The arrow does not pulse or grow, so Reduce Motion keeps it. There is no new sound: the warning of ROGUEDESCENT-T18 already sounds then.
+    Tests go in src/rendering/__tests__/edgeMarks.test.ts, with a stand-in for the page as in powerChips.test.ts. Work out the screen place of a
+    point with viewBox() and fightLean() from viewFrame.ts, at 390 by 844: a point stands (x - y) * Math.SQRT1_2 tiles to the right. Bring the
+    cultists to their wind-up through update(), in a large open room.
+    Look at it in a browser at 390 by 844 with touch and at 844 by 390, in a crossfire room. Those come from floor 3 on, so start a local build at
+    that depth for the look, and do not commit that change. Look at the pictures of `npm run play` too.
+    INVARIANT seen-foes-plain: an enemy inside the picture never gets an arrow, and neither does one outside it that is not winding up.
+    INVARIANT camera-kept: the camera frames the fight on an upright phone as before.
+  acceptance:
+    - claim: "On an upright phone, two cultists that wind up to the left and the right of the hero, outside the picture, each get an arrow on their side."
+      proof: "unit test: ROGUEDESCENT-T45 an arrow points to each cultist outside the picture"
+    - claim: "The arrow stands where the line from the hero to the enemy leaves the picture, and points along it, on all four sides."
+      proof: "unit test: ROGUEDESCENT-T45 the arrow stands at the edge and points to the enemy"
+    - claim: "The arrow goes when the bolt is released, when the enemy comes into the picture and when it dies."
+      proof: "unit test: ROGUEDESCENT-T45 the arrow goes when the warning is over"
+    - claim: "The arrows are drawn in the running game."
+      proof: "grep: edgeMarks.sync(game, alpha, scene) in src/main.ts"
+    - claim: "The arrows have a look of their own."
+      proof: "grep: .edge-mark in src/style.css"
+    - claim: "invariant:seen-foes-plain an enemy in the picture, or one that does not wind up, has no arrow."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T45 an enemy in the picture has no arrow"
+    - claim: "invariant:camera-kept the camera frames the fight on an upright phone as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T28 enemies on both sides keep the view on the hero"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    Goal 10 (proposed) asks for the same on an upright phone: what can hurt the player should be in view.
+    What the player notices: on a phone held upright, a cultist beside the picture raises its staff, and an arrow at that edge shows from where
+    the bolt will come. They step aside or dash in time. Today they hear a chirp that has no direction, and then a bolt flies in.
+    The numbers: an upright phone shows 4.4 tiles to each side of the hero (CAMERA.minHalfWidth), and the view leans at most 1.2 toward the
+    enemies (CAMERA.fightLean). A cultist holds 5.2 to 6.8 tiles away (ENEMY_TYPES.ranged). With one on each side the lean is 0, so both
+    shoot from outside the picture. A crossfire room puts cultists in the corners, two of a room's corners lie exactly to the left
+    and the right on the screen, and a floor from 3 on gets up to two such rooms (ROOM_KINDS).
+    Found by reading the code, not by playing. The size of the arrow is to be tuned on the live site.
+    Settled by lookup: does anything point out of the picture today? -> no; src/rendering/ has no such mark, and the map shows rooms and the hero, not enemies.
+    Settled by lookup: did ROGUEDESCENT-T28 not solve it? -> in part; it leans toward enemies on one side. Its own test keeps the view on the
+    hero when they stand on both. It also settled that a wider view would draw every figure too small.
+    Settled by lookup: does the boss need it too? -> yes; its widest blow reaches 6.5 tiles (ROGUEDESCENT-T35), so it can strike from outside an
+    upright picture. The rule holds for every kind, so it needs no list.
+    Settled by lookup: do earlier goals have work left? -> none found in goals 1 and 2 (ROGUEDESCENT-T1 to T26).
+    Settled by lookup: does it change a fight, or make a run less winnable? -> no; src/game/ is not touched, and the player only sees more.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ marks an enemy outside the picture.
+    Settled by lookup: which existing tests change? -> none; no unit test loads main.ts, and viewFrame.test.ts tests functions that stay.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts and screenshots.spec.ts stop in the first frame,
+    where no enemy winds up, and then the arrows are hidden.
+    Settled by lookup: does open work touch these files? -> no; pull request 301 (ROGUEDESCENT-T43) changes HUD.ts, constants.ts and a new file.
+    ROGUEDESCENT-T46 shares no file with this task.
+    Why it is one task (Rule 19): the arrow, its look and its only caller must land together. The risk is high for this span only.
