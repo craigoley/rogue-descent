@@ -3,10 +3,11 @@ import { createGameState, update, startNewRun, type GameState } from '../GameSta
 import { createIntent } from '../Input';
 import { isSolid } from '../Room';
 import { activeEnemyCount } from '../Enemy';
-import { activePickupCount, applyPickup, rollDrop } from '../Pickup';
+import { activePickupCount, applyPickup, rollDrop, spawnPickup, updatePickups } from '../Pickup';
+import { damagePlayer } from '../Combat';
 import { playerRoomIndex, rollAndSpawnDrop } from '../Encounter';
 import { createRng } from '../../utils/rng';
-import { DROP, PLAYER_COMBAT, POOL, SIM_DT } from '../../utils/constants';
+import { CHEST, DEFENSE, DROP, ENEMY_TYPES, PICKUP, PLAYER_COMBAT, POOL, SIM_DT } from '../../utils/constants';
 
 const DT = SIM_DT;
 const idle = createIntent;
@@ -122,6 +123,91 @@ describe('Drops — deterministic, two kinds, correct effects', () => {
     expect(s.player.knockbackLevel).toBe(0);
     applyPickup(s.player, 'knockback');
     expect(s.player.knockbackLevel).toBe(1);
+  });
+
+  it('ROGUEDESCENT-T53 health stays while the hero is unhurt', () => {
+    const s = createGameState();
+    const room = playerRoomIndex(s);
+    const { x, y } = s.player;
+    spawnPickup(s.pickups, x, y, 'health', room);
+    const drop = s.pickups[0];
+    const before = { ...drop };
+
+    updatePickups(s, DT);
+
+    expect(drop).toEqual({ ...before, active: true, collected: false });
+    expect(s.player.health).toBe(PLAYER_COMBAT.maxHealth);
+    expect(s.rooms[room].dropsCollected).toBe(0);
+  });
+
+  it('ROGUEDESCENT-T53 health that was left heals later', () => {
+    const s = createGameState();
+    const room = playerRoomIndex(s);
+    const { x, y } = s.player;
+    applyPickup(s.player, 'maxHp');
+    applyPickup(s.player, 'maxHp');
+    const full = PLAYER_COMBAT.maxHealth + 2 * DEFENSE.hpPerLevel;
+    spawnPickup(s.pickups, x, y, 'health', room);
+    spawnPickup(s.pickups, x, y, 'health', room);
+
+    updatePickups(s, DT);
+    expect(s.player.health).toBe(full);
+    expect(s.pickups[0]).toMatchObject({ active: true, collected: false });
+
+    damagePlayer(s.player, ENEMY_TYPES.chaser.attackDamage, s, 'chaser');
+    expect(s.player.health).toBeGreaterThan(PLAYER_COMBAT.maxHealth);
+    updatePickups(s, DT);
+
+    expect(s.player.health).toBe(full);
+    expect(s.pickups[0]).toMatchObject({ active: false, collected: true });
+    expect(s.pickups[1]).toMatchObject({ active: true, collected: false });
+    expect(s.rooms[room].dropsCollected).toBe(1);
+  });
+
+  it('ROGUEDESCENT-T53 a choice stays open over health that is not needed', () => {
+    const s = createGameState();
+    const room = playerRoomIndex(s);
+    const { x, y } = s.player;
+    spawnPickup(s.pickups, x, y, 'health', room, 1, PICKUP.spawnGrace);
+    spawnPickup(s.pickups, x + 2 * CHEST.pickupOffset, y, 'burn', room, 1, PICKUP.spawnGrace);
+
+    updatePickups(s, PICKUP.spawnGrace);
+    updatePickups(s, DT);
+
+    expect(s.pickups[0]).toMatchObject({ active: true, collected: false, spawnGrace: 0 });
+    expect(s.pickups[1]).toMatchObject({ active: true, collected: false, spawnGrace: 0 });
+    expect(s.rooms[room].dropsCollected).toBe(0);
+  });
+
+  it('ROGUEDESCENT-T53 a hurt hero takes health by touch', () => {
+    const s = createGameState();
+    const room = playerRoomIndex(s);
+    const { x, y } = s.player;
+    s.player.health -= DROP.healAmount / 2;
+    spawnPickup(s.pickups, x, y, 'health', room);
+
+    updatePickups(s, DT);
+
+    expect(s.player.health).toBe(PLAYER_COMBAT.maxHealth);
+    expect(s.pickups[0]).toMatchObject({ active: false, collected: true });
+    expect(s.rooms[room].dropsCollected).toBe(1);
+  });
+
+  it('ROGUEDESCENT-T53 a power is taken at full health', () => {
+    const s = createGameState();
+    const room = playerRoomIndex(s);
+    const { x, y } = s.player;
+    spawnPickup(s.pickups, x + 2 * CHEST.pickupOffset, y, 'health', room, 1, PICKUP.spawnGrace);
+    spawnPickup(s.pickups, x, y, 'burn', room, 1, PICKUP.spawnGrace);
+
+    updatePickups(s, PICKUP.spawnGrace);
+    updatePickups(s, DT);
+
+    expect(s.player.health).toBe(PLAYER_COMBAT.maxHealth);
+    expect(s.player.burnLevel).toBe(1);
+    expect(s.pickups[0]).toMatchObject({ active: false, collected: false });
+    expect(s.pickups[1]).toMatchObject({ active: false, collected: true });
+    expect(s.rooms[room].dropsCollected).toBe(1);
   });
 
   it('rollAndSpawnDrop spawns a pickup attributed to the active room', () => {
