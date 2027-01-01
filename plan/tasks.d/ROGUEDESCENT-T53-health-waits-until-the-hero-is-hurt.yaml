@@ -1,0 +1,74 @@
+- id: ROGUEDESCENT-T53
+  title: "Health stays on the floor until the hero can use it"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Pickup.ts
+    - src/game/__tests__/encounter.test.ts
+    - e2e/play/player.ts
+  design: |
+    A hero with full health who walks over a health drop uses it up and gets nothing. From now on the drop stays where it lies, and the hero takes it
+    by touch once they have lost health.
+    1. In updatePickups() in src/game/Pickup.ts: after the grace, a pickup of kind 'health' is passed over while player.health is at or above
+       playerMaxHealth(player). Nothing about it changes then: it stays active, `collected` stays false, and no drop is counted.
+       Ask in every step, so that a hero who is hit while standing on it takes it in the next one. Below full health it is taken as today, also when
+       only a part of it fits.
+    2. The same holds for health in the choice of a chest or a champion. At full health it is not taken, so the other power stays too, and
+       the choice stays open until the hero takes one of the two. Bring the comment on updatePickups() up to date.
+    3. The play script walks to the nearest pickup, and would stand on such a drop for the rest of the run. In e2e/play/player.ts, `pickups` in Seen
+       gets the kind, which the page already sends. nextGoal() leaves out health while seen.player.health is at or above
+       PLAYER_COMBAT.maxHealth. The script does not know MAX HP, and does not need to.
+    Leave applyPickup(), the rolls, the rule that drops no health at 90% or more (DROP.healthSuppressAboveFrac) and everything that is drawn as they are.
+    Tests go in src/game/__tests__/encounter.test.ts, in the group about drops. Use spawnPickup() and updatePickups() or update(), and read the
+    numbers from the constants. Run `npm run play` once, and check that the script goes on after a room in which health is left.
+    INVARIANT hurt-hero-heals: a hero below full health takes a health drop by touch, and never gets more than full health.
+    INVARIANT powers-taken-at-full-health: a power is taken by touch at any health, and it still removes the other half of its choice.
+  acceptance:
+    - claim: "A hero with full health walks over a health drop, and it is still there."
+      proof: "unit test: ROGUEDESCENT-T53 health stays while the hero is unhurt"
+    - claim: "A hero who loses health while standing on the drop is healed by it, also when MAX HP has raised what full health is."
+      proof: "unit test: ROGUEDESCENT-T53 health that was left heals later"
+    - claim: "At full health, health in a choice of two is not taken, and both stay on offer."
+      proof: "unit test: ROGUEDESCENT-T53 a choice stays open over health that is not needed"
+    - claim: "The play script does not wait at health that it cannot use."
+      proof: "grep: PLAYER_COMBAT.maxHealth in e2e/play/player.ts"
+    - claim: "invariant:hurt-hero-heals a hurt hero takes health by touch and never gets more than full health."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T53 a hurt hero takes health by touch"
+    - claim: "invariant:powers-taken-at-full-health a power is taken at full health and removes the other half of its choice."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T53 a power is taken at full health"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: two enemies leave health, and they only need one. The other cross stays on the floor, and they can come back for it
+    after the next room. Today it is gone as soon as they touch it, often in the middle of a dodge, with a "+HP" above the hero that healed nothing.
+    The numbers: a health drop gives back 30 of 100 (DROP.healAmount), and a ghoul takes 18 on floor 1. It is the main way to heal, because
+    the next floor does not heal and LIFESTEAL is rare. Drops appear only below 90% health, so the loss comes with the second drop in a room.
+    Found by reading the code, not by playing.
+    Settled by lookup: is it used up at full health today? -> yes; updatePickups() looks only at the distance, and applyPickup() cuts the health off at the
+    maximum (src/game/Pickup.ts).
+    Settled by lookup: is that a ruling? -> no; DROP.healthSuppressAboveFrac exists so that health shows up when the player is hurt. This is the
+    same wish for a drop that lies there already.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ is about it; ROGUEDESCENT-T43 only names the amount.
+    Settled by lookup: does it make the player stronger between runs, or a run less winnable? -> neither. It is the same in every run, and no enemy or roll
+    changes. Inside a run it can only help.
+    Settled by lookup: does a run stay the same for its seed? -> yes; rooms, rolls and kinds do not read what was taken. What the player does then differs.
+    Settled by lookup: can left health fill the 16 places for pickups (POOL.pickups)? -> hardly; by the rates in DROP a floor of about 45 enemies
+    rolls about 11 health drops, and fewer appear. A chest makes room for its two powers anyway (spawnGuaranteedPickup()).
+    Settled by lookup: which existing tests change? -> none; encounter.test.ts only gains tests. The tests that take a pickup through the game at full
+    health take a power (chest.test.ts, descent.test.ts, pickupInfo.test.ts), and the others call applyPickup() themselves.
+    Settled by lookup: does the page already send the kind? -> yes; the debug view in src/main.ts sends x, y and kind for each pickup.
+    Settled by lookup: do the stored pictures change? -> no; they show the first frame of a run, before any drop.
+    Settled by lookup: do goals 1, 2 and 9 to 14 have work left? -> in goal 2 pull request 315 (ROGUEDESCENT-T52) is open, and nothing else was found.
+    ROGUEDESCENT-T27, T28, T29, T30, T32, W1-T20509 and T34 built goals 9 to 14.
+    Settled by lookup: does open work touch these files? -> no. ROGUEDESCENT-T54 shares no file with this task, so both can be built at the same time.
+    Why it is one task (Rule 19): without its own line, the play script would stop at the first drop that the new rule leaves. The risk is high for
+    this span only.
