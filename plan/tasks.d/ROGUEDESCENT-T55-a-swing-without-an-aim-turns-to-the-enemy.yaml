@@ -1,0 +1,86 @@
+- id: ROGUEDESCENT-T55
+  title: "A swing without an aim turns to the enemy within reach"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Combat.ts
+    - src/game/GameState.ts
+    - src/game/Player.ts
+    - src/game/__tests__/aim-facing.test.ts
+    - src/game/__tests__/combat.test.ts
+    - src/rendering/figureMotion.ts
+    - src/rendering/EntityRenderer.ts
+    - src/rendering/__tests__/figureMotion.test.ts
+  design: |
+    Without an aim the sword goes where the hero last walked. Someone who steps away from an enemy and taps MELEE swings at empty floor.
+    From now on such a swing turns to the nearest enemy within reach, but only when it would otherwise hit nobody.
+    A. The swing, in src/game/Combat.ts.
+    1. Export `swingDirection(state, intent, out): Vec2`. It starts with aimDirection() and keeps that result when the player aims (intent.aimX or aimY is
+       not 0), when riposteReady(player) is true, because that swing hits all around, or when an active enemy is already inside the swing. Otherwise
+       it takes the active enemy within reach that is nearest by distance minus its radius, and writes the unit vector to it. With nobody in
+       reach the result stays. Skip an enemy that stands exactly on the hero. Allocate nothing, and roll no dice.
+    2. Reach and arc must be the ones of the real swing, with MELEE level III. Move those two sums out of meleeAttack() into one helper that both use.
+    3. In update() in src/game/GameState.ts the sword block calls swingDirection() in place of aimDirection(). The bow keeps aimDirection().
+    4. PlayerState gets `swingX` and `swingY`, both 0 in createPlayer(). meleeAttack() stores its direction there. Do not touch facingX and facingY: the dash
+       and the bow still follow the last step.
+    B. The picture.
+    5. In src/rendering/figureMotion.ts export `heroFacing(player, intent, out): Vec2`: without an aim and while meleeCdTimer is above 0 it is the stored swing direction, and
+       else aimDirection(). In sync() in src/rendering/EntityRenderer.ts write `const aim = heroFacing(p, intent, this.aim);`. The figure, the arm and the arc on
+       the floor all use that, so the picture shows where the sword went.
+    Bring the comments on aimDirection() and at the top of aim-facing.test.ts up to date. The swing tests go in aim-facing.test.ts, through update(). In
+    combat.test.ts, "misses an enemy behind the aim direction (outside the arc)" swings without an aim. Give it an aim to +x (aimX 1, aimY 1 on the screen)
+    and keep what it expects.
+    Try it by hand in touch emulation at 390 by 844 and with the keys alone: circle around a ghoul, back away from it, and tap MELEE or J.
+    INVARIANT aimed-swing-kept: a swing with an aim goes exactly where the player aims, also when it hits nobody.
+    INVARIANT step-comes-first: without an aim, an enemy in the direction of the last step is hit, and one behind the hero is not.
+    INVARIANT dash-and-bow-kept: after such a swing the dash and the bow still follow the last step.
+  acceptance:
+    - claim: "A hero who walks away from an enemy within reach and swings without an aim hits it."
+      proof: "unit test: ROGUEDESCENT-T55 a swing without an aim turns to the enemy behind"
+    - claim: "With several enemies in reach and none in front, the swing goes to the nearest one, and to nobody who is out of reach."
+      proof: "unit test: ROGUEDESCENT-T55 the swing turns to the nearest enemy in reach"
+    - claim: "While the sword swings without an aim, the hero is turned to where the sword went, and after that to the last step again."
+      proof: "unit test: ROGUEDESCENT-T55 the hero looks where the sword goes"
+    - claim: "The running game draws the hero and the arc that way."
+      proof: "grep: heroFacing(p, intent, this.aim) in src/rendering/EntityRenderer.ts"
+    - claim: "invariant:aimed-swing-kept a swing with an aim is never turned."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T55 a swing with an aim stays where the player aims"
+    - claim: "invariant:step-comes-first an enemy in front is hit and the one behind is not."
+      kind: guard
+      proof: "unit test: with aim idle, moving sets facing and melee fires along the move direction"
+    - claim: "invariant:dash-and-bow-kept the dash and the bow follow the last step, also right after a swing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T55 the dash and the bow still follow the last step"
+  rationale: |
+    Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on a phone they circle around a ghoul, tap MELEE, and the hero turns and hits it. Today the sword goes the way they walk, so
+    the enemy beside or behind them is missed, and they must first walk into it to hit it. With a mouse this never happens.
+    The numbers: the sword covers 120 of 360 degrees (MELEE.halfArc), so two of three walking directions miss an enemy that stands within reach. On a phone the
+    right thumb has the aim ring and both buttons. 0.5 seconds after it leaves the ring (AIM.firePersistMs) the aim is gone, and from then
+    on every swing follows the steps. With the keys alone there is never an aim.
+    Found by reading the code, not by playing.
+    Settled by lookup: does anything turn the swing today? -> no; aimDirection() in src/game/Combat.ts falls back to the last step, and meleeAttack() hits only
+    inside the arc around it.
+    Settled by lookup: is "the sword follows the step" a ruling? -> it is what aim-facing.test.ts pins, for an enemy in front and one behind. Both stay true here:
+    only a swing that would hit nobody turns. ROGUEDESCENT-T26 settled who has the aim, and not where a swing without one goes.
+    Settled by lookup: is this already filed? -> no task in plan/tasks.d/ is about it.
+    Settled by lookup: why not the bow too? -> on a phone the bow only fires from the ring, which is an aim. The dash must go where the player steps.
+    Settled by lookup: does it make the player stronger, or a run less winnable? -> neither. Damage, reach and cooldown stay, and a mouse can already do it. It
+    only turns a miss into a hit, and it is the same in every run.
+    Settled by lookup: does a run stay the same for its seed? -> yes; the turn is worked out from positions, and no random stream is read.
+    Settled by lookup: which existing tests change? -> one, in combat.test.ts, as named in the design. The other tests that swing without an aim have
+    their enemy in front, and the simulated fights in heat.test.ts and boss-order.test.ts aim.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show the first frame, and e2e/play/ aims whenever it swings.
+    Settled by lookup: does open work touch these files? -> pull request 319 (ROGUEDESCENT-T54) changes the condition of the sword block in GameState.ts and adds
+    tests to combat.test.ts. This task changes the direction inside that block. Neither needs the other. ROGUEDESCENT-T56 shares no file with this task.
+    Settled by lookup: does goal 1 have work left? -> none found; ROGUEDESCENT-T1, T10 and T24 built it.
+    Why it is one task (Rule 19): a swing that turns while the picture shows it going elsewhere would mislead. The risk is high for this span only.
