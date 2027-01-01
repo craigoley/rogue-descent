@@ -328,11 +328,9 @@ export function applyPickup(player: PlayerState, kind: PickupKind): void {
   }
 }
 
-/** Collect any pickup the player is touching; apply its effect. A pickup with a
- *  PRESENTATION GRACE still counting down is VISIBLE but NOT collectable — the grace
- *  ticks here and collection is skipped until it expires (so a GOLDEN-CHEST 1-of-2
- *  choice always presents before either pick can be grabbed, even if the player
- *  overlaps one). Floor drops spawn with grace 0 → collectable immediately. */
+/** Collect pickups by touch after their presentation grace. Health stays on the
+ *  floor while the player is at full HP, and both halves of a choice stay on offer
+ *  until one is collected. */
 export function updatePickups(state: GameState, dt: number): void {
   const p = state.player;
   const reach = PICKUP.radius + PLAYER.radius;
@@ -343,6 +341,7 @@ export function updatePickups(state: GameState, dt: number): void {
       pk.spawnGrace = Math.max(0, pk.spawnGrace - dt); // presentation beat: shown, not yet grabbable
       continue;
     }
+    if (pk.kind === 'health' && p.health >= playerMaxHealth(p)) continue;
     const dx = pk.x - p.x;
     const dy = pk.y - p.y;
     if (dx * dx + dy * dy <= r2) {

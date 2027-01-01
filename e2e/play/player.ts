@@ -1,7 +1,8 @@
 import { generateDungeon, type Floor, type Rect } from '../../src/game/Dungeon';
 import type { EnemyPhase } from '../../src/game/Enemy';
 import type { RoomPhase } from '../../src/game/Encounter';
-import { DESCENT, ENEMY_PROJ, ENEMY_TYPES, MELEE, PLAYER, TUNING, type EnemyType } from '../../src/utils/constants';
+import type { PickupKind } from '../../src/game/Pickup';
+import { DESCENT, ENEMY_PROJ, ENEMY_TYPES, MELEE, PLAYER, PLAYER_COMBAT, TUNING, type EnemyType } from '../../src/utils/constants';
 
 // Decides what a player does next, from what the page shows. It knows the walls from the seed, as a person sees them on
 // the screen, and nothing that is still to come. Pure, so it can also play the game's rules without a browser.
@@ -18,7 +19,7 @@ export interface Seen {
   player: Point & { health: number };
   enemies: (Point & { type: EnemyType; phase: EnemyPhase; health: number })[];
   shots: (Point & { vx: number; vy: number })[];
-  pickups: Point[];
+  pickups: (Point & { kind: PickupKind })[];
   chests: Point[];
   rooms: RoomPhase[];
   stairs: Point | null;
@@ -91,7 +92,8 @@ const middle = (tx: number, ty: number): Point => ({ x: tx + 0.5, y: ty + 0.5 })
 function nextGoal(floor: Floor, seen: Seen, lastRoom: number): Point | null {
   const here = seen.player;
   const nearest = (points: Point[]) => points.reduce<Point | null>((best, p) => (!best || distance(p, here) < distance(best, here) ? p : best), null);
-  if (seen.pickups.length > 0) return nearest(seen.pickups);
+  const pickups = seen.pickups.filter((p) => p.kind !== 'health' || here.health < PLAYER_COMBAT.maxHealth);
+  if (pickups.length > 0) return nearest(pickups);
   const reachable = seen.chests.filter((chest) => seen.rooms[roomAt(floor, chest)] === 'cleared');
   if (reachable.length > 0) return nearest(reachable);
   if (seen.stairs) return seen.stairs;
