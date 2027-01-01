@@ -14,6 +14,7 @@
 import './style.css';
 import { createGameState, regenerate, startNewRun, update, type RunConfig } from './game/GameState';
 import { generateDungeon, isConnected } from './game/Dungeon';
+import { dayOf, startDayRun } from './game/DayRun';
 import { playerRoomIndex } from './game/Encounter';
 import { Controls } from './input/Controls';
 import { nextRow, onChoiceKey, onPress } from './input/menuKeys';
@@ -125,6 +126,14 @@ const openChoice = (): Element | null => {
   }
   return null;
 };
+// The dungeon of the day: same seed for everyone, base config (no unlock, lean or Heat), so it
+// skips the lean card and the Heat card. A try at the same dungeon keeps game.seed, so the
+// loop would not rebuild the floor or frame the camera: builtSeed = -1 forces both.
+const beginDay = (): void => {
+  dropPresses(controls.intent);
+  startDayRun(game, dayOf(new Date()));
+  builtSeed = -1;
+};
 const beginRun = (seed: number): void => {
   const start = (lean: string | null, heat: HeatConfig = NO_HEAT): void => {
     // A press and the restart can arrive between the same two frames.
@@ -146,12 +155,17 @@ const beginRun = (seed: number): void => {
   };
   const meta = loadMeta();
   if (shouldOfferLean(meta)) {
-    runStartCard.offer(leanableKinds(new Set(meta.unlocked)), meta.runStart, (lean) => {
-      const m = loadMeta();
-      m.runStart = lean; // persist the choice as next run's default
-      saveMeta(m);
-      afterLean(lean);
-    });
+    runStartCard.offer(
+      leanableKinds(new Set(meta.unlocked)),
+      meta.runStart,
+      (lean) => {
+        const m = loadMeta();
+        m.runStart = lean; // persist the choice as next run's default
+        saveMeta(m);
+        afterLean(lean);
+      },
+      () => beginDay(),
+    );
   } else {
     afterLean(null);
   }
@@ -159,7 +173,7 @@ const beginRun = (seed: number): void => {
 
 // Run-over overlay: one-tap/-click/-key RESTART starts a FRESH run — via beginRun so the
 // lean card is offered again. The loop's seed-change rebuild (below) picks up the floor.
-const summary = new RunSummary(app, () => beginRun(freshRunSeed()));
+const summary = new RunSummary(app, () => beginRun(freshRunSeed()), beginDay);
 
 // Real-play boot: offer the lean before floor 1 (E2E seam boots keep their fixed setup).
 if (!isE2EBoot) beginRun(game.seed);
