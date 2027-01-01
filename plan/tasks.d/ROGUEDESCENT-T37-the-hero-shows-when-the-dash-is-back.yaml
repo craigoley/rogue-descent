@@ -1,0 +1,88 @@
+- id: ROGUEDESCENT-T37
+  title: "The player sees at the hero when the next dash is ready"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Player.ts
+    - src/rendering/DashRing.ts
+    - src/rendering/__tests__/dashRing.test.ts
+    - src/rendering/HUD.ts
+    - src/main.ts
+    - src/style.css
+    - src/utils/constants.ts
+  design: |
+    While the hero has no dash left, a ring on the floor around their feet fills up until the next dash is there. On a touch screen the DASH
+    button is dim for the same time. With a dash in hand there is no ring. No rule of the fight changes.
+    A. The number, in src/game/Player.ts.
+    1. Export `dashRechargeProgress(player)`: 0 to 1, how far the next dash has come back, and 0 while nothing comes back. Take the sum that
+       HUD.ts does for its pips today, and use the new function there in its place. tickDashRecharge() stays as it is.
+    2. Export `dashReadiness(player)`: 1 when dashCharges is at least 1, and dashRechargeProgress(player) otherwise.
+    B. The ring, in a new file src/rendering/DashRing.ts.
+    3. The class DashRing takes the Scene and makes two flat rings once in its constructor: a pale full circle, and a bright one over it that
+       shows the part that has come back. Turn the geometry flat once. Show a part with geometry.setDrawRange() on a ring of fixed segments,
+       so nothing is allocated per frame.
+    4. `sync(state, alpha, dt)`: the ring follows the hero, interpolated by alpha as in EntityRenderer.ts. Below 1 it shows
+       dashReadiness(). When the value reaches 1, the full ring stays bright for a moment and fades out. When the hero is dead, and on a new
+       floor or in a new run, nothing shows, and no such fade starts.
+    5. Colour PALETTE.player, the colour of the dash pips. Put radius, width, height, segments, the two opacities and the fade time in a
+       new block DASH_RING in src/utils/constants.ts, with a comment each. It lies a little above BOSS_VFX.weakArcHeight, so that no mark
+       on the floor hides it, and it is thinner and paler than what warns of a blow. It does not pulse or grow, so Reduce Motion keeps it.
+    6. In src/main.ts create it beside the EntityRenderer, and call `dashRing.sync(game, alpha, dt)` after entities.sync().
+    C. The button.
+    7. HUD.update() sets the class `is-dash-empty` on the container while dashReadiness() is below 1. In src/style.css,
+       `.is-dash-empty .touch-btn-dash` is dim. It can still be pressed.
+    Tests go in src/rendering/__tests__/dashRing.test.ts. three builds a Scene and a Mesh in Node without a page. Spend the dash and let it come
+    back through updatePlayer() or update(), and read the visibility and the draw range of the meshes.
+    Look at it in a browser at 390 by 844 with touch and at 960 by 600: in a fight, beside the boss, and on a floor of every colour
+    (FLOOR_THEMES). Look at the pictures of `npm run play` too.
+    INVARIANT dash-rule-kept: a dash comes back as fast as before, also with FAST DASH, and a press without one does nothing.
+    INVARIANT calm-at-rest: a hero with a dash left has no ring, so the opening screen stays as it is.
+  acceptance:
+    - claim: "Without a dash left, the ring around the hero fills up as the next one comes back."
+      proof: "unit test: ROGUEDESCENT-T37 the ring fills while the dash comes back"
+    - claim: "The ring is full in the moment a dash can be used again, also with FAST DASH, and then it goes."
+      proof: "unit test: ROGUEDESCENT-T37 the full ring means a dash is there"
+    - claim: "A hero with EXTRA DASH gets the ring only when the last dash is spent."
+      proof: "unit test: ROGUEDESCENT-T37 the ring waits for the last dash"
+    - claim: "The ring is drawn in the running game."
+      proof: "grep: dashRing.sync(game, alpha, dt) in src/main.ts"
+    - claim: "The game marks the time without a dash for the DASH button."
+      proof: "grep: is-dash-empty in src/rendering/HUD.ts"
+    - claim: "The DASH button has a dim look for that time."
+      proof: "grep: .is-dash-empty .touch-btn-dash in src/style.css"
+    - claim: "invariant:dash-rule-kept a dash comes back as fast as before, and a press without one does nothing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T37 the dash comes back as fast as before"
+    - claim: "invariant:calm-at-rest a hero with a dash left, a dead hero and a new floor show no ring."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T37 no ring while a dash is there"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first, and the dash is a way out of
+    each one. Goal 6 (decided) asks for the same: each action has its own sound, sight and moment.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: after a dash, a ring closes around the hero, and when it is closed they can dash again. They need not look away
+    from the fight. On a phone the DASH button is dim while it does nothing.
+    Today only the pips in the top left corner say it, 7 px high and up to 180 px wide, far from the hero. A press without a dash does nothing and
+    says nothing. So a player who sees a blow coming presses DASH, stays where they are, is hit, and cannot tell why.
+    Found by reading the code, not by playing. The look of the ring is to be tuned on the live site.
+    Settled by lookup: how often is there no dash? -> for 1.6 seconds after every dash until EXTRA DASH is found (DASH.baseCharges is 1,
+    TUNING.dashRecharge is 1.6). The boss winds up for 0.9 and rests for 0.8 (ENEMY_TYPES.boss), so its next slam can come in that time.
+    Settled by lookup: does anything at the hero show it today? -> no; src/rendering/EntityRenderer.ts never reads dashCharges, and the button
+    in src/input/Controls.ts always looks the same.
+    Settled by lookup: do earlier goals have work left? -> none found. Goals 1 and 2 were built by ROGUEDESCENT-T1 to T26.
+    Settled by lookup: why no new sound? -> a dash is used every few seconds, and a tone each time it is back would soon annoy.
+    Settled by lookup: does it make the player stronger, or a run less winnable? -> no; no rule changes, and a guard checks the time.
+    Settled by lookup: is this already filed or decided? -> no; no task in plan/tasks.d/ names the charges of the dash.
+    Settled by lookup: which existing tests change? -> none. dash-economy.test.ts checks the rule, which stays, and no test loads HUD.ts.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the first frame and the settings, where the
+    hero has a dash.
+    Settled by lookup: does open work touch these files? -> pull request 283 (ROGUEDESCENT-T35) adds a block to constants.ts, and 274
+    (ROGUEDESCENT-T33) adds lines to constants.ts and to the heat card in style.css. This task needs neither, and it leaves EntityRenderer.ts alone.
+    ROGUEDESCENT-T38 shares only constants.ts with this one.
