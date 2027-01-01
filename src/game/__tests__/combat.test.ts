@@ -160,7 +160,7 @@ describe('Melee', () => {
     spawnEnemy(s.enemies, s.player.x - 1.0, s.player.y); // behind (-x)
     const e = s.enemies.find((x) => x.active)!;
     const hp = e.health;
-    update(s, { ...createIntent(), melee: true }, DT);
+    update(s, { ...createIntent(), melee: true, aimX: 1, aimY: 1 }, DT);
     expect(e.health).toBe(hp); // not in the forward arc
   });
 

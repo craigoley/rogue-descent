@@ -60,6 +60,9 @@ export interface PlayerState {
   meleeWait: number;
   /** Melee swing animation window (for rendering the arc), seconds. */
   meleeAnimTimer: number;
+  /** World direction resolved when the sword fired. */
+  swingX: number;
+  swingY: number;
   riposteSwing: boolean;
   riposteTimer: number;
   /** Ranged fire cooldown, seconds. */
@@ -169,6 +172,8 @@ export function createPlayer(x: number, y: number): PlayerState {
     meleeCdTimer: 0,
     meleeWait: 0,
     meleeAnimTimer: 0,
+    swingX: 0,
+    swingY: 0,
     riposteSwing: false,
     riposteTimer: 0,
     rangedCdTimer: 0,

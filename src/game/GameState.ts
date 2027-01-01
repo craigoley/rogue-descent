@@ -50,7 +50,7 @@ import {
   updateEncounterResolve,
   type RoomEncounter,
 } from './Encounter';
-import { aimDirection, dashStrike, meleeAttack, type HitSource } from './Combat';
+import { aimDirection, dashStrike, meleeAttack, swingDirection, type HitSource } from './Combat';
 import { NO_HEAT, heatStatMults, type HeatConfig } from './Heat';
 import { createRng, type Rng } from '../utils/rng';
 import type { InputIntent } from './Input';
@@ -556,7 +556,7 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
   }
   if (p.meleeCdTimer <= 0 && (p.meleeWait > 0 || intent.meleeHeld)) {
     p.meleeWait = 0;
-    const aim = aimDirection(p, intent, _aim);
+    const aim = swingDirection(state, intent, _aim);
     meleeAttack(state, aim.x, aim.y);
     p.meleeCdTimer = MELEE.cooldown;
     p.meleeAnimTimer = MELEE.active;

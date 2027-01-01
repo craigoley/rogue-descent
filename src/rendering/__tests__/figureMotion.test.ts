@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { FIGURE, type EnemyType } from '../../utils/constants';
-import { advanceGait, attackPose, legSwing, newGait, posesFor, resetGait, type Pose } from '../figureMotion';
+import { createIntent } from '../../game/Input';
+import { createPlayer } from '../../game/Player';
+import { FIGURE, MELEE, type EnemyType } from '../../utils/constants';
+import { advanceGait, attackPose, heroFacing, legSwing, newGait, posesFor, resetGait, type Pose } from '../figureMotion';
 
 const pose = (): Pose => ({ armL: 0, armR: 0, lean: 0 });
 const DT = 1 / 60;
+
+it('ROGUEDESCENT-T55 the hero looks where the sword goes', () => {
+  const player = createPlayer(0, 0);
+  player.swingX = -1;
+  player.meleeCdTimer = MELEE.cooldown;
+  const intent = createIntent();
+  const out = { x: 0, y: 0 };
+
+  expect(heroFacing(player, intent, out)).toEqual({ x: -1, y: 0 });
+  player.meleeCdTimer = DT; // the arm is recovering after the floor arc fades
+  expect(heroFacing(player, intent, out)).toEqual({ x: -1, y: 0 });
+  const aimed = heroFacing(player, { ...intent, aimX: 1, aimY: 1 }, out);
+  expect(aimed.x).toBeCloseTo(1);
+  expect(aimed.y).toBeCloseTo(0);
+  player.meleeCdTimer = 0;
+  expect(heroFacing(player, intent, out)).toEqual({ x: 0, y: 1 });
+});
 
 describe('attackPose', () => {
   const kinds = Object.keys(FIGURE.poses) as EnemyType[];

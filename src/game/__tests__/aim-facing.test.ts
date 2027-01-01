@@ -1,10 +1,7 @@
 /**
- * Twin-stick facing contract (pure layer). Pins BOTH branches so neither can
- * silently break again (the #25 regression made the movement-fallback unreachable
- * by never returning aim to idle):
- *   - AIM ACTIVE: aimDirection follows the aim vector, overriding facing.
- *   - AIM IDLE: aimDirection falls back to player.facing, which tracks the last
- *     MOVEMENT direction — so melee fires where you're moving.
+ * Explicit aim overrides the last step. With aim idle, the sword follows the
+ * last step if it can hit there and can turn to a nearby enemy otherwise.
+ * The dash and the unaimed bow still follow the last step.
  * The input-layer half (aim actually returning to idle on touch) is pinned in
  * src/input/__tests__/controls-aim-idle.test.ts.
  */
@@ -13,7 +10,7 @@ import { createGameState, update, type GameState } from '../GameState';
 import { aimDirection } from '../Combat';
 import { createIntent, isoRotate } from '../Input';
 import { spawnEnemy } from '../Enemy';
-import { SIM_DT, TUNING } from '../../utils/constants';
+import { MELEE, MELEE_LEVELS, RANGED, SIM_DT, TUNING } from '../../utils/constants';
 
 const DT = SIM_DT;
 
@@ -67,10 +64,102 @@ describe('movement -> facing -> melee (the fallback, end-to-end)', () => {
     const frontHp = front.health;
     const backHp = back.health;
 
-    // Melee with aim IDLE: aimDirection -> facing -> the swing goes along movement.
+    // Keep the movement direction because the forward arc already has a target.
     update(s, { ...createIntent(), melee: true }, DT);
 
     expect(front.health).toBe(frontHp - TUNING.meleeDamage); // hit where we moved
     expect(back.health).toBe(backHp); // the one behind is outside the forward arc
+  });
+
+  it('ROGUEDESCENT-T55 a swing without an aim turns to the enemy behind', () => {
+    const s = arena();
+    const p = s.player;
+    spawnEnemy(s.enemies, p.x - 1, p.y);
+    const enemy = s.enemies.find((e) => e.active)!;
+    const hp = enemy.health;
+    const startX = p.x;
+
+    update(s, { ...createIntent(), moveX: 1, moveY: 1 }, DT);
+    expect(p.x).toBeGreaterThan(startX);
+    update(s, { ...createIntent(), melee: true }, DT);
+
+    expect(enemy.health).toBe(hp - TUNING.meleeDamage);
+    expect(p.swingX).toBeCloseTo(-1);
+    expect(p.swingY).toBeCloseTo(0);
+  });
+
+  it('ROGUEDESCENT-T55 the swing turns to the nearest enemy in reach', () => {
+    const s = arena();
+    const p = s.player;
+    p.meleeLevel = 3;
+    update(s, { ...createIntent(), moveX: 1, moveY: 1 }, DT);
+    // The bruiser's centre is farther away, but its edge is closer and just
+    // inside tier III reach. The last chaser is beyond reach along that swing.
+    spawnEnemy(s.enemies, p.x - 2.3, p.y);
+    spawnEnemy(s.enemies, p.x, p.y + 2.4, 1, 'bruiser');
+    spawnEnemy(s.enemies, p.x, p.y + 2.7);
+    const [chaser, bruiser, outOfReach] = s.enemies.filter((e) => e.active);
+    const health = [chaser.health, bruiser.health, outOfReach.health];
+
+    update(s, { ...createIntent(), melee: true }, DT);
+
+    expect(p.swingX).toBeCloseTo(0);
+    expect(p.swingY).toBeCloseTo(1);
+    expect(chaser.health).toBe(health[0]);
+    expect(bruiser.health).toBe(health[1] - TUNING.meleeDamage * MELEE_LEVELS.damageMult[3]);
+    expect(outOfReach.health).toBe(health[2]);
+  });
+
+  it('keeps a target in the wider tier III arc ahead of a nearer enemy behind', () => {
+    const s = arena();
+    const p = s.player;
+    p.meleeLevel = 3;
+    update(s, { ...createIntent(), moveX: 1, moveY: 1 }, DT);
+    const angle = MELEE.halfArc * (1 + MELEE_LEVELS.arcMult[3]) / 2;
+    spawnEnemy(s.enemies, p.x - 1, p.y);
+    spawnEnemy(s.enemies, p.x + 2 * Math.cos(angle), p.y + 2 * Math.sin(angle), 1, 'bruiser');
+    const [back, front] = s.enemies.filter((e) => e.active);
+    const backHp = back.health;
+    const frontHp = front.health;
+
+    update(s, { ...createIntent(), melee: true }, DT);
+
+    expect(p.swingX).toBeCloseTo(1);
+    expect(p.swingY).toBeCloseTo(0);
+    expect(back.health).toBe(backHp);
+    expect(front.health).toBe(frontHp - TUNING.meleeDamage * MELEE_LEVELS.damageMult[3]);
+  });
+
+  it('ROGUEDESCENT-T55 a swing with an aim stays where the player aims', () => {
+    const s = arena();
+    const p = s.player;
+    spawnEnemy(s.enemies, p.x - 1, p.y);
+    const enemy = s.enemies.find((e) => e.active)!;
+    const hp = enemy.health;
+
+    update(s, { ...createIntent(), melee: true, aimX: 1, aimY: 1 }, DT);
+
+    expect(p.swingX).toBeCloseTo(1);
+    expect(p.swingY).toBeCloseTo(0);
+    expect(enemy.health).toBe(hp);
+  });
+
+  it('ROGUEDESCENT-T55 the dash and the bow still follow the last step', () => {
+    const s = arena();
+    const p = s.player;
+    update(s, { ...createIntent(), moveX: 1, moveY: 1 }, DT);
+    spawnEnemy(s.enemies, p.x - 1, p.y);
+    update(s, { ...createIntent(), melee: true }, DT);
+    expect(p.swingX).toBeCloseTo(-1);
+
+    while (s.hitstopTimer > 0) update(s, createIntent(), DT);
+    update(s, { ...createIntent(), dash: true, ranged: true }, DT);
+
+    expect(p.meleeCdTimer).toBeGreaterThan(0);
+    expect(p.dashDirX).toBeCloseTo(1);
+    expect(p.dashDirY).toBeCloseTo(0);
+    const shot = s.projectiles.find((projectile) => projectile.active)!;
+    expect(shot.vx).toBeCloseTo(RANGED.speed);
+    expect(shot.vy).toBeCloseTo(0);
   });
 });
