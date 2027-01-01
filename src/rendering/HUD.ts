@@ -35,6 +35,7 @@ import { themeForDepth } from './floorTheme';
 import { nearestLiveEnemyInRoom } from './softlock';
 import { playerRoomIndex } from '../game/Encounter';
 import { depthFadeAction, shouldFadeTitle } from './depthFade';
+import { edgeGlow } from './edgeGlow';
 import type { FrameStats } from '../utils/perfMeter';
 import {
   CSS_PALETTE,
@@ -47,7 +48,6 @@ import {
   SOFTLOCK_DETECT,
   TUNING,
   TUNING_RANGES,
-  VIGNETTE,
 } from '../utils/constants';
 
 /** One word when a room is not a plain fight. An ambush says it when it springs. */
@@ -103,8 +103,7 @@ export class HUD {
   /** Rising-edge latch: fire/banner once per stall, clear on recovery. */
   private softlockFired = false;
   private readonly healthFill: HTMLDivElement;
-  /** Full-screen damage vignette (juice): red edge-glow, opacity driven each frame
-   *  from player.hitFlashTimer — the "I got hit" signal. Render-only. */
+  /** Red screen edge that shows low health and flashes on a hit. */
   private readonly damageVignette: HTMLDivElement;
   /** Floor-transition cover (juice): a full-screen dark overlay that COVERS the floor
    *  swap. The sim swaps the floor atomically (seed change); we slam this to full the
@@ -117,9 +116,7 @@ export class HUD {
   /** Wall-clock ms the current transition started (cosmetic, like the idle pulses);
    *  -1 = no transition in progress. */
   private transitionStart = -1;
-  /** Accessibility reduce-motion (set by main.ts from Settings). When on, the vignette
-   *  uses the softened peak (VIGNETTE.reducedOpacity) — it stays present as combat info,
-   *  while camera shake (handled in main.ts) goes to 0. Render-side only. */
+  /** Reduce Motion softens the hit flash and keeps the steady low-health glow. */
   private reduceMotion = false;
   // Boss HP bar (Phase 8): top-centre, shown only while a boss lives.
   private readonly bossWrap: HTMLDivElement;
@@ -176,9 +173,7 @@ export class HUD {
     container.style.setProperty('--dash-empty-opacity', String(HUD_UI.dashEmptyOpacity));
     this.minimap = new Minimap(container);
 
-    // Full-screen damage vignette — a red edge-glow over the canvas (below the
-    // interactive HUD; pointer-events:none so it never blocks). Opacity is driven
-    // each frame from player.hitFlashTimer in update(); 0 (invisible) at rest.
+    // The vignette shares an overlay for low health and hits. CSS lets input pass through.
     this.damageVignette = document.createElement('div');
     this.damageVignette.className = 'hud-damage-vignette';
     container.appendChild(this.damageVignette);
@@ -552,9 +547,7 @@ export class HUD {
     this.softlockBannerEl.classList.add('is-visible');
   }
 
-  /** Accessibility reduce-motion toggle (driven by main.ts from Settings). Softens the
-   *  damage vignette to VIGNETTE.reducedOpacity (kept, as combat info) — shake zeroing is
-   *  handled separately in main.ts's render loop. */
+  /** Apply the Reduce Motion setting to the hit flash and HUD transitions. */
   setReduceMotion(on: boolean): void {
     this.reduceMotion = on;
     // The right-side cluster (minimap + gear/panel) rises on room-entry via a CSS
@@ -624,12 +617,7 @@ export class HUD {
   ): void {
     const p = state.player;
 
-    // Damage vignette (juice): pulse the red edge-glow from the SAME timer the
-    // cube-flash uses (player.hitFlashTimer, set by the sim on damage), so they
-    // fade in lockstep. Ratio 1 at the instant of a hit -> 0 when the timer expires.
-    const vignettePeak = this.reduceMotion ? VIGNETTE.reducedOpacity : VIGNETTE.peakOpacity;
-    const dmg = p.hitFlashTimer > 0 ? (p.hitFlashTimer / PLAYER_COMBAT.hitFlash) * vignettePeak : 0;
-    this.damageVignette.style.opacity = dmg.toFixed(3);
+    this.damageVignette.style.opacity = edgeGlow(p, this.reduceMotion).toFixed(3);
 
     this.updateFloorTransition(state.seed);
 

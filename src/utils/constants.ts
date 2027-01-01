@@ -528,17 +528,18 @@ export const PLAYER_COMBAT = {
   dodgeTutorialDuration: 3.5,
 } as const;
 
-/** Full-screen damage VIGNETTE (Phase: juice). A red edge-glow that pulses when the
- *  player takes damage — the genre-standard "I got hit" signal, stronger than the
- *  small centred cube-flash on the iso view. RENDER-ONLY: the HUD drives the overlay
- *  opacity from player.hitFlashTimer (already set by the sim on damage), so it pulses
- *  + fades in lockstep with the cube flash — NO new sim state / second duration. */
+/** Red screen edge for low health, with a brief flash on top when the player takes damage. */
 export const VIGNETTE = {
-  /** Opacity at the instant of a hit (fades to 0 with hitFlashTimer). By-feel. */
+  /** Added opacity at the instant of a hit. Fades with hitFlashTimer. */
   peakOpacity: 0.35,
-  /** Reduce-motion peak: the vignette is INFORMATION ("you got hit"), not motion, so
-   *  accessibility softens it but KEEPS it (vs camera shake, which goes to 0). By-feel. */
+  /** Added opacity at the instant of a hit with Reduce Motion on. */
   reducedOpacity: 0.15,
+  /** Health fraction below which the steady glow starts. */
+  lowFrom: 0.4,
+  /** Health fraction at or below which the steady glow is strongest. */
+  lowFull: 0.2,
+  /** Maximum opacity of the steady glow, including with Reduce Motion on. */
+  lowOpacity: 0.45,
 } as const;
 
 /** Dynamic HUD feedback (render/UI). */
