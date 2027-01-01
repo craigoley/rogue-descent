@@ -1,0 +1,73 @@
+- id: ROGUEDESCENT-T50
+  title: "The map shows which rooms hold a chest or the altar"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/rendering/Minimap.ts
+    - src/rendering/__tests__/minimap.test.ts
+    - src/utils/constants.ts
+  design: |
+    From the first moment on a floor, the map in the corner marks each chest that is still shut, and the altar as long as it can still trade. The player can then
+    choose which side rooms to clear before the boss. Nothing in src/game/ changes.
+    1. In src/utils/constants.ts, MINIMAP gets the sizes and colours of the marks, each with a comment: a chest in the gold of PALETTE.chest, the altar in the pink
+       of PALETTE.altarGlow, and a dark edge that keeps both clear on every room tint. Start with about 5 px across.
+    2. In src/rendering/Minimap.ts add a private method drawMarks(). draw() calls it after the tints of the rooms and before the dot of the hero, written as
+       `this.drawMarks(state)`, because a proof looks for it. It draws the marks at their own place in the room: a filled square for each chest
+       that is active and not opened, and a ring for the altar while altar.roomIndex is 0 or more and altar.got is null. Inside the turned drawing the square stands on its corner. Square, ring and dot differ in shape and not only in colour.
+    Read the live state each frame and not the cached layer: a new try at the dungeon of the day keeps the seed, so that layer is not drawn again.
+    Allocate nothing per frame. The map keeps its size and place.
+    A chest that turns out to be a mimic looks like any other on the map, because the game decides it only when the chest opens.
+    Tests go in the new src/rendering/__tests__/minimap.test.ts. Use the real Minimap with a small stand-in for document, window and the 2D context that
+    records colour, shape and place of what is drawn. Open a chest and use up the altar through update(), and do not set the fields by hand.
+    altar.test.ts shows how to get a floor with an altar.
+    Look at it in a browser at 390 by 844 and at 1280 by 720, on floor 1 and on a floor with an altar. The marks must be readable and must not hide the dot of the
+    hero. Look at the pictures of `npm run play` too.
+    INVARIANT map-rooms-kept: the map shows cleared rooms, the active room, the boss room and the stairs as before.
+    INVARIANT hero-on-top: the dot of the hero is drawn last, over every mark.
+  acceptance:
+    - claim: "On arrival the map marks every shut chest of the floor at its place, and a chest loses its mark when it opens, as loot or as a mimic."
+      proof: "unit test: ROGUEDESCENT-T50 the map marks each shut chest"
+    - claim: "The map marks the altar with another shape until it has traded."
+      proof: "unit test: ROGUEDESCENT-T50 the map marks the altar until it has traded"
+    - claim: "A new try at the same dungeon shows the marks of its chests again."
+      proof: "unit test: ROGUEDESCENT-T50 a new try at the same seed marks its chests again"
+    - claim: "The map of the running game draws the marks each time it is drawn."
+      proof: "grep: this.drawMarks(state) in src/rendering/Minimap.ts"
+    - claim: "A floor without an altar shows no altar on the map."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T50 no altar means no altar mark"
+    - claim: "invariant:map-rooms-kept cleared rooms, the active room, the boss room and the stairs keep their colours on the map."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T50 the rooms on the map keep their colours"
+    - claim: "invariant:hero-on-top the dot of the hero is drawn last."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T50 the hero stays on top of the map"
+  rationale: |
+    Roadmap goal 4 (decided): every run takes another shape.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on a new floor they look at the map and see a gold mark two rooms to the left and the boss to the right. They decide: fight
+    there first for the choice of two powers, or go straight to the boss with the health they have. Today every side room looks alike on the map.
+    A floor has about ten rooms and only one or two hold a chest, so finding one is luck, and the way through a floor is no decision.
+    src/game/Chest.ts says that chests make side rooms worth a detour, but the player cannot know which detour.
+    The altar has the same gap. Reaching floor 5 opens it, it stands in one side room per floor, and a player can play on for floors without seeing it.
+    Found by reading the code, not by playing. The size of the marks is to be tuned on the live site.
+    Settled by lookup: does the map show chests today? -> no; draw() in src/rendering/Minimap.ts tints cleared, active, boss and stairs rooms and draws the hero.
+    Settled by lookup: may the map tell what the player has not seen yet? -> yes; it already shows all rooms and the boss room from the start of a floor, and
+    the comment there calls that the destination and not a spoiler. The kind of a fight and a mimic stay unknown.
+    Settled by lookup: does it make the player stronger between runs? -> no; it needs no unlock and is the same on every run. What a chest holds stays as it is.
+    Settled by lookup: does it change a fight, or make a run less winnable? -> no; src/game/ is not touched, and the same seed gives the same run.
+    Settled by lookup: why not name the other special rooms too? -> ambush, nest and crossfire are a surprise when the doors shut, and that stays.
+    Settled by lookup: is this already filed or decided? -> no. ROGUEDESCENT-T32 built the altar without a word about the map, and ROGUEDESCENT-T45 marks enemies at the edge
+    of the picture.
+    Settled by lookup: do earlier goals have work left? -> goal 3 has ROGUEDESCENT-T49, which shares no file with this task.
+    Settled by lookup: which existing tests change? -> none; no test loads Minimap.ts, and no test reads the constants of MINIMAP.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts covers the map with a mask, and the map keeps its size and place.
+    Settled by lookup: does open work touch these files? -> no; pull request 308 (ROGUEDESCENT-T48) changes powerText.ts and pickupInfo.test.ts.
+    Why it is one task (Rule 19): the marks and the sizes and colours they read must land together. The risk is high for this span only.

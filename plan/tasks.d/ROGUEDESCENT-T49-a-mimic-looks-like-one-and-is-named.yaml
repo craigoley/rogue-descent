@@ -1,0 +1,101 @@
+- id: ROGUEDESCENT-T49
+  title: "A mimic looks like a chest with teeth and is called by its name"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Enemy.ts
+    - src/game/Chest.ts
+    - src/game/Combat.ts
+    - src/game/__tests__/chest-mimic.test.ts
+    - src/rendering/foeText.ts
+    - src/rendering/roomCall.ts
+    - src/rendering/HUD.ts
+    - src/rendering/figures.ts
+    - src/rendering/EntityRenderer.ts
+    - src/rendering/__tests__/roomCall.test.ts
+    - src/rendering/__tests__/runSummary.test.ts
+  design: |
+    About one chest in five is a mimic: the doors shut and a strong enemy steps out. Today that enemy is drawn as an ordinary ghoul. From now on it is a
+    chest with teeth, the word MIMIC stands on the screen, and the end screen names it. No rule of the fight changes.
+    A. The game knows it.
+    1. Enemy in src/game/Enemy.ts gets `mimic: boolean`, false in createEnemyPool() and reset to false in spawnEnemy(), as `champion` is. openChest() in
+       src/game/Chest.ts sets it where it raises the health. Its type stays 'chaser', so behaviour, sounds and the Heat rules stay as they are.
+    2. HitSource in src/game/Combat.ts gets 'mimic'. In updateChaser() a mimic names itself so when its blow lands.
+    B. The words.
+    3. deathText() in src/rendering/foeText.ts gets the case 'mimic': "Killed by a mimic", with the tip "Some chests bite. Open them with health to spare."
+    4. Move ROOM_CALL, WAVE_CALL and the rule of updateRoomCall() out of src/rendering/HUD.ts into a new file src/rendering/roomCall.ts. It has a class RoomCall
+       that touches no page. `next(state: GameState): string` returns the word to call in this frame, or '', and remembers the last room,
+       the last wave and whether a mimic fought. When a mimic starts to fight (a chest in the active room has mimicFighting and none had it in the
+       frame before), the word is 'MIMIC' and never the word of the room's kind. Ask for the chest and not for a change of room: when the hero
+       stands on the chest as the last enemy falls, the room opens and shuts in one step, and the HUD sees no change. Allocate nothing per frame.
+       HUD.ts keeps the element and the time (roomCallMs), and asks `this.roomCall.next(state)`, written like that, because a proof looks for it.
+    C. The look.
+    5. In src/rendering/figures.ts add 'mimic' to FigureKind and a builder. It is the chest of EntityRenderer.ts come alive: a gold box with dark bands,
+       a lid that stands open at the front, a row of bone teeth above and below, a red tongue, two hot eyes under the lid, two clawed
+       arms and two short legs. Use PALETTE.chest, PALETTE.chestMetal and FIGURE_COLORS. It is about as large as a ghoul, because its collision circle stays
+       that of a ghoul.
+    6. EntityRenderer.ts makes one such figure, `mimicFig`, with PALETTE.chest as its hue. One is enough: a mimic fights alone in the one active room.
+       In syncEnemies() a slot with a mimic shows this.mimicFig and hides the figures of every kind in that slot. Without a mimic it is hidden.
+       Choose the figure with `const fig = e.mimic ? this.mimicFig : this.enemyFigs[e.type][i];` on one line, because a proof looks for it.
+       It uses the walk, the poses, the state colours, the scale-in and the death pop of the ghoul. The chest that shakes first stays as it is.
+    Tests: the game part goes in chest-mimic.test.ts with its armedChest(). Let the mimic land a real blow through update(), and do not set the field by
+    hand. The calls go in the new src/rendering/__tests__/roomCall.test.ts, and the words of the end screen in runSummary.test.ts.
+    Look at a mimic in a browser at 390 by 844 and at 1280 by 720, at rest, in its wind-up, hit and burning. Set CHEST.mimicChance to 1 in a local build
+    for the look, and do not commit that change. Look at the pictures of `npm run play` too.
+    INVARIANT mimic-strength-kept: a mimic has the health, the damage and the first still moment of before.
+    INVARIANT mimic-room-kept: the room shuts when a mimic steps out, and its fall opens the doors and leaves the two picks.
+    INVARIANT calls-kept: a nest, a crossfire and a champion room are called when they shut, and an ambush when its wave comes.
+  acceptance:
+    - claim: "A hero who is hit by the enemy from a chest was hit by a mimic, and the next enemy in the same slot is no mimic."
+      proof: "unit test: ROGUEDESCENT-T49 the blow of a mimic carries its name"
+    - claim: "After a run that a mimic ended, the end screen names the mimic and gives a tip of its own."
+      proof: "unit test: ROGUEDESCENT-T49 the end screen names the mimic"
+    - claim: "MIMIC is called once when one steps out, whatever the kind of the room, and also when the chest opens in the step that clears the room."
+      proof: "unit test: ROGUEDESCENT-T49 a mimic is called by its name"
+    - claim: "The running game asks for these calls."
+      proof: "grep: this.roomCall.next(state) in src/rendering/HUD.ts"
+    - claim: "The running game draws a mimic with a figure of its own."
+      proof: "grep: e.mimic ? this.mimicFig : this.enemyFigs in src/rendering/EntityRenderer.ts"
+    - claim: "invariant:mimic-strength-kept a mimic is as strong as before and stands still first for as long as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T49 a mimic is as strong as before"
+    - claim: "invariant:mimic-room-kept the fall of a mimic opens the doors and leaves the two picks."
+      kind: guard
+      proof: "unit test: a mimic-locked room re-clears on the mimic death AND pops the chest loot"
+    - claim: "invariant:calls-kept the other special rooms and the wave of an ambush are called as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T49 the other rooms keep their calls"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. A player who dies can say what killed them.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: a chest shakes, grows teeth and walks, and MIMIC stands on the screen. They know at once that this is a hard enemy and
+    that the chest was a trap. After a death the screen says "Killed by a mimic". It is also a small surprise that is fun to meet.
+    Today a ghoul like any other stands where the chest was, yet it has 2.5 times the health and hits 1.25 times as hard (CHEST). On floor 3 that is about
+    136 health and not 54. Nothing says so: no ring as under a champion, no word and no size. The end screen then says "Killed by a ghoul".
+    Worse, the game can say a wrong word. When the chest stood in a nest, a crossfire or a champion room, the screen calls NEST, CROSSFIRE or
+    CHAMPION again. updateRoomCall() in src/rendering/HUD.ts means to keep quiet then, but its test (wavesCome is 0) only holds back an ambush room.
+    A chest is a mimic in 22 of 100 cases and a floor has one or two, so a player who opens them all meets one about every third floor.
+    Found by reading the code, not by playing. The figure is to be tuned on the live site.
+    Settled by lookup: is the plain look a ruling? -> no; chest-mimic.test.ts pins the type 'chaser', the lock and the loot, and this task keeps all of them.
+    Settled by lookup: can a chest stand in a special room? -> yes; dealRoomKinds() leaves out only the first room and the boss room, and pickChestRooms() the same.
+    Settled by lookup: can two mimics fight at once? -> no; a chest opens only in a cleared room, and then no other room is active.
+    Settled by lookup: is the tip true? -> yes; a chest opens only after the room is cleared, so the hero can first fetch health, and nothing shows a mimic
+    from the outside.
+    Settled by lookup: does it change a fight, or make a run less winnable? -> no; only a name is stored. The same seed gives the same run.
+    Settled by lookup: is this already filed or decided? -> no. ROGUEDESCENT-T27 named the kinds of enemy and did not speak of mimics. W1-T20509 says a mimic
+    counts as its kind for Short Fuse, which stays.
+    Settled by lookup: do earlier goals have work left? -> none found in goals 1 and 2; ROGUEDESCENT-T1 to T26 cover them in plan/tasks.d/.
+    Settled by lookup: which existing tests change? -> none has to. chest-mimic.test.ts and runSummary.test.ts only gain tests. No unit test loads HUD.ts or
+    EntityRenderer.ts. altar.test.ts compares the enemies of two runs, and both get the new field.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures stop in the first frame, and e2e/play/player.ts reads the type, which
+    stays.
+    Settled by lookup: does open work touch these files? -> no; pull request 308 (ROGUEDESCENT-T48) changes powerText.ts and pickupInfo.test.ts. ROGUEDESCENT-T50 shares
+    no file with this task.
+    Why it is one task (Rule 19): the mark on the enemy is only of use to the name, the call and the figure that read it. The risk is high for this span only.
