@@ -6,8 +6,8 @@
  * The floor layout is static per floor, so the schematic (corridors + rooms) is
  * drawn ONCE into an offscreen canvas on floor-change (detected by a seed change
  * — covers ?debug G-regenerate and, later, descent). Per frame the visible
- * canvas just blits that cached layer and stamps the current-room highlight +
- * the player dot — no per-frame layout work or allocation.
+ * canvas blits that cached layer, then draws room tints, live marks and the
+ * player dot — no per-frame layout work or allocation.
  *
  * The footprint is read from the live `room.solid` (always the actual floor);
  * the room RECTS (for the brighter room fills + current-room highlight) come from
@@ -109,7 +109,7 @@ export class Minimap {
     this.builtSeed = state.seed;
   }
 
-  /** Per-frame: blit the cached floor, highlight the current room, stamp the dot. */
+  /** Per-frame: blit the cached floor, then draw room tints, marks and the dot. */
   private draw(state: GameState, alpha: number): void {
     const ctx = this.ctx;
     const s = this.scale;
@@ -159,12 +159,43 @@ export class Minimap {
       ctx.fillRect(this.originX + r.x * s, this.originY + r.y * s, r.w * s, r.h * s);
     }
 
+    this.drawMarks(state);
+
     // Player dot.
     ctx.fillStyle = MINIMAP.colors.player;
     ctx.beginPath();
     ctx.arc(this.originX + tx * s, this.originY + ty * s, MINIMAP.dotRadius, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  private drawMarks(state: GameState): void {
+    const ctx = this.ctx;
+    const worldScale = this.scale / this.tileSize;
+    const size = MINIMAP.chestMarkSize;
+    ctx.fillStyle = MINIMAP.colors.chestMark;
+    ctx.strokeStyle = MINIMAP.colors.markEdge;
+    ctx.lineWidth = MINIMAP.markEdgeWidth;
+    for (let i = 0; i < state.chests.length; i++) {
+      const chest = state.chests[i];
+      if (!chest.active || chest.opened) continue;
+      const x = this.originX + chest.x * worldScale - size / 2;
+      const y = this.originY + chest.y * worldScale - size / 2;
+      ctx.fillRect(x, y, size, size);
+      ctx.strokeRect(x, y, size, size);
+    }
+
+    const altar = state.altar;
+    if (altar.roomIndex < 0 || altar.got !== null) return;
+    const x = this.originX + altar.x * worldScale;
+    const y = this.originY + altar.y * worldScale;
+    ctx.beginPath();
+    ctx.arc(x, y, MINIMAP.altarMarkRadius, 0, Math.PI * 2);
+    ctx.lineWidth = MINIMAP.altarMarkWidth + 2 * MINIMAP.markEdgeWidth;
+    ctx.stroke();
+    ctx.strokeStyle = MINIMAP.colors.altarMark;
+    ctx.lineWidth = MINIMAP.altarMarkWidth;
+    ctx.stroke();
   }
 
   /** Turn the drawing like the camera's view, so up on the map is up on the screen. */

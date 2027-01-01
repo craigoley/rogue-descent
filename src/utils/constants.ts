@@ -2000,6 +2000,14 @@ export const MINIMAP = {
   padding: 6,
   /** Player marker radius, CSS px. */
   dotRadius: 3,
+  /** Chest square side before turning the map, CSS px. */
+  chestMarkSize: 3.5,
+  /** Altar ring radius, CSS px. */
+  altarMarkRadius: 2,
+  /** Pink stroke of the altar ring, CSS px. */
+  altarMarkWidth: 1.25,
+  /** Dark edge around each mark, CSS px. */
+  markEdgeWidth: 0.75,
   colors: {
     bg: 'rgba(10, 10, 18, 0.55)',
     border: 'rgba(51, 255, 204, 0.3)',
@@ -2020,6 +2028,12 @@ export const MINIMAP = {
      *  the boss dies the stairs pin here (#50) and stairsRoom takes over — an
      *  automatic boss-red -> violet handoff (see Minimap.draw). */
     bossRoom: 'rgba(200, 40, 55, 0.5)',
+    /** Gold for a shut chest, including a chest that will open as a mimic. */
+    chestMark: `#${PALETTE.chest.toString(16)}`,
+    /** Pink for an altar that has yet to trade. */
+    altarMark: `#${PALETTE.altarGlow.toString(16)}`,
+    /** Dark outline for contrast against room tints. */
+    markEdge: `#${PALETTE.chestMetal.toString(16)}`,
   },
 } as const;
 
