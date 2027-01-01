@@ -101,24 +101,27 @@ interface BossAttack {
   /** GIMMICK #3: true if a weak-side knockback hit during the telegraph CANCELS this
    *  attack (only CLEAVE). Falsy attacks (slam, summon) ignore the interrupt signal. */
   interruptible?: boolean;
+  /** Damage radius in world units. Only attacks that can hurt have one. */
+  reach?(phase2: boolean): number;
   /** Execute the strike. `phase2` selects amplified params (same move, escalated). */
   run(e: Enemy, state: GameState, d: number, phase2: boolean): void;
 }
 
 /** The baseline SLAM: a big telegraphed AoE around the boss. Dodge by dashing;
  *  reposition to the weak side to damage the boss. */
-const SLAM: BossAttack = {
+const SLAM = {
   id: 'slam',
   telegraph: ENEMY_TYPES.boss.telegraph,
   strike: ENEMY_TYPES.boss.strike,
   recover: ENEMY_TYPES.boss.recover,
-  run(e, state, d, phase2) {
-    const reach =
-      (ENEMY_TYPES.boss.attackReach + ENEMY_TYPES.boss.radius) *
+  reach(phase2) {
+    return (ENEMY_TYPES.boss.attackReach + ENEMY_TYPES.boss.radius) *
       (phase2 ? BOSS.phase2.reachMult : 1);
-    if (state.player.alive && d <= reach) damagePlayer(state.player, e.attackDamage, state, 'slam');
   },
-};
+  run(e, state, d, phase2) {
+    if (state.player.alive && d <= SLAM.reach(phase2)) damagePlayer(state.player, e.attackDamage, state, 'slam');
+  },
+} satisfies BossAttack;
 
 /** GIMMICK #2 — SUMMON ADDS (phase-2-only table entry). Spawns a FINITE wave of
  *  weak adds in a LINE on the boss->player axis (a column a single PIERCE shot
@@ -161,22 +164,23 @@ const SUMMON: BossAttack = {
  *  slam. INTERRUPTIBLE: a weak-side knockback hit during the telegraph cancels it
  *  (updateBoss). DODGEABLE like the slam if not interrupted — same telegraph->
  *  strike->recover cycle, so the existing boss wind-up render is the tell. */
-const CLEAVE: BossAttack = {
+const CLEAVE = {
   id: 'cleave',
   telegraph: BOSS.cleave.telegraph,
   strike: BOSS.cleave.strike,
   recover: BOSS.cleave.recover,
   interruptible: true,
-  run(e, state, d, phase2) {
-    const reach =
-      (ENEMY_TYPES.boss.attackReach + ENEMY_TYPES.boss.radius) *
+  reach(phase2) {
+    return (ENEMY_TYPES.boss.attackReach + ENEMY_TYPES.boss.radius) *
       BOSS.cleave.reachMult *
       (phase2 ? BOSS.phase2.reachMult : 1);
-    if (state.player.alive && d <= reach) {
+  },
+  run(e, state, d, phase2) {
+    if (state.player.alive && d <= CLEAVE.reach(phase2)) {
       damagePlayer(state.player, e.attackDamage * BOSS.cleave.damageMult, state, 'cleave');
     }
   },
-};
+} satisfies BossAttack;
 
 // Pre-allocated attack tables (returned by reference — no per-frame allocation).
 const TABLE_SLAM: BossAttack[] = [SLAM];
@@ -195,6 +199,17 @@ export function attacksFor(gimmick: BossGimmick, phase2: boolean): BossAttack[] 
   if (gimmick === 'adds' && phase2) return TABLE_SLAM_SUMMON;
   if (gimmick === 'knockback') return TABLE_SLAM_CLEAVE;
   return TABLE_SLAM;
+}
+
+function currentAttack(boss: BossState, phase2: boolean): BossAttack {
+  const table = attacksFor(boss.gimmick, phase2);
+  return table[boss.attackCursor % table.length];
+}
+
+/** Radius of the selected blow, or zero when the boss calls for help. */
+export function bossBlowReach(boss: BossState): number {
+  const phase2 = boss.outerPhase === 2;
+  return currentAttack(boss, phase2).reach?.(phase2) ?? 0;
 }
 
 /** Build the companion state for a freshly-spawned boss at `slot`. maxHealth uses
@@ -278,8 +293,7 @@ export function updateBoss(
   const rot = BOSS.vulnerableRotateRate * (phase2 ? BOSS.vulnerableRotatePhase2Mult : 1);
   boss.vulnerableAngle = (boss.vulnerableAngle + rot * dt) % (Math.PI * 2);
 
-  const table = attacksFor(boss.gimmick, phase2);
-  const atk = table[boss.attackCursor % table.length];
+  const atk = currentAttack(boss, phase2);
   const teleMult = phase2 ? BOSS.phase2.telegraphMult : 1;
 
   switch (e.phase) {

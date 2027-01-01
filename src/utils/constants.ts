@@ -2194,6 +2194,19 @@ export const BOSS = {
   },
 } as const;
 
+export const DANGER_MARK = {
+  /** Above the floor grid and below the boss's weak-side wedge. */
+  height: 0.018,
+  /** Pale fill showing the entire threatened area. */
+  areaOpacity: 0.16,
+  /** Stronger fill showing how far the wind-up has progressed. */
+  progressOpacity: 0.24,
+  /** Opacity of the outline marking the edge to step past. */
+  edgeOpacity: 0.60,
+  /** Number of sides before clipping to the room. */
+  points: 96,
+} as const;
+
 /** BOSS render tuning (Phase 8) — the bespoke single boss mesh (rendering layer
  *  only; the pure sim reads ENEMY_TYPES.boss + BOSS). Dimensions are world units;
  *  the body radius comes from ENEMY_TYPES.boss.radius so the silhouette matches
