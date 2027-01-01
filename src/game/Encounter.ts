@@ -23,6 +23,7 @@ import {
 import {
   bossDamageForDepth,
   bossHpForDepth,
+  bossOfRun,
   enemiesPerRoomForDepth,
   rangedCountForDepth,
   swarmerCountForDepth,
@@ -326,7 +327,7 @@ export function updateEncounterEntry(state: GameState): void {
       const e = state.enemies[slot];
       e.health = bossHpForDepth(state.run.depth) * hm.health;
       e.attackDamage = bossDamageForDepth(state.run.depth) * hm.damage;
-      state.boss = createBossState(slot, state.run.depth, hm.health);
+      state.boss = createBossState(slot, state.run.depth, hm.health, bossOfRun(state.run));
     }
   } else {
     // Tag each enemy with its owning room so the room clears on ITS OWN enemies.

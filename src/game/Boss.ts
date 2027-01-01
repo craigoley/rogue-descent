@@ -8,20 +8,21 @@
  *
  * STATE MACHINE: an OUTER phase (1 vs 2, HP-gated at 50%) + a data-driven
  * per-phase ATTACK TABLE feeding the EXISTING telegraph -> strike -> recover
- * cycle (on the pooled Enemy's phase/timer/struck). Phase 2 = the SAME attacks
- * AMPLIFIED (faster telegraph / bigger reach), not new moves.
+ * cycle (on the pooled Enemy's phase/timer/struck). Phase 2 amplifies attacks
+ * with faster telegraphs and bigger reach.
  *
  * GIMMICK #1 (positioning/shield): a rotating VULNERABLE arc — damage only counts
  * from the weak side (see `bossVulnerable`, used by Combat.damageEnemy). This arc
  * is the BASELINE for every boss; gimmicks layer ON it. GIMMICK #2 (adds) appends a
- * phase-2 SUMMON entry. GIMMICK #3 (knockback-interrupt) adds the CLEAVE entry — a
+ * SUMMON entry in phase 2 or throughout a single-phase fight.
+ * GIMMICK #3 (knockback-interrupt) adds the CLEAVE entry — a
  * long, heavily-telegraphed heavy strike a weak-side KNOCKBACK hit CANCELS
  * mid-telegraph (Combat sets BossState.interruptHit; updateBoss consumes it),
  * rewarding the read with a shield-down STAGGER window.
  */
 
 import { BOSS, ENEMY_TYPES } from '../utils/constants';
-import { bossGimmickForDepth, bossHpForDepth, bossPhasesForDepth } from './Difficulty';
+import { bossGimmickForDepth, bossHpForDepth, bossPhasesForDepth, type BossGimmickId } from './Difficulty';
 import { damagePlayer } from './Combat';
 import type { Enemy } from './Enemy';
 import type { GameState } from './GameState';
@@ -33,11 +34,11 @@ import type { Vec2 } from '../utils/math';
 // spawnEnemy). So the runtime graph is one-directional — Enemy -> Boss (the
 // updateBoss dispatch) and GameState -> {Boss, Enemy} — with no Enemy<->Boss cycle.
 
-/** Boss gimmicks. The three rotation entries (#1 positioning, #2 adds, #3 knockback —
+/** Boss gimmicks. The three recurring entries (#1 positioning, #2 adds, #3 knockback —
  *  interrupt the CLEAVE windup) PLUS 'final': the DISTINCT win-depth boss that COMBINES
  *  the summon (#2) AND cleave (#3) entries on the weak-side baseline — the climax that
  *  tests the whole toolkit at once. */
-export type BossGimmick = 'positioning' | 'adds' | 'knockback' | 'final';
+export type BossGimmick = BossGimmickId;
 
 /** A recorded SUMMON request (gimmick #2): the boss's SUMMON strike sets this on
  *  BossState (data + intent only — no spawn), and GameState consumes it by
@@ -123,7 +124,7 @@ const SLAM = {
   },
 } satisfies BossAttack;
 
-/** GIMMICK #2 — SUMMON ADDS (phase-2-only table entry). Spawns a FINITE wave of
+/** GIMMICK #2 — SUMMON ADDS. Spawns a FINITE wave of
  *  weak adds in a LINE on the boss->player axis (a column a single PIERCE shot
  *  skewers — the toolkit this gimmick tests). GATED: no-ops while any add from
  *  this wave is still alive, so there's never more than one wave and no instant
@@ -135,7 +136,6 @@ const SUMMON: BossAttack = {
   telegraph: BOSS.summon.telegraph,
   strike: BOSS.summon.strike,
   recover: BOSS.summon.recover,
-  // phase2 unused (summon already only runs in phase 2) — omit the 4th param.
   run(e, state, d) {
     const boss = state.boss;
     if (!boss) return;
@@ -189,7 +189,7 @@ const TABLE_SLAM_CLEAVE: BossAttack[] = [SLAM, CLEAVE];
 /** FINAL boss ('final' gimmick), phase 2: the COMBINED table — slam + summon + cleave,
  *  the whole toolkit. Phase 1 stays SLAM+CLEAVE (the cleave-interrupt test); the SUMMON
  *  joins only at the 50% escalation, so it COMBINES (escalates), it doesn't spam from the
- *  start (mirrors how 'adds' gates its summon to phase 2). */
+ *  start (as with the two-phase 'adds' boss). */
 const TABLE_SLAM_SUMMON_CLEAVE: BossAttack[] = [SLAM, SUMMON, CLEAVE];
 
 /** The attack TABLE for a gimmick + phase (exported for tests — pure). */
@@ -202,7 +202,7 @@ export function attacksFor(gimmick: BossGimmick, phase2: boolean): BossAttack[] 
 }
 
 function currentAttack(boss: BossState, phase2: boolean): BossAttack {
-  const table = attacksFor(boss.gimmick, phase2);
+  const table = attacksFor(boss.gimmick, phase2 || boss.phases === 1);
   return table[boss.attackCursor % table.length];
 }
 
@@ -216,13 +216,18 @@ export function bossBlowReach(boss: BossState): number {
  *  bossHpForDepth (depth-1 gentle carve-out, depth >= 2 the 7c curve) — the SAME
  *  value Encounter overrides onto the Enemy's health, so the HP bar + 50% gate
  *  match the actual HP. */
-export function createBossState(slot: number, depth: number, healthMult = 1): BossState {
+export function createBossState(
+  slot: number,
+  depth: number,
+  healthMult = 1,
+  gimmick = bossGimmickForDepth(depth),
+): BossState {
   return {
     slot,
     hurtPlayer: false,
     outerPhase: 1,
     phases: bossPhasesForDepth(depth),
-    gimmick: bossGimmickForDepth(depth),
+    gimmick,
     attackCursor: 0,
     vulnerableAngle: 0,
     // META L3 HEAT (Thick Skin): scale the bar's max to match the boss's actual HP (set

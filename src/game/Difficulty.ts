@@ -10,6 +10,7 @@
  */
 
 import { BOSS, DIFFICULTY, ENEMY_TYPES, ENCOUNTER, HEAT, POOL } from '../utils/constants';
+import { createRng } from '../utils/rng';
 
 /** Enemies spawned per room at `depth`: a little more early, capped at the pool. */
 export function enemiesPerRoomForDepth(depth: number): number {
@@ -86,24 +87,38 @@ export function bossPhasesForDepth(depth: number): 1 | 2 {
   return Math.max(1, depth) >= DIFFICULTY.bossTwoPhaseMinDepth ? 2 : 1;
 }
 
-/** The boss-gimmick rotation (Phase 8). All three are built: #1 (positioning),
- *  #2 (adds), #3 (knockback-interrupt). The rotation below picks each up by depth.
- *
- *  CADENCE with the modulo below + the phase-2-only summon: depth 1 positioning,
- *  depth 2 adds (single-phase -> NEVER summons, a plain slam fight), depth 3
- *  KNOCKBACK (the first interrupt boss; two-phase), depth 4 positioning, depth 5
- *  adds (two-phase -> the FIRST summoning boss), depth 6 knockback, ... So adds
- *  first manifest at depth 5 (summon is gated to phase 2, which needs depth >=
- *  bossTwoPhaseMinDepth) and the knockback-interrupt boss first appears at depth 3. */
 const BOSS_GIMMICKS = ['positioning', 'adds', 'knockback'] as const;
-/** Includes 'final' — the win-depth (W) carve-out, NOT part of the rotation roster. */
+const BOSS_DEAL_SEED_OFFSET = 0x243f6a88;
+
+/** The three recurring gimmicks plus the fixed final boss. */
 export type BossGimmickId = (typeof BOSS_GIMMICKS)[number] | 'final';
 
-/** Which boss GIMMICK is active at `depth` (Phase 8): the WIN-DEPTH W (HEAT.unlockDepth)
- *  is the DISTINCT FINAL boss ('final' — the combined summon+cleave gimmick, the climax);
- *  every other depth rotates through the roster by depth so successive floors vary. */
+/** Default rotation for standalone bosses and depths outside the run's deal. */
 export function bossGimmickForDepth(depth: number): BossGimmickId {
   const d = Math.max(1, depth);
   if (d === HEAT.unlockDepth) return 'final';
   return BOSS_GIMMICKS[(d - 1) % BOSS_GIMMICKS.length];
+}
+
+/** Deal the middle floors in shuffled groups of three, with fixed first and last bosses. */
+export function dealBosses(seed: number): BossGimmickId[] {
+  const rng = createRng(seed + BOSS_DEAL_SEED_OFFSET);
+  const bosses: BossGimmickId[] = ['positioning'];
+  while (bosses.length < HEAT.unlockDepth - 1) {
+    const group = [...BOSS_GIMMICKS];
+    for (let i = group.length - 1; i > 0; i--) {
+      const j = rng.int(0, i);
+      [group[i], group[j]] = [group[j], group[i]];
+    }
+    if (group[0] === bosses[bosses.length - 1]) {
+      [group[0], group[1]] = [group[1], group[0]];
+    }
+    bosses.push(...group.slice(0, HEAT.unlockDepth - 1 - bosses.length));
+  }
+  bosses.push('final');
+  return bosses;
+}
+
+export function bossOfRun(run: { bosses: readonly BossGimmickId[]; depth: number }): BossGimmickId {
+  return run.bosses[run.depth - 1] ?? bossGimmickForDepth(run.depth);
 }
