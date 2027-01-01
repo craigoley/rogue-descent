@@ -1,7 +1,7 @@
 import { generateDungeon, type Floor, type Rect } from '../../src/game/Dungeon';
 import type { EnemyPhase } from '../../src/game/Enemy';
 import type { RoomPhase } from '../../src/game/Encounter';
-import { ENEMY_PROJ, ENEMY_TYPES, MELEE, PLAYER, TUNING, type EnemyType } from '../../src/utils/constants';
+import { DESCENT, ENEMY_PROJ, ENEMY_TYPES, MELEE, PLAYER, TUNING, type EnemyType } from '../../src/utils/constants';
 
 // Decides what a player does next, from what the page shows. It knows the walls from the seed, as a person sees them on
 // the screen, and nothing that is still to come. Pure, so it can also play the game's rules without a browser.
@@ -75,7 +75,9 @@ export class Player {
   private walk(floor: Floor, seen: Seen): Wish {
     const goal = nextGoal(floor, seen, this.room);
     this.room = goal ? roomAt(floor, goal) : -1;
-    const move = goal ? stepTowards(floor, seen.player, goal) : STAY;
+    // The stairs want a player who stands on them, and one who walks on to their middle overshoots it and steps off again
+    const onStairs = goal !== null && goal === seen.stairs && distance(goal, seen.player) <= DESCENT.contactRadius;
+    const move = goal && !onStairs ? stepTowards(floor, seen.player, goal) : STAY;
     return { move, aim: move === STAY ? null : move, fire: false, melee: false, dash: false };
   }
 }
