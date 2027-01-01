@@ -1,8 +1,8 @@
 /**
  * UNLOCKS surface (meta PR3 — closes Layer 1). A small, on-demand overlay (the
  * RunSummary modal idiom: centered card, Esc / outside-tap dismiss) reached from a
- * "Unlocks…" settings row. Shows, for each catalog entry, whether it's UNLOCKED (✓ +
- * what it is) or LOCKED (its milestone hint + LIVE progress, e.g. "12/30").
+ * "Unlocks…" settings row. Locked rows explain the milestone below the name and
+ * show live progress beside it for counted milestones. Unlocked rows show UNLOCKED.
  *
  * PURELY INFORMATIONAL + READ-ONLY: it renders unlockProgress(loadMeta()) and mutates
  * nothing — milestone unlocks auto-apply at run-end (applyRunResult); the #77 toast
@@ -22,6 +22,11 @@ export function oneRowEach(rows: readonly UnlockRow[]): UnlockRow[] {
     else out.push({ ...row });
   }
   return out;
+}
+
+export function unlockStatus(row: UnlockRow): string {
+  if (row.unlocked) return 'UNLOCKED';
+  return row.binary ? '' : `${row.current}/${row.target}`;
 }
 
 export class UnlocksOverlay {
@@ -89,8 +94,7 @@ export class UnlocksOverlay {
     return this.open;
   }
 
-  /** One unlockable row: ✓/🔒 status, name, what-it-is, and the milestone hint with
-   *  live progress (a count for trackable milestones; done/not for binary ones). */
+  /** Show the name and status above the description and any remaining milestone hint. */
   private makeRow(row: UnlockRow): HTMLDivElement {
     const el = document.createElement('div');
     el.className = 'unlocks-row';
@@ -103,7 +107,7 @@ export class UnlocksOverlay {
     name.textContent = `${row.unlocked ? '✓' : '🔒'} ${row.label}`;
     const status = document.createElement('span');
     status.className = 'unlocks-row-status';
-    status.textContent = row.unlocked ? 'UNLOCKED' : this.progressText(row);
+    status.textContent = unlockStatus(row);
     head.append(name, status);
 
     const desc = document.createElement('div');
@@ -113,11 +117,5 @@ export class UnlocksOverlay {
 
     el.append(head, desc);
     return el;
-  }
-
-  /** Locked-state progress: a count for trackable milestones ("12/30"), or the hint
-   *  alone for a binary one (no meaningful fraction). */
-  private progressText(row: UnlockRow): string {
-    return row.binary ? row.hint : `${row.current}/${row.target}`;
   }
 }

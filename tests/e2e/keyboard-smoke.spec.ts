@@ -170,6 +170,64 @@ test('ROGUEDESCENT-T39 an upright phone shows every power', async ({ page }) => 
   expect(obscuredRows, 'rows outside the card or covered at their center').toEqual([]);
 });
 
+test('ROGUEDESCENT-T40 the list of unlocks always shows CLOSE', async ({ page }) => {
+  await page.goto('/?seed=12345&still=1');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15_000 });
+
+  const settings = page.locator('.hud-settings-panel');
+  const openUnlocks = settings.getByRole('button', { name: 'Unlocks…' });
+  const overlay = page.locator('.unlocks-overlay');
+  const card = overlay.locator('.unlocks-card');
+  const list = card.locator('.unlocks-list');
+  const close = card.getByRole('button', { name: 'CLOSE' });
+
+  for (const { width, height, columns } of [
+    { width: 960, height: 600, columns: 2 },
+    { width: 844, height: 390, columns: 2 },
+    { width: 390, height: 844, columns: 1 },
+  ]) {
+    await test.step(`${width} × ${height}`, async () => {
+      await page.setViewportSize({ width, height });
+      await page.keyboard.press('Escape');
+      await expect(settings).toBeVisible();
+      await page.keyboard.press('ArrowUp');
+      await expect(openUnlocks).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(card).toBeInViewport({ ratio: 1 });
+      await expect(close).toBeInViewport({ ratio: 1 });
+
+      const closeInsideCard = await card.evaluate((card) => {
+        const bounds = card.getBoundingClientRect();
+        const { left, right, top, bottom } = card.querySelector('.unlocks-close')!.getBoundingClientRect();
+        return left >= bounds.left && right <= bounds.right && top >= bounds.top && bottom <= bounds.bottom;
+      });
+      expect(closeInsideCard).toBe(true);
+
+      const layout = await list.evaluate((list) => {
+        const rows = Array.from(list.querySelectorAll('.unlocks-row'));
+        return {
+          columns: new Set(rows.map((row) => row.getBoundingClientRect().left)).size,
+          overflowingRows: rows.filter((row) => row.scrollWidth > row.clientWidth).map((row) => row.textContent),
+          verticalOverflow: list.scrollHeight - list.clientHeight,
+        };
+      });
+      expect(layout.overflowingRows).toEqual([]);
+      expect(layout.columns).toBe(columns);
+      if (width === 960) expect(layout.verticalOverflow).toBe(0);
+      if (height === 390) {
+        expect(layout.verticalOverflow).toBeGreaterThan(0);
+        await list.hover();
+        await page.mouse.wheel(0, layout.verticalOverflow);
+        await expect.poll(() => list.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+        await expect(close).toBeInViewport({ ratio: 1 });
+      }
+
+      await close.click();
+      await expect(overlay).toBeHidden();
+    });
+  }
+});
+
 test('ROGUEDESCENT-T23 leaving the game opens the settings and the fight waits', async ({ page }) => {
   test.setTimeout(90_000); // The paused loop keeps rendering in software.
   const liveFrameTimeout = 20_000;
