@@ -243,6 +243,34 @@ it('ROGUEDESCENT-T34 the end screen offers the dungeon of the day', () => {
   expect(loadDayBest(today())).toEqual({ day: today(), depth: 4, kills: 63, won: false });
 });
 
+it('ROGUEDESCENT-T34 an end screen left open through midnight shows the best of the new day', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2027, 0, 1, 23, 59, 0));
+    const { summary, root, state } = setup();
+    const note = root.child('run-summary-buttons').child('run-summary-day-btn').child('run-summary-day-note');
+    recordDayResult({ day: '2027-01-01', depth: 4, kills: 63, won: false });
+    state.runOver = true;
+    summary.update(state);
+    expect(note.textContent).toBe('Best: floor 4, 63 kills');
+
+    // Midnight passes with the screen open: the note follows the date the button starts.
+    vi.setSystemTime(new Date(2027, 0, 2, 0, 1, 0));
+    summary.update(state);
+    expect(note.textContent).toBe('Same for everyone');
+    // The refresh only writes the note: the kept result is untouched.
+    expect(loadDayBest('2027-01-01')).toEqual({ day: '2027-01-01', depth: 4, kills: 63, won: false });
+
+    // The next midnight refreshes again, and a result kept for that day shows.
+    recordDayResult({ day: '2027-01-03', depth: 2, kills: 5, won: false });
+    vi.setSystemTime(new Date(2027, 0, 3, 0, 1, 0));
+    summary.update(state);
+    expect(note.textContent).toBe('Best: floor 2, 5 kills');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('ROGUEDESCENT-T34 restart still starts a normal run', () => {
   const onRestart = vi.fn();
   const onDay = vi.fn();

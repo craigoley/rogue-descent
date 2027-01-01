@@ -50,6 +50,8 @@ export class RunSummary {
   private readonly dayBtn: HTMLButtonElement;
   private readonly dayBtnNote: HTMLSpanElement;
   private shown = false;
+  /** The date the note of the day button was written for. */
+  private noteDay = '';
   private readonly onRestart: () => void;
   private readonly onDay: () => void;
 
@@ -160,6 +162,13 @@ export class RunSummary {
     }
   };
 
+  /** Write the note of the day button for the date of the device now. */
+  private refreshDayNote(): void {
+    const day = dayOf(new Date());
+    this.noteDay = day;
+    this.dayBtnNote.textContent = dayNote(loadDayBest(day));
+  }
+
   /** Show on a run END — death (runOver) OR victory (runWon) — recording the best +
    *  outcome once, hidden when a fresh run begins. The two end-states are mutually
    *  exclusive (sim-guaranteed); `won` distinguishes the title/colour + the meta flag. */
@@ -200,7 +209,7 @@ export class RunSummary {
       } else {
         this.dayEl.textContent = '';
       }
-      this.dayBtnNote.textContent = dayNote(loadDayBest(dayOf(new Date())));
+      this.refreshDayNote();
       // META: apply this run's outcome to the unlock state + show any new unlock. The
       // "beat a boss" signal without new sim state: floorsCleared >= 1 (descent gates
       // on the boss being dead) OR the current floor's boss is dead (killed-but-died-
@@ -223,6 +232,10 @@ export class RunSummary {
       this.unlockEl.textContent = gained.length > 0 ? `🔓 UNLOCKED: ${gained.map(labelFor).join(', ')}` : '';
       this.root.classList.add('is-visible');
       this.shown = true;
+    } else if (ended && this.shown) {
+      // The screen stays open through local midnight: the button starts TODAY's dungeon,
+      // so the note beside it must follow the date. Only the note is refreshed; nothing is recorded.
+      if (dayOf(new Date()) !== this.noteDay) this.refreshDayNote();
     } else if (!ended && this.shown) {
       this.root.classList.remove('is-visible');
       this.shown = false;
