@@ -1,0 +1,82 @@
+- id: ROGUEDESCENT-T46
+  title: "A press just before the sword or the dash is ready still counts"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/Player.ts
+    - src/game/GameState.ts
+    - src/game/__tests__/combat.test.ts
+    - src/utils/constants.ts
+  design: |
+    Today a press of MELEE or DASH that comes before the sword or the next dash is ready is used up and does nothing. From now on it waits for a
+    short moment, and the swing or the dash comes as soon as it is ready. Cooldown, recharge, damage and reach stay as they are.
+    1. In src/utils/constants.ts add a block EARLY_PRESS with `holdSec: 0.15` and a comment: how long a press waits.
+    2. PlayerState gets `meleeWait` and `dashWait`, seconds that a press still waits, 0 when none does. createPlayer() sets both to 0, so a new
+       run and a new floor start without one. tickTimers() counts them down.
+    3. The dash, in updatePlayer(): the press is used up at once, as today. With a charge and no dash under way the hero dashes now.
+       Without a charge, and with no dash under way, dashWait becomes holdSec. In a later step, a dashWait above 0 dashes as soon as there is a
+       charge, in the direction the player holds then. Any dash sets dashWait to 0.
+       A press while a dash is under way is dropped as today, so a double tap never spends two dashes of EXTRA DASH.
+    4. The sword, in update() in GameState.ts: the same with meleeCdTimer and meleeWait. The swing goes where the player aims when it comes, and
+       it sets meleeWait to 0. Call meleeAttack() in one place only.
+    5. One press gives at most one swing or one dash. A second press while one waits only starts its moment again.
+    The fire button is held and needs nothing. Change nothing in src/input/: keys, mouse and touch all feed the same press.
+    A press that waits while a menu opens may still count when it closes. That is accepted: it is at most 0.15 seconds of play.
+    Bring the comments on the two presses in Player.ts and GameState.ts up to date.
+    Add the tests to src/game/__tests__/combat.test.ts, which has an open arena(), and change none that is there. Go through update() in steps
+    of SIM_DT, and read the numbers from the constants.
+    INVARIANT rates-kept: no two swings come closer than MELEE.cooldown, and a dash comes back as fast as before, however often one presses.
+    INVARIANT early-press-forgotten: a press that comes more than holdSec too early does nothing.
+    INVARIANT double-tap-kept: a second press during a dash does not start another one.
+  acceptance:
+    - claim: "A press of MELEE shortly before the sword is ready swings it in the moment it is ready, toward where the player aims then."
+      proof: "unit test: ROGUEDESCENT-T46 an early press swings as soon as the sword is ready"
+    - claim: "A press of DASH shortly before the next dash is there dashes in the moment it is there, the way the player then walks."
+      proof: "unit test: ROGUEDESCENT-T46 an early press dashes as soon as a dash is there"
+    - claim: "A player who taps MELEE four times a second swings as often as the sword allows."
+      proof: "unit test: ROGUEDESCENT-T46 steady taps keep the sword going"
+    - claim: "A press that waits brings one swing or one dash and not a second one."
+      proof: "unit test: ROGUEDESCENT-T46 a waiting press counts once"
+    - claim: "invariant:rates-kept the sword and the dash are ready no sooner than before, however often one presses."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T46 pressing more often makes nothing ready sooner"
+    - claim: "invariant:early-press-forgotten a press that comes far too early does nothing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T46 a press far too early is forgotten"
+    - claim: "invariant:double-tap-kept a second press during a dash does not start another one."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T46 a double tap spends one dash"
+  rationale: |
+    Roadmap goal 6 (decided): it feels good to hit and to dodge. Goal 3 (decided) gains too: the dash is a way out of each attack.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: quick taps on MELEE all turn into swings, and DASH pressed a blink before the ring closes still gets them out. Today
+    both presses are swallowed: the hero stands still, nothing says why, and the player has to press again.
+    The numbers: the sword needs 0.38 seconds between swings (MELEE.cooldown). Someone who taps every 0.25 seconds loses every other tap and
+    swings every 0.5 seconds, a quarter less often than the sword allows. Until EXTRA DASH is found there is one dash in 1.6 seconds
+    (DASH.baseCharges, TUNING.dashRecharge), so a press that is a few frames early costs the dodge.
+    Found by reading the code, not by playing. The 0.15 seconds are a first guess, to be tuned on the live site.
+    Settled by lookup: is an early press lost today? -> yes; updatePlayer() and update() set intent.dash and intent.melee to false before they look at the
+    charge and the cooldown, and nothing remembers them. Holding the button or key does not repeat it (Controls.ts).
+    Settled by lookup: does ROGUEDESCENT-T37 forbid it? -> no; its guard says a press without a dash does nothing, so that the ring would
+    change no rule. Its test presses more than half a second too early, and that still does nothing. The ring stays right: full means ready.
+    Settled by lookup: do earlier goals have work left? -> goal 3 has ROGUEDESCENT-T45, which shares no file with this task. In goals 4 and 5
+    nothing was found: ROGUEDESCENT-T44 was the last of goal 4, and goal 5 was built by ROGUEDESCENT-T4, T13, T14 and T16.
+    Settled by lookup: does a run stay winnable, and does it make the player stronger? -> nothing gets harder, and no number of the fight changes. Who
+    presses at the right moment today swings and dashes just as often as before. It is the same in every run, so nothing grows between runs.
+    Settled by lookup: does a run stay the same for its seed? -> yes; the two waits are state of the simulation and count in its steps.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ is about a press that comes too early.
+    Settled by lookup: which existing tests change? -> none; combat.test.ts only gains new ones. dash-economy.test.ts, combat.test.ts and dashRing.test.ts press without a charge
+    and look at once or more than holdSec before the next one. heat.test.ts and boss-order.test.ts press in every step, which swings in
+    the same steps as before.
+    Settled by lookup: does the play script change? -> no; e2e/play/player.ts decides from what it sees, and no rule that it reads changes.
+    Settled by lookup: do the stored pictures change? -> no; nothing on the screen changes.
+    Settled by lookup: does open work touch these files? -> pull request 301 (ROGUEDESCENT-T43) adds lines to VIGNETTE in constants.ts. This block
+    stands elsewhere, and neither needs the other.
+    Why it is one task (Rule 19): the wait, its number and the two presses follow one rule. The risk is high for this span only.
