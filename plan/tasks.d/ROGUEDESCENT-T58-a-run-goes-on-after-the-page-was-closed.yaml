@@ -1,0 +1,119 @@
+- id: ROGUEDESCENT-T58
+  title: "A player who closed the game can go on with the run later"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/GameState.ts
+    - src/game/__tests__/resume-run.test.ts
+    - src/state/KeptFloor.ts
+    - src/state/__tests__/keptFloor.test.ts
+    - src/rendering/GoOnCard.ts
+    - src/rendering/__tests__/goOnCard.test.ts
+    - src/main.ts
+  design: |
+    A run is gone when the page closes. From now on the game remembers the last arrival on a floor, and the next visit offers to go on from there.
+    It is no way out of death: the floor starts again with the powers of the arrival, and with the health at the arrival or at leaving, whichever is less.
+    Leave src/state/KeptRun.ts and its key as they are. It counts unlocks and the best floor at the start of the next visit, and keeps doing so.
+    A. The game, in src/game/GameState.ts.
+    1. Export the interface RunArrival, which is plain data: seed of the floor; depth, bosses, floorsCleared, kills, timeSec, cleanBossKill, wildfireKills
+       and leanFirstDelivered of the run; the config with `unlocked` as an array (and runStart, heat and day); and `player`, the values that a descent carries
+       today (the object `carried` in descendIfReady()).
+    2. Turn that carrying into two functions, one that reads the values and one that puts them back and fills the dashes. descendIfReady() and the new code
+       both use them, so that a power added later cannot be forgotten in one of the two.
+    3. `arrivalOf(state): RunArrival` copies by value. `resumeRun(state, arrival): void` sets config and run, clears runOver, runWon and lastHitBy, calls
+       loadFloor() with the seed of the arrival and puts the player's values back. No storage and no clock in src/game/.
+    B. The storage, in a new file src/state/KeptFloor.ts, with the key `rogue-descent:floor`. No storage error leaves this file.
+    4. `createFloorKeeper()` returns sync(game) and save(game).
+       sync, once per frame: on floor 2 or deeper, when the floor is another one than in the last frame, take arrivalOf(game) and write it. In the first frame
+       in which the hero is dead or the run is won, remove the record: at the blow, not at the end screen. On floor 1 touch nothing, because the next visit
+       has its card open while a fresh game stands on floor 1 behind it. In other frames touch no storage and make no object.
+       save(game): write the kept arrival again with the lesser of its health and the hero's health now. A dead hero removes the record instead.
+    5. `readKeptFloor(today: string): RunArrival | null` returns null unless everything fits: a `version` of 1, depth a whole number from 2 to HEAT.unlockDepth, a
+       seed from 0 to 2^32 - 1, one known boss for each floor, counts that are whole numbers of 0 or more, a time of 0 or more, levels from 0 to
+       POWERUP_MAX_LEVEL, booleans where booleans belong, a list of strings as unlocks, and health above 0. Health above the maximum for the kept MAX HP
+       becomes that maximum. Heat goes through normalizeHeat(). A dungeon of the day is offered only when its day is `today`.
+       `forgetKeptFloor()` removes the record.
+    C. The card, in a new file src/rendering/GoOnCard.ts, built like RunStartCard.ts with the same classes (`run-start-overlay`, `run-start-card`,
+       `run-start-row`), so that the keys, the pause and the look come with it. No new style is needed.
+    6. Title YOUR LAST RUN, and under it 'It goes on at the start of its floor.' Two rows that answer to `click`: GO ON, marked with `is-selected`, and NEW RUN with
+       the note 'Starts on floor 1'. The note of GO ON comes from the exported pure function `goOnNote(arrival)`: 'Floor 4', or 'Dungeon of the day, floor 4'.
+    D. src/main.ts.
+    7. Make the card before `choiceOverlays` is read. At a boot that is no browser test (isE2EBoot), read the kept floor first. With one, show the card instead of
+       calling beginRun(). GO ON drops waiting presses, calls resumeRun(game, kept) and sets builtSeed to -1, as beginDay() does. NEW RUN forgets the
+       record and calls beginRun(game.seed), which shows the choice of a power as today.
+    8. In frame() call floorKeeper.sync(game) after runKeeper.sync(game). Where the page turns hidden, call floorKeeper.save(game) too.
+    A run that goes on is counted for the unlocks twice, when the page opens and at its end. That is accepted, as in ROGUEDESCENT-T16: no unlock needs a sum.
+    Test the floor with a real descent: go to floor 3 through update(), send arrivalOf() through JSON, resume in a second game and compare rooms, chests, altar,
+    bosses, powers, health and the next values of the three random streams. Use the stand-in for localStorage from keptRun.test.ts.
+    Look at it in a browser at 390 by 844 and 1280 by 720: reach floor 2, take damage, reload, go on by tap and by Enter; then die and reload.
+    INVARIANT descent-kept: going down the stairs carries the same powers and health as before.
+    INVARIANT new-run-first: a visit without a kept floor starts as today, with no new card.
+    INVARIANT death-final: after a death or a win there is nothing to go on with.
+  acceptance:
+    - claim: "A run that was kept and resumed stands on the same floor, with the same rooms, bosses, powers, config and random streams."
+      proof: "unit test: ROGUEDESCENT-T58 a resumed run stands on the same floor with the same powers"
+    - claim: "A run left on floor 3 can be read on the next visit."
+      proof: "unit test: ROGUEDESCENT-T58 a run left on floor 3 is there on the next visit"
+    - claim: "A hero who was hurt before leaving comes back as hurt, and one who was healed comes back with the health of the arrival."
+      proof: "unit test: ROGUEDESCENT-T58 leaving heals no wound"
+    - claim: "A dungeon of the day can go on later the same day."
+      proof: "unit test: ROGUEDESCENT-T58 a dungeon of the day goes on the same day"
+    - claim: "A dungeon of the day is not offered on another day."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T58 a dungeon of an earlier day is not offered"
+    - claim: "The card names the floor, and the dungeon of the day where it is one."
+      proof: "unit test: ROGUEDESCENT-T58 the card names the floor to go on from"
+    - claim: "GO ON continues the kept run."
+      proof: "grep: resumeRun(game, in src/main.ts"
+    - claim: "The game keeps the floor while the run goes on."
+      proof: "grep: floorKeeper.sync(game) in src/main.ts"
+    - claim: "The game keeps the hero's health when the page is hidden."
+      proof: "grep: floorKeeper.save(game) in src/main.ts"
+    - claim: "NEW RUN forgets the kept floor."
+      proof: "grep: forgetKeptFloor() in src/main.ts"
+    - claim: "A damaged record gives no run to go on with, and blocked storage throws nothing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T58 a damaged record or blocked storage offers nothing"
+    - claim: "invariant:descent-kept the stairs carry every power and the health as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T58 the stairs still carry every power"
+    - claim: "invariant:new-run-first without a record, or with a run left on floor 1, there is nothing to offer."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T58 a visit without a kept floor offers nothing"
+    - claim: "invariant:death-final a death or a win leaves no floor to go on from, also when the page closes before the end screen."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T58 a run that ended cannot go on"
+  rationale: |
+    Roadmap goal 5 (decided): what was earned is never lost. The roadmap's player has a phone and five minutes, and asks where they would stop.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: their bus arrives while they fight on floor 5. They close the page, or the phone closes it for them. In the evening a card says
+    YOUR LAST RUN, GO ON, Floor 5. They press it and stand at the start of that floor with every power they had. Today the run is gone.
+    The numbers: a run has eight floors with about ten rooms each. The play report quoted in ROGUEDESCENT-T7 puts one run on floor 5 after two and a half
+    minutes, played by a script that never pauses. A person who explores and wins likely needs more than five minutes, and today has to do it in one sitting.
+    Found by reading the code, not by playing.
+    Settled by lookup: is the run kept today? -> no; KeptRun.ts keeps only a few values for the unlocks and the best floor, and the next visit starts on floor 1.
+    Settled by lookup: was it decided that a run may not go on? -> no; ROGUEDESCENT-T16 says "The run itself is not kept" to bound its own change, and no
+    document gives it as a rule. "Not now" in the roadmap names accounts, a server and growing power. This keeps one run on the device.
+    Settled by lookup: does death stay permanent? -> yes; the record goes in the first frame after the fatal blow. A player who leaves with 5 health comes back
+    with 5, at the start of the floor and with all its enemies alive.
+    Settled by lookup: can one leave and come back to gain something? -> no; the floor has the same seed and so the same rooms, drops and chests, and what was
+    found on it since the arrival has to be found again.
+    Settled by lookup: does it make a run less winnable or change a seed? -> no; loadFloor() builds the same floor from the same seed and config.
+    Settled by lookup: can the page notice that it closes? -> turning hidden is the last event to count on
+    (https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event). If even that is missing, the record of the arrival is there.
+    Settled by lookup: why from the start of the floor? -> rooms, doors, enemies, bolts and chests in the middle of a fight would all have to be stored and checked.
+    The arrival is one small object, and a floor is short.
+    Settled by lookup: do the browser tests or the play script change? -> no; the tests open with a seed or with empty storage for this key. The script
+    reloads on floor 1 of its second run, after the first one ended, and there is no record then.
+    Settled by lookup: do the stored pictures change? -> no; they open with a seed, and such a visit shows no card.
+    Settled by lookup: which existing tests change? -> none; descent.test.ts holds what the stairs carry and passes unchanged, and no unit test loads main.ts.
+    Settled by lookup: is this already filed? -> no task in plan/tasks.d/ lets a run go on.
+    Settled by lookup: does other open work touch these files? -> no; ROGUEDESCENT-T57 changes only foeText.ts and HUD.ts in src/rendering/.
+    Why it is one task (Rule 19): the kept floor, the way back into it and the card are of no use alone. The risk is high for this span only.
