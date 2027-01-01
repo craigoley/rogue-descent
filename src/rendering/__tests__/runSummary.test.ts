@@ -206,6 +206,11 @@ const enter = (): void => {
 };
 const today = (): string => dayOf(new Date());
 
+it('formats the local date as the daily dungeon key', () => {
+  expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+  expect(dayOf(new Date(2026, 11, 31))).toBe('2026-12-31');
+});
+
 it('ROGUEDESCENT-T34 the end screen offers the dungeon of the day', () => {
   const onRestart = vi.fn();
   const onDay = vi.fn();
