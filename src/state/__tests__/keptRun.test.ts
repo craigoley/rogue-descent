@@ -74,6 +74,20 @@ it('ROGUEDESCENT-T16 hiding the page keeps the kills made so far', () => {
   expect(loadMeta().stats.wildfireKills).toBe(7);
 });
 
+it('ROGUEDESCENT-T36 a run that was left opens fire rate too', () => {
+  installStorage();
+  const keeper = createRunKeeper();
+  const game = freshGame();
+  keeper.sync(game);
+  game.run.wildfireKills = 5;
+  keeper.save(game);
+  expect(loadMeta().unlocked).toEqual([]);
+
+  bankKeptRun();
+  expect(loadMeta().unlocked).toEqual(['fireRate']);
+  expect(loadMeta().stats.wildfireKills).toBe(5);
+});
+
 it('ROGUEDESCENT-T16 a run that was left counts only once', () => {
   installStorage();
   const game = freshGame();

@@ -76,7 +76,7 @@ export interface RunState {
   cleanBossKill: boolean;
   /** META PR2 — WILDFIRE kills this run: burn-TICK kills on CHAIN-spread enemies (the
    *  chain×burn synergy finishing the pack). Incremented at the Combat death choke;
-   *  surfaced to the app-layer milestone via RunSummary (cumulative → unlocks fireRate).
+   *  used by the app layer to track the best run for the Fire Rate milestone.
    *  Deterministic (a pure fn of seed+config); reset per run like kills/timeSec. */
   wildfireKills: number;
   /** META LAYER 2 — has this run's GUARANTEED-FIRST lean drop been delivered yet? The

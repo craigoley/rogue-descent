@@ -220,7 +220,7 @@ export class RunSummary {
         depth: state.run.depth,
         bossDefeated: won || state.run.floorsCleared >= 1 || state.bossDefeated,
         cleanBossKill: state.run.cleanBossKill,
-        wildfireKills: state.run.wildfireKills, // META PR2 — cumulative skill milestone
+        wildfireKills: state.run.wildfireKills, // This run's count for the Fire Rate milestone.
         // META L3 — record the Heat this run was played at + whether it reached the
         // win-depth W. A win at Heat N records max(prev, N) → the reward stat.
         heat: heatTotal(state.config.heat),
