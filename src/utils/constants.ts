@@ -1176,6 +1176,19 @@ export const HEAT = {
   /** Heat points each rank is worth (the menu total). */
   heatPerRankStat: 1,
   heatPerRankCrowd: 2,
+  /** Short Fuse / Shield Wall are on-or-off rules: one rank, worth 2 Heat. */
+  maxRankRule: 1,
+  heatPerRankRule: 2,
+  /** SHORT FUSE — an enemy at or below this share of the health its kind has on this floor lights up. */
+  fuseBelow: 0.35,
+  /** SHORT FUSE — seconds a lit enemy runs at the hero before it bursts (the ring shows this long). */
+  fuseSec: 1.5,
+  /** SHORT FUSE — a lit enemy's run speed (below the hero's 7, so the hero leaves its reach on foot). */
+  fuseSpeed: 5,
+  /** SHORT FUSE — burst radius; the floor ring is drawn at this radius. */
+  fuseReach: 2.2,
+  /** SHORT FUSE — burst damage at depth 1 (a ghoul's blow); scaled by damageMultForDepth and Hard Labor. */
+  fuseDamage: 18,
   /** ⚠️ CROWD CLARITY CAP — enemies/room never exceed this (readability + below the
    *  shared POOL.enemies of 8). Bounds the one count-based modifier up front. */
   maxEnemiesPerRoom: 7,
@@ -1822,6 +1835,27 @@ export const FIGURE = {
     armEase: 22,
   },
   championRing: { radius: 0.78, tube: 0.045 },
+  /** HEAT signs (Shield Wall plate, Short Fuse ring + glow). Cosmetic: the sim never reads them. */
+  heatSigns: {
+    /** Plate: distance of the curved steel plate from the enemy's centre, its height, its
+     *  sweep (radians) and the height of its middle above the floor. */
+    plateRadius: 0.62,
+    plateHeight: 0.7,
+    plateArc: 1.5,
+    plateY: 0.55,
+    /** Plate colours: steel at rest, near white while a bolt was just stopped. */
+    plateColor: 0x9aa6b8,
+    plateBlockedColor: 0xf2f6ff,
+    /** Fuse ring: tube thickness (its radius is HEAT.fuseReach) and its lift above the floor. */
+    ringTube: 0.05,
+    ringY: 0.03,
+    /** Lit glow: strength at its dimmest / brightest, and the pulse rate (rad/s) at the
+     *  start and the end of the fuse (it quickens toward the burst). */
+    glowMin: 0.35,
+    glowMax: 1.1,
+    pulseRateStart: 8,
+    pulseRateEnd: 30,
+  },
   /** How far a dead figure falls over while it pops, radians. */
   deathFall: 1.3,
   /** Forward lean (radians) while dashing — the figure tips into the burst. */

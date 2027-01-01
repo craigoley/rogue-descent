@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { updateEncounterEntry, updateEncounterResolve } from '../../game/Encounter';
 import { createGameState, regenerate } from '../../game/GameState';
+import { spawnEnemy } from '../../game/Enemy';
+import { NO_HEAT } from '../../game/Heat';
+import { fireProjectile, updateProjectiles } from '../../game/Projectile';
 import { AudioManager, type AudioView } from '../AudioManager';
 import type { SfxSink, SfxTrigger } from '../AudioEngine';
 import { AUDIO, BOSS, ENEMY_COMMON, ENEMY_TYPES, MAX_FRAME_DT, ROOM_KINDS, SIM_DT } from '../../utils/constants';
@@ -29,6 +32,8 @@ const view = (o: {
   enemyFlash?: number;
   enemyType?: string;
   enemyPhase?: string;
+  enemyBlock?: number;
+  enemyBlocks?: number;
   boss?: AudioView['boss'];
   projActive?: boolean;
   power?: boolean;
@@ -50,6 +55,8 @@ const view = (o: {
     flashTimer: o.enemyFlash ?? 0,
     type: o.enemyType ?? 'chaser',
     phase: o.enemyPhase ?? 'chase',
+    ...(o.enemyBlock === undefined ? {} : { blockTimer: o.enemyBlock }),
+    ...(o.enemyBlocks === undefined ? {} : { blocks: o.enemyBlocks }),
   }],
   boss: o.boss ?? null,
   projectiles: [{ active: o.projActive ?? false }],
@@ -296,6 +303,46 @@ describe('AudioManager — enemy wind-up warnings', () => {
     expect(heard({ enemyType: 'boss' }, {
       seed: 2, depth: 2, enemyType: 'boss', enemyPhase: 'telegraph',
     })).toEqual(['stairs']);
+  });
+});
+
+describe('AudioManager — Shield Wall', () => {
+  it('ROGUEDESCENT-T33 a stopped bolt is heard', () => {
+    const game = createGameState({ unlocked: new Set(), runStart: null, heat: { ...NO_HEAT, shieldWall: 1 } });
+    const { x, y } = game.player;
+    expect(spawnEnemy(game.enemies, x + 0.5, y)).toBe(true);
+    const gameSink = new MockSink();
+    const gameAudio = new AudioManager(gameSink, game);
+    fireProjectile(game.projectiles, x, y, 1, 0);
+    updateProjectiles(game, SIM_DT);
+    gameAudio.sync(game);
+    expect(gameSink.calls).toEqual(['blocked']);
+
+    const stopped = { enemyBlock: ENEMY_COMMON.flash };
+    // blockTimer going up rings the shield once, and not as a hit.
+    expect(heard({ enemyBlock: 0 }, stopped)).toEqual(['blocked']);
+    // a view with no blockTimer at all stays silent, and so does a timer that only runs down.
+    expect(heard({}, {})).toEqual([]);
+    expect(heard(stopped, { enemyBlock: ENEMY_COMMON.flash - SIM_DT })).toEqual([]);
+    expect(heard({ enemyBlock: ENEMY_COMMON.flash - SIM_DT }, stopped)).toEqual(['blocked']);
+    // a held timer rings once, not every frame.
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, view({ enemyBlock: 0 }));
+    mgr.sync(view(stopped));
+    mgr.sync(view(stopped));
+    expect(sink.calls).toEqual(['blocked']);
+
+    // A second bolt of one volley, two ticks later, only REFRESHES the running flash timer
+    // (from part-way down, never from zero): it is heard too.
+    const first = { enemyBlock: ENEMY_COMMON.flash - 2 * SIM_DT, enemyBlocks: 1 };
+    const second = { enemyBlock: ENEMY_COMMON.flash, enemyBlocks: 2 };
+    expect(heard({ enemyBlock: 0, enemyBlocks: 0 }, first)).toEqual(['blocked']);
+    expect(heard({ enemyBlock: 0 }, { enemyBlock: 0 })).toEqual([]);
+    expect(heard(first, second)).toEqual(['blocked']);
+    // even when the timer has run lower again by the frame that sees the second bolt.
+    expect(heard(first, { enemyBlock: ENEMY_COMMON.flash - 3 * SIM_DT, enemyBlocks: 2 })).toEqual(['blocked']);
+    // a steady count with a timer that only runs down is silent.
+    expect(heard(first, { ...first, enemyBlock: ENEMY_COMMON.flash - 3 * SIM_DT })).toEqual([]);
   });
 });
 

@@ -25,10 +25,14 @@ export interface HeatConfig {
   thickSkin: number;
   /** Crowd — extra enemies per room. */
   crowd: number;
+  /** Short Fuse — nearly dead enemies light up, chase and burst (0 or 1). */
+  shortFuse: number;
+  /** Shield Wall — walking enemies stop bolts (0 or 1). */
+  shieldWall: number;
 }
 
 /** No Heat — the base config (all ranks 0). Identity in every factor below. */
-export const NO_HEAT: HeatConfig = { hardLabor: 0, swiftDeath: 0, thickSkin: 0, crowd: 0 };
+export const NO_HEAT: HeatConfig = { hardLabor: 0, swiftDeath: 0, thickSkin: 0, crowd: 0, shortFuse: 0, shieldWall: 0 };
 
 /** One Heat modifier's MENU definition — id (a HeatConfig key), label/blurb, its rank
  *  ceiling, and the Heat points each rank costs. The single source for the HeatCard +
@@ -41,7 +45,7 @@ export interface HeatModDef {
   heatPerRank: number;
 }
 
-/** The starter modifier set (L3-PR1) — 4 fair stat/rule tweaks. Order = menu order. */
+/** The starter modifier set (L3-PR1) — 4 fair stat/rule tweaks + 2 rules (Short Fuse, Shield Wall). Order = menu order. */
 export const HEAT_MODS: readonly HeatModDef[] = [
   {
     id: 'hardLabor',
@@ -71,6 +75,20 @@ export const HEAT_MODS: readonly HeatModDef[] = [
     maxRank: HEAT.maxRankCrowd,
     heatPerRank: HEAT.heatPerRankCrowd,
   },
+  {
+    id: 'shortFuse',
+    label: 'Short Fuse',
+    description: 'Nearly dead enemies light up, chase you and burst.',
+    maxRank: HEAT.maxRankRule,
+    heatPerRank: HEAT.heatPerRankRule,
+  },
+  {
+    id: 'shieldWall',
+    label: 'Shield Wall',
+    description: 'Walking enemies stop your bolts. Shoot as they attack, or use the sword.',
+    maxRank: HEAT.maxRankRule,
+    heatPerRank: HEAT.heatPerRankRule,
+  },
 ];
 
 /** Clamp a rank into [0, maxRank] (defensive — a corrupt save / out-of-range UI). */
@@ -87,6 +105,8 @@ export function normalizeHeat(h: Partial<HeatConfig> | null | undefined): HeatCo
     swiftDeath: clampRank(h.swiftDeath ?? 0, HEAT.maxRankStat),
     thickSkin: clampRank(h.thickSkin ?? 0, HEAT.maxRankStat),
     crowd: clampRank(h.crowd ?? 0, HEAT.maxRankCrowd),
+    shortFuse: clampRank(h.shortFuse ?? 0, HEAT.maxRankRule),
+    shieldWall: clampRank(h.shieldWall ?? 0, HEAT.maxRankRule),
   };
 }
 
@@ -96,6 +116,20 @@ export function heatTotal(h: HeatConfig): number {
   let total = 0;
   for (const m of HEAT_MODS) total += h[m.id] * m.heatPerRank;
   return total;
+}
+
+/** SHIELD WALL: does this enemy stop a player's bolt right now? True only with the option
+ *  on, for the chaser / armored / bruiser, while it WALKS (phase 'chase'): open through its
+ *  wind-up, blow and pause, and never while lit (Short Fuse) or stunned. The boss and the
+ *  ranged / swarmer / boss-add kinds never guard. Structural types: this file imports no
+ *  game module, so Projectile.ts can use it without an import cycle. */
+export function guards(
+  e: { type: string; phase: string; fuse: number; stunTimer: number },
+  heat: Pick<HeatConfig, 'shieldWall'>,
+): boolean {
+  if (heat.shieldWall <= 0) return false;
+  if (e.type !== 'chaser' && e.type !== 'armored' && e.type !== 'bruiser') return false;
+  return e.phase === 'chase' && e.fuse <= 0 && e.stunTimer <= 0;
 }
 
 /** Per-enemy STAT multipliers from a HeatConfig (applied at spawn, ON TOP of the depth
@@ -108,10 +142,19 @@ export interface HeatStatMults {
 /** Identity multipliers (= heatStatMults(NO_HEAT)) — the spawn default, so a spawn with
  *  no Heat is byte-identical to today. */
 export const NO_HEAT_MULTS: HeatStatMults = { health: 1, damage: 1, speed: 1 };
+
+export function heatHealthMult(h: HeatConfig): number {
+  return 1 + h.thickSkin * HEAT.thickSkinPerRank;
+}
+
+export function heatDamageMult(h: HeatConfig): number {
+  return 1 + h.hardLabor * HEAT.hardLaborPerRank;
+}
+
 export function heatStatMults(h: HeatConfig): HeatStatMults {
   return {
-    health: 1 + h.thickSkin * HEAT.thickSkinPerRank,
-    damage: 1 + h.hardLabor * HEAT.hardLaborPerRank,
+    health: heatHealthMult(h),
+    damage: heatDamageMult(h),
     speed: 1 + h.swiftDeath * HEAT.swiftDeathPerRank,
   };
 }

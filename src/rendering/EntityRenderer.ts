@@ -43,7 +43,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameState } from '../game/GameState';
 import type { BossGimmick } from '../game/Boss';
-import type { Enemy } from '../game/Enemy';
+import { guards, type Enemy } from '../game/Enemy';
 import { altarDeal, type AltarDeal } from '../game/Altar';
 import { aimDirection } from '../game/Combat';
 import { riposteReady } from '../game/Player';
@@ -65,6 +65,7 @@ import {
   ENEMY_PROJ,
   ENEMY_TYPES,
   FIGURE,
+  HEAT,
   KILL,
   MELEE,
   PALETTE,
@@ -517,6 +518,17 @@ export class EntityRenderer {
   private readonly enemyGaits: Gait[] = [];
   /** The gold ring under a room's champion (never more than one at a time). */
   private readonly championRing: Mesh;
+  /** Heat signs, one per enemy slot: the Shield Wall plate and the Short Fuse floor ring. */
+  private readonly heatPlates: Mesh[] = [];
+  private readonly heatRings: Mesh[] = [];
+  private readonly plateRestMat = new MeshBasicMaterial({
+    color: FIGURE.heatSigns.plateColor,
+    side: DoubleSide,
+  });
+  private readonly plateBlockedMat = new MeshBasicMaterial({
+    color: FIGURE.heatSigns.plateBlockedColor,
+    side: DoubleSide,
+  });
   private readonly bossGait = newGait();
   /** Reused scratch for a pose — no per-frame allocation. */
   private readonly pose: Pose = { armL: 0, armR: 0, lean: 0 };
@@ -690,6 +702,23 @@ export class EntityRenderer {
     );
     this.championRing.visible = false;
     scene.add(this.championRing);
+    // Heat signs: made once per enemy slot, shared geometry, toggled in syncHeatSigns.
+    {
+      const H = FIGURE.heatSigns;
+      const plateGeo = new CylinderGeometry(H.plateRadius, H.plateRadius, H.plateHeight, 10, 1, true, Math.PI / 2 - H.plateArc / 2, H.plateArc);
+      const ringGeo = new TorusGeometry(HEAT.fuseReach, H.ringTube, 6, 48).rotateX(-Math.PI / 2);
+      const ringMat = new MeshBasicMaterial({ color: PALETTE.enemyTelegraph });
+      for (let i = 0; i < POOL.enemies; i++) {
+        const plate = new Mesh(plateGeo, this.plateRestMat);
+        plate.visible = false;
+        scene.add(plate);
+        this.heatPlates.push(plate);
+        const ring = new Mesh(ringGeo, ringMat);
+        ring.visible = false;
+        scene.add(ring);
+        this.heatRings.push(ring);
+      }
+    }
     // Seed per-slot death-pop + spawn scale-in state (one entry per enemy pool slot).
     for (let i = 0; i < POOL.enemies; i++) {
       this.enemyPrevActive.push(false);
@@ -1118,6 +1147,7 @@ export class EntityRenderer {
 
     this.syncTrail(p, px, py);
     this.syncEnemies(state, alpha, px, py, now, frameDt);
+    this.syncHeatSigns(state, alpha);
     this.syncBoss(state, alpha, px, py, now, frameDt);
     this.dangerMarks.sync(state, alpha);
     this.syncProjectiles(state, alpha);
@@ -1132,6 +1162,36 @@ export class EntityRenderer {
     this.syncToasts(frameDt);
     this.syncBarriers(state);
     this.syncStairs(state, now);
+  }
+
+  /** Heat signs: a steel plate in front of each enemy that stops bolts (Shield Wall), brighter
+   *  while a bolt was just stopped, and a ring on the floor at the burst reach around each
+   *  lit enemy (Short Fuse). Pure read of the sim: nothing here feeds back. */
+  private syncHeatSigns(state: GameState, alpha: number): void {
+    const H = FIGURE.heatSigns;
+    for (let i = 0; i < this.heatPlates.length; i++) {
+      const e = state.enemies[i];
+      const plate = this.heatPlates[i];
+      const ring = this.heatRings[i];
+      plate.visible = false;
+      ring.visible = false;
+      if (!e || !e.active || e.type === 'boss') continue;
+      const ex = lerp(e.prevX, e.x, alpha);
+      const ey = lerp(e.prevY, e.y, alpha);
+      if (guards(e, state.config.heat)) {
+        const px = state.player.x;
+        const py = state.player.y;
+        plate.position.set(ex, H.plateY, ey);
+        plate.rotation.y = Math.atan2(-(py - ey), px - ex); // the same facing as the figure
+        plate.scale.setScalar(drawnSize(e));
+        plate.material = e.blockTimer > 0 ? this.plateBlockedMat : this.plateRestMat;
+        plate.visible = true;
+      }
+      if (e.fuse > 0) {
+        ring.position.set(ex, H.ringY, ey);
+        ring.visible = true;
+      }
+    }
   }
 
   /** The hero's limbs: steps under the body, the sword sweep, the bow, the cape. */
@@ -1489,6 +1549,15 @@ export class EntityRenderer {
           const fr = e.flashTimer / ENEMY_COMMON.flash; // 1 at impact → 0 at end
           paint(fig, PALETTE.hitFlash, VFX.hitFlashPeak * fr * fr);
         }
+      } else if (e.fuse > 0) {
+        // SHORT FUSE (Heat): the wind-up colour glows, quicker the nearer the burst;
+        // steady under Reduce Motion (no flicker).
+        const elapsed = HEAT.fuseSec - e.fuse;
+        const G = FIGURE.heatSigns;
+        // Integrate the rising rate over the time the fuse has actually burned.
+        const phase = elapsed * (G.pulseRateStart + (G.pulseRateEnd - G.pulseRateStart) * elapsed / (2 * HEAT.fuseSec));
+        const wave = this.reduceMotion ? 1 : 0.5 + 0.5 * Math.sin(phase);
+        paint(fig, PALETTE.enemyTelegraph, G.glowMin + (G.glowMax - G.glowMin) * wave);
       } else if (e.stunTimer > 0) {
         // STUNNED (Phase 9 PR2): cold disabled tint + a dazed sway, so the CC reads.
         paint(fig, PALETTE.enemyStunned, VFX.stateEmissive);
