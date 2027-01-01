@@ -1,0 +1,70 @@
+- id: ROGUEDESCENT-T47
+  title: "A beetle crouches long enough before it leaps that the player can dodge"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Enemy.ts
+    - src/game/__tests__/enemy-swarmer.test.ts
+    - src/utils/constants.ts
+  design: |
+    A beetle (type 'swarmer') winds up for 0.18 seconds while it runs on at full speed, and then darts. From now on it winds up for 0.4 seconds
+    and creeps meanwhile, so that the player sees the crouch and has time to step away or dash.
+    1. In src/utils/constants.ts, ENEMY_TYPES.swarmer: telegraph becomes 0.4. Add `windUpPace: 0.35` with a comment: the share of its speed at
+       which it creeps while it winds up. Bring the comment on telegraph up to date.
+    2. In updateSwarmer() in src/game/Enemy.ts, case 'telegraph': multiply the speed by windUpPace. Bring the comments there up to date.
+    Change nothing else about it: health, damage, running speed, lungeRange, the dart, the pause after it and the flocking stay. The picture follows
+    by itself: pose, amber and growth of the wind-up run over telegraph (phaseProgress() in EntityRenderer.ts). There is no new sound.
+    By a sum over the numbers, a beetle that starts at 2.2 tiles is at about 1.55 when it darts, and the dart covers 1.05, so a hero who stands
+    still is bitten as before. Creeping any slower would begin to spoil that: check it before you change either number.
+    Tests go in src/game/__tests__/enemy-swarmer.test.ts. Use its arena(), go through update() in steps of SIM_DT, let the beetle come running from
+    5 tiles away, and count the 0.3 seconds from the first step in phase 'telegraph'. Movement in the intent is in screen axes, so turn it
+    as the other tests do. Test on floors 2 and 8. The comment there that names the 0.18 seconds goes; every expectation in the file stays.
+    Look at the pictures of `npm run play`, and at a nest room (from floor 2 on) in a browser. Start a local build at floor 2 for the look, and do
+    not commit that change.
+    INVARIANT beetle-still-bites: a hero who stands still is bitten, for the same damage as before.
+    INVARIANT beetle-keeps-coming: a beetle moves toward the hero during its wind-up, and does not stand as a ghoul does.
+  acceptance:
+    - claim: "A hero who starts to walk straight away 0.3 seconds after a beetle crouches is not bitten, on floors 2 and 8."
+      proof: "unit test: ROGUEDESCENT-T47 walking away from a crouching beetle is in time"
+    - claim: "A dash that starts 0.3 seconds after a beetle crouches avoids the bite, away from it and through it."
+      proof: "unit test: ROGUEDESCENT-T47 a dash after the crouch avoids the bite"
+    - claim: "invariant:beetle-still-bites a hero who stands still is bitten for the same damage as before, on floors 2 and 8."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T47 a beetle still bites a hero who stands still"
+    - claim: "invariant:beetle-keeps-coming a beetle moves toward the hero while it winds up."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T47 a beetle keeps coming while it winds up"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first, and the dash is a way out of each one.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: a beetle crouches and glows, and they can step back or dash before it leaps. Today the bite comes almost
+    with the glow. In a nest, or when an ambush brings beetles, health goes down and nothing that they saw could have been answered.
+    The numbers: from the first step of the wind-up to the bite it takes 0.22 to 0.25 seconds (telegraph 0.18, then two or three steps of the
+    dart). People need about 0.2 to 0.27 seconds on average to press a button for one light that they are waiting for (see
+    https://pmc.ncbi.nlm.nih.gov/articles/PMC4374455 for the spread between studies), and in a fight more. So only a guess avoids it.
+    Every other wind-up is at least 0.5 seconds: ghoul 0.55, skull 0.5, ogre 0.65, cultist 0.7, boss 0.63 in its second phase.
+    Beetles are met from floor 2 on: a nest holds five or more, and half of each ambush wave are beetles (ROOM_KINDS).
+    Found by reading the code, not by playing. 0.4 and 0.35 are a first guess, to be tuned on the live site.
+    Settled by lookup: is the short warning a ruling? -> no; the comment in constants.ts calls these numbers a first guess to be tuned by
+    playing. ROGUEDESCENT-T27 noted that the beetle is the one enemy whose wind-up is shorter than the walk out of its reach.
+    Settled by lookup: does its tip on the end screen stay true? -> yes; "They are weak. Shoot before they reach you." is still the best answer.
+    Settled by lookup: does a run stay winnable? -> yes; no enemy gets stronger, and a beetle leaps a little less often. It makes the player
+    no stronger between runs.
+    Settled by lookup: does a run stay the same for its seed? -> yes; rooms, kinds and drops do not read these numbers.
+    Settled by lookup: is this already filed or decided? -> no. ROGUEDESCENT-T18 left the beetle without a sound and ROGUEDESCENT-T35 without a mark on the floor,
+    because beetles come in groups. Both stay so, which leaves the crouch as its only warning.
+    Settled by lookup: do earlier goals have work left? -> none found in goals 1 and 2. In goal 3, pull request 303 (ROGUEDESCENT-T45) is open.
+    Settled by lookup: which existing tests change? -> none fails by the numbers: enemy-swarmer.test.ts asks for a move of 0.05 in five steps
+    (it will be 0.13) and for a bite within 60 steps (about 30). last-hit.test.ts waits up to 3 seconds for it.
+    Settled by lookup: does the play script change? -> no; e2e/play/player.ts reads the reach and the dart, which stay.
+    Settled by lookup: do the stored pictures change? -> no; they show the first frame of floor 1, where there are no beetles.
+    Settled by lookup: does open work touch these files? -> pull request 304 (ROGUEDESCENT-T46) adds a block of its own to constants.ts. Neither needs the
+    other. ROGUEDESCENT-T48 shares no file with this task.
+    Why it is one task (Rule 19): the two numbers and the one place that reads them must land together. The risk is high for this span only.
