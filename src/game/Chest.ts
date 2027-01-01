@@ -102,6 +102,7 @@ function openChest(state: GameState, c: Chest, ci: number): void {
       // tagged to it now IS the mimic.
       const mimic = state.enemies.find((e) => e.active && e.roomIndex === c.roomIndex);
       if (mimic) {
+        mimic.mimic = true;
         mimic.health *= CHEST.mimicHpMult;
         mimic.attackDamage *= CHEST.mimicDamageMult;
         mimic.stunTimer = CHEST.wobbleDuration; // frozen during the wobble tell (fair)

@@ -16,6 +16,8 @@ export function deathText(by: HitSource | null, boss: BossGimmick | null): { wha
         what: by === 'chaser' ? 'Killed by a ghoul' : 'Killed by a knight',
         tip: 'It glows before it strikes. Step back or dash.',
       };
+    case 'mimic':
+      return { what: 'Killed by a mimic', tip: 'Some chests bite. Open them with health to spare.' };
     case 'ranged':
       return { what: "Killed by a cultist's bolt", tip: 'Its bolts are slow. Step aside.' };
     case 'swarmer':

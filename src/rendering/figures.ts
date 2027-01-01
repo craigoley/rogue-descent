@@ -23,7 +23,7 @@ import {
   type BufferGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FIGURE, FIGURE_COLORS as C, type EnemyType } from '../utils/constants';
+import { CHEST, FIGURE, FIGURE_COLORS as C, PALETTE, type EnemyType } from '../utils/constants';
 
 type Vec3 = readonly [number, number, number];
 const ZERO: Vec3 = [0, 0, 0];
@@ -62,7 +62,7 @@ export interface Figure {
   bodyMat: MeshStandardMaterial;
 }
 
-export type FigureKind = 'player' | EnemyType;
+export type FigureKind = 'player' | 'mimic' | EnemyType;
 export type BossWeapon = 'greatsword' | 'staff' | 'axe' | 'hammer';
 
 // --- Building blocks ---------------------------------------------------------
@@ -175,6 +175,46 @@ function hero(): FigureShape {
 }
 
 // --- The enemies ---------------------------------------------------------------
+
+/** A golden chest with its lid hinged up over a mouth. */
+function mimic(): FigureShape {
+  const { bodySize, baseHeight, strapInset, strapProud, strapWidth } = CHEST;
+  const { chest: gold, chestMetal: metal } = PALETTE;
+  const lidTurn: Vec3 = [0, 0, 0.78];
+  const teeth = [-0.26, -0.13, 0, 0.13, 0.26];
+  const arm = (z: number): PartShape =>
+    part([0.02, 0.58, z], [
+      box(C.ghoulDark, [0.16, 0.32, 0.15], [0, -0.14, 0]),
+      box(metal, [0.19, 0.14, 0.2], [0.04, -0.31, 0]),
+      ...[-0.065, 0, 0.065].map((o) => spike(C.bone, 0.034, 0.16, [0.08, -0.43, o], [Math.PI, 0, 0], 4)),
+    ]);
+  return {
+    body: part(
+      ZERO,
+      [
+        box(gold, [bodySize, baseHeight, bodySize], [0, 0.41, 0]),
+        box(metal, [0.73, 0.075, 0.73], [0, 0.62, 0]),
+        ...[-strapInset, strapInset].map((z) =>
+          box(metal, [strapProud, baseHeight, strapWidth], [bodySize / 2, 0.41, z])),
+        box(C.brass, [0.08, 0.12, 0.14], [0.38, 0.58, 0]),
+        // The tilted lid meets the back of the chest at the hinge.
+        box(gold, [0.65, 0.14, bodySize], [-0.12, 0.87, 0], lidTurn),
+        box(metal, [0.64, 0.055, 0.73], [-0.049, 0.80, 0], lidTurn),
+        ...[-strapInset, strapInset].map((z) =>
+          box(metal, [0.65, 0.045, strapWidth], [-0.183, 0.934, z], lidTurn)),
+        box(C.shadow, [0.12, 0.29, 0.6], [-0.086, 0.77, 0], lidTurn),
+        ...teeth.map((z) => spike(C.bone, 0.056, 0.13, [0.29, 0.69, z], ZERO, 4)),
+        ...teeth.map((z) => spike(C.bone, 0.056, 0.15, [0.174, 0.96, z], [Math.PI, 0, 0], 4)),
+        box(C.ghoul, [0.42, 0.052, 0.18], [0.3, 0.72, 0], [0, 0, -0.22]),
+      ],
+      eyes(C.eyeHot, 0.086, 0.847, 0.106, 0.105),
+    ),
+    armL: arm(-0.42),
+    armR: arm(0.42),
+    legL: leg(-0.19, 0.23, 0.15, C.ghoulDark, metal),
+    legR: leg(0.19, 0.23, 0.15, C.ghoulDark, metal),
+  };
+}
 
 /** Chaser: a hunched ghoul, all claws and horns. */
 function ghoul(): FigureShape {
@@ -454,6 +494,7 @@ function weapon(kind: BossWeapon): PartShape {
 
 const BUILDERS: Record<FigureKind, () => FigureShape> = {
   player: hero,
+  mimic,
   chaser: ghoul,
   armored: knight,
   ranged: cultist,

@@ -84,6 +84,15 @@ it('ROGUEDESCENT-T27 the end screen names what ended the run', () => {
   expect(root.child('run-summary-tip').textContent).toBe('It leaps straight ahead. Dash to its side.');
 });
 
+it('ROGUEDESCENT-T49 the end screen names the mimic', () => {
+  const { summary, root, state } = setup();
+  damagePlayer(state.player, state.player.health, state, 'mimic');
+  state.runOver = true;
+  summary.update(state);
+  expect(root.child('run-summary-cause').textContent).toBe('Killed by a mimic');
+  expect(root.child('run-summary-tip').textContent).toBe('Some chests bite. Open them with health to spare.');
+});
+
 it('ROGUEDESCENT-T27 a boss is named as in its health bar', () => {
   const { summary, root, state } = setup();
   state.boss = createBossState(0, 3);
