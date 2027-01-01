@@ -573,6 +573,11 @@ export const PERF_METER = {
   recalcMs: 500,
 } as const;
 
+export const EARLY_PRESS = {
+  /** Seconds a press waits for the sword or dash to be ready. */
+  holdSec: 0.15,
+} as const;
+
 /** Dash shape. Distance + i-frames + cooldown are in TUNING (tunable). */
 export const DASH = {
   /** Burst duration, seconds. dash speed = TUNING.dashDist / duration. */

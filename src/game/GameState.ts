@@ -10,7 +10,7 @@
  *   enemies -> particles -> shake decay -> death trigger.
  */
 
-import { BOSS, BOSS_DEATH, DESCENT, DUNGEON, ENEMY_DEATH_TINT, FIRE_RATE_LEVELS, HEAT, MELEE, PALETTE, PARTICLE, PLAYER_COMBAT, RANGED, SHAKE } from '../utils/constants';
+import { BOSS, BOSS_DEATH, DESCENT, DUNGEON, EARLY_PRESS, ENEMY_DEATH_TINT, FIRE_RATE_LEVELS, HEAT, MELEE, PALETTE, PARTICLE, PLAYER_COMBAT, RANGED, SHAKE } from '../utils/constants';
 import { createPlayer, dashMaxCharges, updatePlayer, type PlayerState } from './Player';
 import type { RoomState } from './Room';
 import { generateDungeon } from './Dungeon';
@@ -548,15 +548,17 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
   // (cells under the player are skipped on lock so they can't be embedded).
   updateEncounterDoors(state);
 
-  // Melee — edge-triggered, consumed here.
+  // Consume each melee press and let it wait briefly for the sword to be ready.
   if (intent.melee) {
     intent.melee = false;
-    if (p.meleeCdTimer <= 0) {
-      const aim = aimDirection(p, intent, _aim);
-      meleeAttack(state, aim.x, aim.y);
-      p.meleeCdTimer = MELEE.cooldown;
-      p.meleeAnimTimer = MELEE.active;
-    }
+    p.meleeWait = EARLY_PRESS.holdSec;
+  }
+  if (p.meleeWait > 0 && p.meleeCdTimer <= 0) {
+    p.meleeWait = 0;
+    const aim = aimDirection(p, intent, _aim);
+    meleeAttack(state, aim.x, aim.y);
+    p.meleeCdTimer = MELEE.cooldown;
+    p.meleeAnimTimer = MELEE.active;
   }
 
   // Ranged — held; fires at the weapon cooldown. PIERCE changes what a shot DOES;

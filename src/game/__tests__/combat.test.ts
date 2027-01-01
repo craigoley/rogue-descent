@@ -7,9 +7,11 @@ import { createEnemyPool, spawnEnemy } from '../Enemy';
 import { activeProjectileCount } from '../Projectile';
 import { activeParticleCount } from '../Particle';
 import { damagePlayer, meleeAttack } from '../Combat';
+import { applyPickup } from '../Pickup';
 import {
   DASH,
   DROP,
+  EARLY_PRESS,
   ENEMY,
   MELEE,
   PLAYER_COMBAT,
@@ -196,6 +198,158 @@ describe('Melee', () => {
     expect(ep.kbVx).toBeCloseTo(DROP.meleeKnockback, 5); // launched
     expect(ep.kbVx).toBeGreaterThan(eb.kbVx); // strictly harder than base
     expect(ep.health).toBe(hpp - TUNING.meleeDamage); // damage UNCHANGED
+  });
+});
+
+describe('Early presses', () => {
+  const meleeReadyStep = Math.ceil(MELEE.cooldown / DT);
+  // The base recharge crosses zero one step after its nominal whole-step duration.
+  const dashReadyStep = Math.floor(TUNING.dashRecharge / DT) + 1;
+  const holdSteps = Math.floor(EARLY_PRESS.holdSec / DT);
+
+  function idle(s: GameState, steps: number): void {
+    const intent = createIntent();
+    for (let step = 0; step < steps; step++) update(s, intent, DT);
+  }
+
+  it('ROGUEDESCENT-T46 an early press swings as soon as the sword is ready', () => {
+    const s = arena();
+    const p = s.player;
+    update(s, { ...createIntent(), melee: true }, DT);
+    idle(s, meleeReadyStep - 3);
+
+    spawnEnemy(s.enemies, p.x - MELEE.range, p.y);
+    spawnEnemy(s.enemies, p.x + MELEE.range, p.y);
+    const [oldTarget, newTarget] = s.enemies.filter((e) => e.active);
+    const oldHealth = oldTarget.health;
+    const newHealth = newTarget.health;
+    const intent = { ...createIntent(), melee: true, aimX: -1, aimY: -1 };
+    update(s, intent, DT);
+    expect(intent.melee).toBe(false);
+
+    intent.aimX = 1;
+    intent.aimY = 1;
+    update(s, intent, DT);
+    expect(p.meleeAnimTimer).toBe(0);
+    expect(oldTarget.health).toBe(oldHealth);
+    expect(newTarget.health).toBe(newHealth);
+
+    update(s, intent, DT);
+    expect(p.meleeAnimTimer).toBe(MELEE.active);
+    expect(oldTarget.health).toBe(oldHealth);
+    expect(newTarget.health).toBe(newHealth - TUNING.meleeDamage);
+  });
+
+  it('ROGUEDESCENT-T46 an early press dashes as soon as a dash is there', () => {
+    const s = arena();
+    const p = s.player;
+    update(s, dashIntent(), DT);
+    idle(s, dashReadyStep - 3);
+
+    const intent = dashIntent();
+    update(s, intent, DT);
+    expect(intent.dash).toBe(false);
+
+    intent.moveX = -1;
+    intent.moveY = -1;
+    update(s, intent, DT);
+    expect(p.dashTimer).toBe(0);
+    expect(p.dashCharges).toBe(0);
+
+    update(s, intent, DT);
+    expect(p.dashTimer).toBe(DASH.duration);
+    expect(p.dashCharges).toBe(0);
+    expect(p.dashDirX).toBeCloseTo(-1);
+    expect(p.dashDirY).toBeCloseTo(0);
+    expect(p.x).toBeLessThan(p.prevX);
+  });
+
+  it('ROGUEDESCENT-T46 steady taps keep the sword going', () => {
+    const s = arena();
+    const tapSteps = Math.round(1 / (4 * DT));
+    const swings: number[] = [];
+    const intent = createIntent();
+    for (let step = 0; step <= 8 * tapSteps; step++) {
+      intent.melee = step % tapSteps === 0;
+      update(s, intent, DT);
+      if (s.player.meleeAnimTimer === MELEE.active) swings.push(step);
+    }
+
+    // The first five swings run at cooldown. The next tap is outside the buffer
+    // when the sword becomes ready, so the following tap starts the sixth swing.
+    expect(swings).toEqual([
+      0, meleeReadyStep, 2 * meleeReadyStep, 3 * meleeReadyStep, 4 * meleeReadyStep,
+      8 * tapSteps,
+    ]);
+  });
+
+  it('ROGUEDESCENT-T46 a waiting press counts once', () => {
+    const s = arena();
+    const intent = createIntent();
+    const swings: number[] = [];
+    const dashes: number[] = [];
+    // For each action, a second tap renews a wait that would expire before readiness.
+    for (let step = 0; step <= 2 * dashReadyStep; step++) {
+      intent.melee = step === 0 || step === meleeReadyStep - holdSteps - 1 || step === meleeReadyStep - 2;
+      intent.dash = step === 0 || step === dashReadyStep - holdSteps - 1 || step === dashReadyStep - 2;
+      update(s, intent, DT);
+      if (s.player.meleeAnimTimer === MELEE.active) swings.push(step);
+      if (s.player.dashTimer === DASH.duration) dashes.push(step);
+    }
+    expect(swings).toEqual([0, meleeReadyStep]);
+    expect(dashes).toEqual([0, dashReadyStep]);
+    expect(s.player.dashCharges).toBe(DASH.baseCharges);
+  });
+
+  it('ROGUEDESCENT-T46 pressing more often makes nothing ready sooner', () => {
+    const s = arena();
+    const intent = createIntent();
+    const swings: number[] = [];
+    const dashes: number[] = [];
+    for (let step = 0; step <= 2 * dashReadyStep; step++) {
+      intent.melee = true;
+      intent.dash = true;
+      update(s, intent, DT);
+      if (s.player.meleeAnimTimer === MELEE.active) swings.push(step);
+      if (s.player.dashTimer === DASH.duration) dashes.push(step);
+    }
+    expect(swings).toEqual(Array.from(
+      { length: Math.floor(2 * dashReadyStep / meleeReadyStep) + 1 },
+      (_, index) => index * meleeReadyStep,
+    ));
+    expect(dashes).toEqual([0, dashReadyStep, 2 * dashReadyStep]);
+  });
+
+  it('ROGUEDESCENT-T46 a press far too early is forgotten', () => {
+    const s = arena();
+    update(s, { ...createIntent(), melee: true, dash: true }, DT);
+    const earlyStep = Math.ceil(DASH.duration / DT) + 1;
+    idle(s, earlyStep - 1);
+
+    const intent = { ...createIntent(), melee: true, dash: true };
+    for (let step = earlyStep; step <= dashReadyStep; step++) {
+      update(s, intent, DT);
+      expect(s.player.meleeAnimTimer).toBe(0);
+      expect(s.player.dashTimer).toBe(0);
+    }
+    expect(s.player.meleeCdTimer).toBe(0);
+    expect(s.player.dashCharges).toBe(DASH.baseCharges);
+  });
+
+  it('ROGUEDESCENT-T46 a double tap spends one dash', () => {
+    const s = arena();
+    applyPickup(s.player, 'extraCharge');
+    const charges = s.player.dashCharges;
+    update(s, dashIntent(), DT);
+    idle(s, Math.floor(DASH.duration / (2 * DT)));
+
+    const secondPress = dashIntent();
+    update(s, secondPress, DT);
+    expect(secondPress.dash).toBe(false);
+    expect(s.player.dashTimer).toBeGreaterThan(0);
+    idle(s, Math.ceil(DASH.duration / DT));
+    expect(s.player.dashTimer).toBe(0);
+    expect(s.player.dashCharges).toBe(charges - 1);
   });
 });
 
