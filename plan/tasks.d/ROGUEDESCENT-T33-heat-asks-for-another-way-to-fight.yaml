@@ -23,6 +23,7 @@
     - src/audio/__tests__/AudioManager.test.ts
     - src/style.css
     - src/utils/constants.ts
+    - "src/audio/AudioEngine.ts"
   design: |
     Two options join the four on the card SET YOUR HEAT. Each is on or off (one rank) and is worth 2 Heat. The four that are there stay.
     A. The options.

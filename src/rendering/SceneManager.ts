@@ -39,6 +39,7 @@ import {
 } from '../utils/constants';
 import { deadZoneFollow, lerp, type Vec2 } from '../utils/math';
 import { fightLean, followDeadZone, viewBox } from './viewFrame';
+import { watchSize } from './watchSize';
 
 /** Bloom quality / auto-downgrade tier. 'off' bypasses the composer (the exact
  *  PR-A/B direct-render path — zero bloom cost). */
@@ -103,6 +104,13 @@ export class SceneManager {
     this.initBloom();
     this.resize();
     window.addEventListener('resize', this.resize);
+    // A phone browser can settle the page's size without a window resize event, or
+    // send the event before the page has its new size. So watch the page itself too.
+    watchSize(container, () => {
+      if (this.containerWidth() === this.viewWidth && this.containerHeight() === this.viewHeight) return;
+      this.resize();
+      this.render(); // a new size clears the canvas after this frame was drawn
+    });
   }
 
   /** Take over the void colour of the floor that was just built. */
@@ -171,8 +179,8 @@ export class SceneManager {
   private readonly _screenPx = { x: 0, y: 0 };
   worldToScreenPx(worldX: number, worldY: number): { x: number; y: number } {
     this._projP.set(worldX, 0, worldY).project(this.camera);
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+    const w = this.containerWidth();
+    const h = this.containerHeight();
     this._screenPx.x = (this._projP.x * 0.5 + 0.5) * w;
     this._screenPx.y = (-this._projP.y * 0.5 + 0.5) * h;
     return this._screenPx;
@@ -220,8 +228,8 @@ export class SceneManager {
   /** Size the composer + bloom pass to the viewport at the current tier's capped
    *  pixel ratio (below the renderer's DPR-2 — the #1 mobile cost control). */
   private sizeComposer(): void {
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+    const w = this.containerWidth();
+    const h = this.containerHeight();
     const cap = this.bloomQuality === 'half' ? BLOOM.halfPixelRatio : BLOOM.fullPixelRatio;
     this.composer.setPixelRatio(Math.min(window.devicePixelRatio, cap));
     this.composer.setSize(w, h);
@@ -269,9 +277,17 @@ export class SceneManager {
     this.camera.lookAt(this.target);
   }
 
+  private containerWidth(): number {
+    return this.container.clientWidth || window.innerWidth;
+  }
+
+  private containerHeight(): number {
+    return this.container.clientHeight || window.innerHeight;
+  }
+
   private resize = (): void => {
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+    const w = this.containerWidth();
+    const h = this.containerHeight();
     this.viewWidth = w;
     this.viewHeight = h;
     const { left, right, top, bottom } = viewBox(w, h);

@@ -92,3 +92,21 @@ test('ROGUEDESCENT-T24 the game opens without a network', async ({ page, context
   await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15_000 });
   await expect(page.locator('canvas').first()).toBeVisible();
 });
+
+test('the picture fills the screen when the page settles late, without a resize event', async ({ page }) => {
+  await page.setViewportSize({ width: 430, height: 751 });
+  // An iPhone started the game with the page still at this size, then let it grow.
+  await page.addInitScript(() => {
+    document.addEventListener('readystatechange', () => {
+      const app = document.getElementById('app');
+      if (app && document.readyState === 'interactive') app.style.cssText = 'width: 414px; height: 356px';
+    });
+  });
+  await page.goto('/?seed=12345');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15_000 });
+  const size = () => page.locator('#app canvas').first().evaluate((el) => [el.clientWidth, el.clientHeight]);
+  expect(await size()).toEqual([414, 356]);
+
+  await page.evaluate(() => { document.getElementById('app')!.style.cssText = ''; });
+  await expect.poll(size).toEqual([430, 751]);
+});
