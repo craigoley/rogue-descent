@@ -29,6 +29,7 @@ import type { SceneManager } from './SceneManager';
 import { Minimap } from './Minimap';
 import type { RoomKind } from '../game/RoomKinds';
 import { PickupInfo } from './PickupInfo';
+import { PowerChips } from './PowerChips';
 import { BOSS_NAME } from './foeText';
 import { themeForDepth } from './floorTheme';
 import { nearestLiveEnemyInRoom } from './softlock';
@@ -48,31 +49,6 @@ import {
   TUNING_RANGES,
   VIGNETTE,
 } from '../utils/constants';
-
-/** A leveled-powerup chip (Phase 9): the chip element + its pip dots, plus the render-
- *  side change-diff state (HUD reduction): `prevLevel` to detect an increment and
- *  `flareUntil` (wall-clock ms) so a leveled-up chip FLARES briefly out of its collapsed
- *  state — the chip flare IS the pickup/level feedback. */
-interface LevelChip {
-  chip: HTMLSpanElement;
-  pips: HTMLSpanElement[];
-  prevLevel: number;
-  flareUntil: number;
-}
-
-/** Light the chip when held (level > 0), fill `level` pips, and drive the collapsed→
- *  flare→collapse change-feedback: an INCREMENT arms a brief flare (brighten + a slight
- *  scale); reduce-motion keeps the brighten (info) but drops the scale (motion). The
- *  chips' default collapsed/dim look is pure CSS — this only adds the transient flare. */
-function setChipLevel(c: LevelChip, level: number, now: number, reduceMotion: boolean): void {
-  if (level > c.prevLevel) c.flareUntil = now + HUD_UI.chipFlareMs; // leveled up → flare
-  c.prevLevel = level;
-  const flaring = now < c.flareUntil;
-  c.chip.classList.toggle('is-on', level > 0);
-  c.chip.classList.toggle('is-flaring', flaring); // brighten (info — kept under reduce-motion)
-  c.chip.classList.toggle('is-flaring-scale', flaring && !reduceMotion); // the pop (motion — gated)
-  for (let i = 0; i < c.pips.length; i++) c.pips[i].classList.toggle('is-filled', i < level);
-}
 
 /** One word when a room is not a plain fight. An ambush says it when it springs. */
 const ROOM_CALL: Record<RoomKind, string> = {
@@ -183,28 +159,7 @@ export class HUD {
   /** Per-floor latch: true once the depth has faded on THIS floor (entering its first
    *  combat room). Reset to false on each new-floor arrival so the depth re-shows. */
   private depthFaded = false;
-  /** Leveled-powerup chips (Phase 9): each shows up to POWERUP_MAX_LEVEL pips
-   *  (filled = current level), lit when level > 0. */
-  private readonly meleeChip: LevelChip;
-  private readonly rangedChip: LevelChip;
-  private readonly pierceChip: LevelChip;
-  private readonly knockbackChip: LevelChip;
-  /** Synergy arc PR1: the first on-hit EFFECT chip (crimson, distinct tier). */
-  private readonly lifestealChip: LevelChip;
-  /** Synergy arc PR2: the BURN effect chip (ember orange). */
-  private readonly burnChip: LevelChip;
-  /** Synergy arc PR3: the CHAIN effect chip (electric blue-white). */
-  private readonly chainChip: LevelChip;
-  /** Synergy arc PR4 (finale): the CRIT effect chip (gold). */
-  private readonly critChip: LevelChip;
-  /** Meta PR1: the FREEZE effect chip (icy cyan; unlockable — dimmed until earned). */
-  private readonly freezeChip: LevelChip;
-  /** Meta PR2: the FIRE-RATE track chip (lime; unlockable — dimmed until earned). */
-  private readonly fireRateChip: LevelChip;
-  /** Defensive axis: the MAX-HP track chip (vital green; BASE). */
-  private readonly maxHpChip: LevelChip;
-  /** Defensive axis: the DAMAGE-REDUCTION / ARMOR track chip (steel-blue; BASE). */
-  private readonly armorChip: LevelChip;
+  private readonly powerChips: PowerChips;
   private readonly tutorialEl: HTMLDivElement;
   private tutorialState: 'idle' | 'showing' | 'done' = 'idle';
   private tutorialShownAt = 0;
@@ -313,49 +268,7 @@ export class HUD {
     dashRow.append(dashLabel, pips);
     bars.appendChild(dashRow);
 
-    // Active-powerup chips (#30, #9 leveled) — the held build at a glance (powerups
-    // persist across descent). A chip appears with its first level; each carries up to POWERUP_MAX_LEVEL pips (filled = level) so
-    // the TIER reads (reusing the dash-pip idiom). Colour = the verb language
-    // (melee/knockback orange, ranged/pierce blue).
-    const powersRow = document.createElement('div');
-    powersRow.className = 'hud-bar-row is-powers hud-powers';
-    const makeChip = (text: string, mod: string, color: string): LevelChip => {
-      const chip = document.createElement('span');
-      chip.className = `hud-chip ${mod}`;
-      chip.style.setProperty('--chip-color', color);
-      const label = document.createElement('span');
-      label.className = 'hud-chip-label';
-      label.textContent = text;
-      const pipWrap = document.createElement('span');
-      pipWrap.className = 'hud-chip-pips';
-      const pips: HTMLSpanElement[] = [];
-      for (let i = 0; i < POWERUP_MAX_LEVEL; i++) {
-        const pip = document.createElement('span');
-        pip.className = 'hud-chip-pip';
-        pipWrap.appendChild(pip);
-        pips.push(pip);
-      }
-      chip.append(label, pipWrap);
-      powersRow.appendChild(chip);
-      return { chip, pips, prevLevel: 0, flareUntil: 0 };
-    };
-    this.meleeChip = makeChip('MELEE', 'is-melee', CSS_PALETTE.melee);
-    this.rangedChip = makeChip('RANGED', 'is-ranged', CSS_PALETTE.projectile);
-    this.pierceChip = makeChip('PIERCE', 'is-pierce', CSS_PALETTE.projectile);
-    this.knockbackChip = makeChip('KNOCKBACK', 'is-knockback', CSS_PALETTE.melee);
-    // Synergy arc PR1 — LIFESTEAL: the first EFFECT chip, crimson (its own tier vs
-    // the orange/blue stat-tracks). As burn/chain/crit join, this row may need a
-    // second line / stat-vs-effect grouping — defer that until it actually overflows.
-    this.lifestealChip = makeChip('LIFESTEAL', 'is-lifesteal', CSS_PALETTE.lifesteal);
-    this.burnChip = makeChip('BURN', 'is-burn', CSS_PALETTE.burn);
-    this.chainChip = makeChip('CHAIN', 'is-chain', CSS_PALETTE.chain);
-    this.critChip = makeChip('CRIT', 'is-crit', CSS_PALETTE.crit);
-    this.freezeChip = makeChip('FREEZE', 'is-freeze', CSS_PALETTE.freeze);
-    this.fireRateChip = makeChip('FIRE RATE', 'is-fire-rate', CSS_PALETTE.fireRate);
-    // Defensive build axis (BASE) — the two new tracks, vital-green + steel-blue.
-    this.maxHpChip = makeChip('MAX HP', 'is-maxhp', CSS_PALETTE.maxHp);
-    this.armorChip = makeChip('ARMOR', 'is-armor', CSS_PALETTE.armor);
-    bars.appendChild(powersRow);
+    this.powerChips = new PowerChips(bars);
 
     container.appendChild(bars);
 
@@ -807,21 +720,8 @@ export class HUD {
     }
     this.prevDepth = state.run.depth;
 
-    // Active powerups (collapsed/dim by default; a leveled-up chip FLARES = the pickup/
-    // level feedback). Persists across descent — the only on-screen build reminder.
     const chipNow = performance.now();
-    setChipLevel(this.meleeChip, state.player.meleeLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.rangedChip, state.player.rangedLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.pierceChip, state.player.pierceLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.knockbackChip, state.player.knockbackLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.lifestealChip, state.player.lifestealLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.burnChip, state.player.burnLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.chainChip, state.player.chainLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.critChip, state.player.critLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.freezeChip, state.player.freezeLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.fireRateChip, state.player.fireRateLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.maxHpChip, state.player.hpLevel, chipNow, this.reduceMotion);
-    setChipLevel(this.armorChip, state.player.drLevel, chipNow, this.reduceMotion);
+    this.powerChips.update(state.player, chipNow, this.reduceMotion);
 
     this.updateRoomCall(state, chipNow);
     const slotTaken = bossShows || chipNow < this.roomCallUntil;

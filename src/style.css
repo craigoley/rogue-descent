@@ -283,7 +283,7 @@ body {
 
 /* Active-powerup chips (third row in .hud-bars). The row IS the chip flex
    container (no text label — the chips name themselves). Each chip carries its
-   verb colour via --chip-color (set from CSS_PALETTE in HUD.ts). Only
+   pickup colour via --chip-color (set from DROP_COLOR in PowerChips.ts). Only
    a held power has a chip (.is-on). Glyphs are CSS-
    drawn from currentColor so they take the colour reliably on every device
    (no font/emoji dependency). Lives in the left column; flex-wrap is a safety so
@@ -440,6 +440,39 @@ body {
   clip-path: polygon(50% 0, 100% 18%, 100% 55%, 50% 100%, 0 55%, 0 18%);
 }
 
+/* FAST DASH: a circular recharge arrow with its head at the upper right. */
+.hud-chip.is-fast-dash::before {
+  width: 11px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(
+    65% 10%, 70% 0, 100% 33%, 58% 42%, 66% 27%, 47% 21%, 26% 30%, 17% 50%,
+    22% 71%, 40% 84%, 65% 80%, 80% 61%, 94% 67%, 74% 92%, 46% 100%,
+    19% 89%, 3% 66%, 3% 42%, 18% 19%, 43% 8%
+  );
+}
+
+/* DASH STRIKE: a diagonal blade with two trailing strokes. */
+.hud-chip.is-dash-strike::before {
+  width: 11px;
+  height: 10px;
+  background:
+    linear-gradient(135deg, transparent 39%, currentColor 40% 60%, transparent 61%) right top / 8px 8px no-repeat,
+    linear-gradient(135deg, transparent 39%, currentColor 40% 60%, transparent 61%) left 2px / 5px 5px no-repeat,
+    linear-gradient(135deg, transparent 39%, currentColor 40% 60%, transparent 61%) 1px bottom / 4px 4px no-repeat;
+}
+
+/* RIPOSTE: a sword with a crossguard inside a ring. */
+.hud-chip.is-riposte::before {
+  width: 10px;
+  height: 10px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background:
+    linear-gradient(currentColor, currentColor) center / 2px 6px no-repeat,
+    linear-gradient(currentColor, currentColor) center 5px / 6px 1px no-repeat;
+}
+
 /* Phase 9 — leveled-powerup chip pips (filled = current tier). Reuses the dash-pip
    read: small dots after the label, lit at the chip's --chip-color. */
 .hud-chip-pips {
@@ -457,6 +490,23 @@ body {
 .hud-chip-pip.is-filled {
   background: currentColor;
   opacity: 1;
+}
+
+@media (max-width: 960px) {
+  .hud-powers.is-tight {
+    gap: 4px;
+  }
+  .hud-powers.is-tight .hud-chip {
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  /* Keep the pop inside its column when neighbouring chips are close. */
+  .hud-powers.is-tight .hud-chip.is-flaring-scale {
+    transform: scaleY(1.14);
+  }
+  .hud-powers.is-tight .hud-chip:not(.is-flaring) .hud-chip-label {
+    display: none;
+  }
 }
 
 /* Touch virtual stick — purely visual feedback; the listeners capture touches,
