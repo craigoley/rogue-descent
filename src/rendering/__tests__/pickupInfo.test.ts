@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BASE_RUN_CONFIG, createGameState, regenerate, update as step } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
-import { spawnPickup, updatePickups, type Pickup } from '../../game/Pickup';
+import { spawnPickup, updatePickups, type Pickup, type PickupKind } from '../../game/Pickup';
 import { ALTAR, HUD_UI, SIM_DT } from '../../utils/constants';
 import { openChoice, PickupInfo } from '../PickupInfo';
 import { POWER_TEXT } from '../powerText';
@@ -72,13 +72,13 @@ function setupPickupInfo(
   const { x, y, roomIndex: room } = marker;
   Object.assign(state.player, { x, y });
 
-  function offerChoice() {
-    spawnPickup(state.pickups, x + 1, y, 'ranged', room, 1);
+  function offerChoice(right: PickupKind = 'ranged') {
+    spawnPickup(state.pickups, x + 1, y, right, room, 1);
     spawnPickup(state.pickups, x - 1, y, 'burn', room, 1);
   }
 
-  function collectPower(now: number, slotTaken: boolean) {
-    spawnPickup(state.pickups, x, y, 'crit', room);
+  function collectPower(now: number, slotTaken: boolean, kind: PickupKind = 'crit') {
+    spawnPickup(state.pickups, x, y, kind, room);
     info.update(state, now - 1, slotTaken);
     updatePickups(state, SIM_DT);
     info.update(state, now, slotTaken);
@@ -163,6 +163,23 @@ it('ROGUEDESCENT-T29 a choice in this room still shows both powers', () => {
     ['BURN', 'Your hits set enemies on fire'],
     ['RANGED', 'One more bolt with every shot'],
   ]);
+});
+
+it('ROGUEDESCENT-T48 the card of DASH STRIKE names its price', () => {
+  const description = 'Your dash wounds but protects less';
+  const choice = setupPickupInfo();
+  choice.offerChoice('dashStrike');
+  choice.update(100, true);
+  expect(choice.root.classList.contains('is-visible')).toBe(true);
+  expect(choice.root.children.map((card) => card.style.display)).toEqual(['', '']);
+  expect(choice.root.children[1].children.map((line) => line.textContent)).toEqual(['DASH STRIKE', description]);
+
+  const single = setupPickupInfo();
+  single.collectPower(100, true, 'dashStrike');
+  expect(single.state.player.dashStrike).toBe(true);
+  expect(single.root.classList.contains('is-visible')).toBe(true);
+  expect(single.root.children[1].style.display).toBe('none');
+  expect(single.root.children[0].children.map((line) => line.textContent)).toEqual(['DASH STRIKE', description]);
 });
 
 it('ROGUEDESCENT-T29 the line about a power still stays at the top for its time', () => {

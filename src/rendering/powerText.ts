@@ -37,7 +37,7 @@ export const POWER_TEXT: Record<PickupKind, { name: string; what: string }> = {
   knockback: { name: 'KNOCKBACK', what: 'Your sword throws enemies back' },
   extraCharge: { name: 'EXTRA DASH', what: 'One more dash in reserve' },
   fasterRecharge: { name: 'FAST DASH', what: 'Dashes come back sooner' },
-  dashStrike: { name: 'DASH STRIKE', what: 'Dashing through enemies wounds them' },
+  dashStrike: { name: 'DASH STRIKE', what: 'Your dash wounds but protects less' },
   lifesteal: { name: 'LIFESTEAL', what: 'Your hits heal you' },
   burn: { name: 'BURN', what: 'Your hits set enemies on fire' },
   chain: { name: 'CHAIN', what: 'Your hits jump to enemies nearby' },
