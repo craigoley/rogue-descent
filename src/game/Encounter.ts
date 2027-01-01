@@ -326,6 +326,7 @@ export function updateEncounterEntry(state: GameState): void {
       // mult so the HP bar + 50% gate match the boss's actual HP.
       const e = state.enemies[slot];
       e.health = bossHpForDepth(state.run.depth) * hm.health;
+      e.fullHealth = e.health;
       e.attackDamage = bossDamageForDepth(state.run.depth) * hm.damage;
       state.boss = createBossState(slot, state.run.depth, hm.health, bossOfRun(state.run));
     }
@@ -345,6 +346,7 @@ function spawnInRoom(state: GameState, s: Spawn, idx: number): Enemy | null {
   if (s.champion) {
     e.champion = true;
     e.health *= ROOM_KINDS.championHealth;
+    e.fullHealth = e.health;
     e.attackDamage *= ROOM_KINDS.championDamage;
   }
   return e;
