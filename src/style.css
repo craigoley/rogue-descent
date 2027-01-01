@@ -1137,15 +1137,30 @@ body {
   opacity: 0.8;
 }
 
-/* Below 640 px the list is longer than the screen: the dungeon of the day stays at the
-   card's lower edge, on an opaque ground. Only this row, so the heat card is untouched. */
 @media (max-width: 639px) {
-  .run-start-row.is-day {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    background: #14141f;
-    border-color: rgba(255, 255, 255, 0.28);
+  .run-start-card.is-lean {
+    max-height: calc(100dvh - 48px);
+  }
+  .is-lean .run-start-list {
+    display: block;
+    columns: 2;
+    column-gap: 8px;
+  }
+  .is-lean .run-start-row {
+    width: 100%;
+    margin-bottom: 7px;
+    padding: 8px 10px;
+    break-inside: avoid;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .is-lean .run-start-row-note {
+    text-align: left;
+  }
+  .is-lean .run-start-row.is-day {
+    column-span: all;
+    margin-bottom: 0;
   }
 }
 
