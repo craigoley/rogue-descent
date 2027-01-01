@@ -87,7 +87,7 @@ import { lerp, type Vec2 } from '../utils/math';
 import { addBossWeapons, buildShape, makeFigure, type BossWeapon, type Figure } from './figures';
 import { advanceGait, attackPose, legSwing, newGait, posesFor, resetGait, walkBob, type Gait, type Pose } from './figureMotion';
 import { DROP_COLOR, POWER_TEXT } from './powerText';
-import { bossHitGlow, pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
+import { bossHitGlow, enemyState, pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
 import { DangerMarks } from './DangerMarks';
 
 /** The hue of each kind: its glow, and what tells the kinds apart. */
@@ -1526,9 +1526,7 @@ export class EntityRenderer {
 
       this.moveEnemy(fig, e, this.enemyGaits[i], ex, ey, now, frameDt);
 
-      // Recolour priority: hit-flash > STUN > BURN > FROZEN > telegraph > resting.
-      // The wind-up POSE shows under every one of them, so a burning enemy that is
-      // about to strike still says so.
+      // Recolour priority: hit flash > lit fuse > stun > wind-up > burn > freeze > rest.
       const windUp = e.phase === 'telegraph' ? phaseProgress(e) : 0;
       if (e.champion) {
         this.championRing.position.set(ex, BLOB.y, ey);
@@ -1558,20 +1556,26 @@ export class EntityRenderer {
         const phase = elapsed * (G.pulseRateStart + (G.pulseRateEnd - G.pulseRateStart) * elapsed / (2 * HEAT.fuseSec));
         const wave = this.reduceMotion ? 1 : 0.5 + 0.5 * Math.sin(phase);
         paint(fig, PALETTE.enemyTelegraph, G.glowMin + (G.glowMax - G.glowMin) * wave);
-      } else if (e.stunTimer > 0) {
-        // STUNNED (Phase 9 PR2): cold disabled tint + a dazed sway, so the CC reads.
-        paint(fig, PALETTE.enemyStunned, VFX.stateEmissive);
-        fig.inner.rotation.z += Math.sin(now * VFX.stunSwayRate) * VFX.stunSwayAmp;
-        scale = 1;
-      } else if (e.burnTimer > 0) {
-        paint(fig, PALETTE.enemyBurning, VFX.invulnEmissive); // ember-orange DoT glow
-      } else if (e.slowTimer > 0) {
-        paint(fig, PALETTE.enemyFrozen, VFX.stateEmissive); // icy cyan: slowed
-      } else if (e.phase === 'telegraph') {
-        // Wind-up tell (shared across types): the warning colour comes up with the arm.
-        paint(fig, PALETTE.enemyTelegraph, VFX.stateEmissive * windUp);
       } else {
-        paintRest(fig, ENEMY_BODY_COLOR[e.type], FIGURE.glow.enemy);
+        switch (enemyState(e)) {
+          case 'stunned':
+            paint(fig, PALETTE.enemyStunned, VFX.stateEmissive);
+            fig.inner.rotation.z += Math.sin(now * VFX.stunSwayRate) * VFX.stunSwayAmp;
+            scale = 1;
+            break;
+          case 'windUp':
+            paint(fig, PALETTE.enemyTelegraph, VFX.stateEmissive * windUp);
+            break;
+          case 'burning':
+            paint(fig, PALETTE.enemyBurning, VFX.invulnEmissive);
+            break;
+          case 'frozen':
+            paint(fig, PALETTE.enemyFrozen, VFX.stateEmissive);
+            break;
+          case 'rest':
+            paintRest(fig, ENEMY_BODY_COLOR[e.type], FIGURE.glow.enemy);
+            break;
+        }
       }
       fig.group.scale.setScalar(scale * drawnSize(e));
 
