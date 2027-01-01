@@ -1,0 +1,99 @@
+- id: ROGUEDESCENT-T35
+  title: "The floor shows where a boss's blow or an ogre's leap will land"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Boss.ts
+    - src/rendering/dangerShape.ts
+    - src/rendering/DangerMarks.ts
+    - src/rendering/EntityRenderer.ts
+    - src/rendering/__tests__/dangerShape.test.ts
+    - src/utils/constants.ts
+  design: |
+    While the boss or an ogre (type 'bruiser') winds up, the ground that its blow will cover is marked on the floor. The mark fills up from
+    the attacker outward and is full in the moment the blow lands. No rule of the fight changes.
+    A. How far a blow reaches, in src/game/Boss.ts.
+    1. SLAM.run and CLEAVE.run each work out their reach inline. Move that into one optional function per table entry, `reach(phase2)`, and
+       let run() use it, so the mark and the blow cannot drift apart. SUMMON has none.
+    2. Export `bossBlowReach(boss: BossState): number`: the reach of the attack that attackCursor points at, looked up in attacksFor() exactly
+       as updateBoss() does it. It is 0 for SUMMON, which hurts nobody.
+    B. The shape, in a new pure file src/rendering/dangerShape.ts (no three, no page).
+    3. `threatOf(state, e, out)` fills { ax, ay, bx, by, reach } and returns true only for an active boss or bruiser in 'telegraph' or 'strike'.
+       For the boss, a and b are both its position. False when bossBlowReach() is 0.
+       For the ogre, a is its position and b the end of its leap: along (lungeDirX, lungeDirY), for lungeSpeed times the strike time that is
+       left (the whole strike during the wind-up), times slowFactor while slowTimer runs, and kept inside its room by its radius. The reach
+       is its attackReach. This is the direction it fixed when the wind-up began, and not where the hero stands now.
+    4. `dangerOutline(out, threat, reach, rect)` writes a fixed number of points around a line from a to b with that reach, each then
+       clamped to the rectangle of the room in world units. Clamping gives the part of the shape that lies in the room, because a and b
+       are in the room. So the mark never lies on a wall or over the void.
+    C. The drawing, in a new file src/rendering/DangerMarks.ts.
+    5. One pooled mark per enemy slot, made once in the constructor, each with two flat meshes and an edge line on buffers of fixed size. The
+       pale one and the edge show the whole area from the first frame of the wind-up. The stronger one uses the same outline with the
+       reach times the progress of the wind-up. During the strike it is full, and after that it is hidden. Nothing is allocated per frame.
+    6. Colour PALETTE.enemyTelegraph, the colour every wind-up has already. Put height, opacities, edge and the number of points in a new
+       block DANGER_MARK in src/utils/constants.ts, with a comment each. It lies above the floor and below the weak-side wedge of the boss
+       (BOSS_VFX.weakArcHeight), and it must stay pale enough that figures, bolts and that wedge read clearly on it.
+    7. The growing fill is information, so Reduce Motion keeps it. There is no pulse.
+    D. In src/rendering/EntityRenderer.ts.
+    8. Create the marks in the constructor and call `this.dangerMarks.sync(state, alpha)` in sync(). For the progress of the boss take
+       the longest timer seen in this wind-up, as syncBoss() does, because its attacks differ in length.
+    9. In syncEnemies() every figure turns to the hero in every frame, also an ogre that has already fixed its leap. An ogre in
+       'telegraph' or 'strike' faces `Math.atan2(-e.lungeDirY, e.lungeDirX)` instead.
+    The ghoul, the knight, the cultist, the beetle and the skull get no mark: they come in groups, and the floor would be full of them.
+    Tests go through update() with a real boss and a real ogre. For the boss, put the hero at many spots just inside and just outside the
+    mark and compare with what the blow does, for the slam and the cleave, in both phases.
+    Look at it in a browser at 390 by 844 and at 960 by 600: the boss of floor 1 (?scene=boss starts beside it), also close to a wall, and an
+    ogre. Ogres come from floor 5 on, so start a local build at that depth for the look, and do not commit that change. Look at the
+    pictures of `npm run play` too.
+    INVARIANT blows-kept: slam and cleave reach as far as before in both phases: 4 and 5 tiles, then 5.2 and 6.5.
+    INVARIANT small-foes-quiet: no mark lies under an enemy that is not winding up, nor under the smaller kinds.
+  acceptance:
+    - claim: "The mark of the boss covers exactly the ground where its slam and its cleave hurt, in both phases."
+      proof: "unit test: ROGUEDESCENT-T35 the mark of the boss is where the blow hurts"
+    - claim: "The mark of an ogre lies along the leap it has fixed, also when the hero steps aside, and nobody outside it is hit."
+      proof: "unit test: ROGUEDESCENT-T35 the mark of an ogre lies along its leap"
+    - claim: "The mark ends at the walls of the room."
+      proof: "unit test: ROGUEDESCENT-T35 the mark ends at the walls"
+    - claim: "A boss that calls its helpers shows no mark, because that hurts nobody, and the next slam shows one."
+      proof: "unit test: ROGUEDESCENT-T35 calling helpers shows no mark"
+    - claim: "The marks are drawn in the running game."
+      proof: "grep: this.dangerMarks.sync(state, alpha) in src/rendering/EntityRenderer.ts"
+    - claim: "An ogre that winds up faces the way it will leap."
+      proof: "grep: Math.atan2(-e.lungeDirY, e.lungeDirX) in src/rendering/EntityRenderer.ts"
+    - claim: "invariant:blows-kept slam and cleave reach as far as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T35 slam and cleave reach as far as before"
+    - claim: "invariant:small-foes-quiet an enemy that does not wind up, or is of a smaller kind, has no mark."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T35 the smaller enemies leave the floor clear"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first, and the dash is a way out
+    of each one.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: the boss raises its weapon and the ground around it fills with amber. They see whether they stand in it, walk
+    out or dash, and a cleave looks wider than a slam before it lands. An ogre shows the lane of its leap, so they know which side is free.
+    Today a wind-up says when a blow comes and not where. The boss hits everyone within 4 to 6.5 tiles, far beyond its body of 1.4 and its
+    weapon, and nothing shows that distance. The end screen says "Get well away", and the player cannot see how far that is.
+    Found by reading the code, not by playing. The opacities are to be tuned on the live site.
+    Settled by lookup: is any reach drawn today? -> no; syncBoss() and syncEnemies() in src/rendering/EntityRenderer.ts change pose, colour and size in
+    a wind-up. The wedge under the boss shows where to hit it. Its ring has a radius of 1.3 and marks nothing.
+    Settled by lookup: how large are the blows? -> attackReach 2.6 plus radius 1.4 is 4 for the slam. The cleave takes it times 1.25, and
+    phase 2 times 1.3 (ENEMY_TYPES.boss and BOSS in src/utils/constants.ts). An ogre reaches 2.2 and leaps about 1.65 tiles.
+    Settled by lookup: does the ogre mislead? -> yes; updateBruiser() fixes the leap when the wind-up starts, and the figure keeps
+    turning to the hero. A player who steps aside sees it aim at them while it will leap past.
+    Settled by lookup: is this already filed or decided? -> no. ROGUEDESCENT-T18 made the same heavy wind-ups heard, and no task draws where a blow lands. The
+    roadmap says to build on the new look and the bosses and not to redo them, and this adds to both.
+    Settled by lookup: does a run stay winnable? -> yes; the numbers of every blow stay, and a guard checks them. The player only sees more.
+    Settled by lookup: do existing tests or the play script change? -> no; attacksFor() keeps its tables (win-climax.test.ts), and
+    e2e/play/player.ts reads the constants, which stay. No unit test loads EntityRenderer.ts.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings. The
+    boss scene that tests/e2e/screenshots.spec.ts opens stops in its first frame, before any wind-up.
+    Settled by lookup: does open work touch these files? -> pull request 274 (ROGUEDESCENT-T33) adds other lines to EntityRenderer.ts and constants.ts. It
+    draws a ring for a burst that only Heat brings. This task needs nothing from it and keeps its own drawing in new files.

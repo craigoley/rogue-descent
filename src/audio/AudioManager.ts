@@ -108,7 +108,11 @@ export class AudioManager {
     // Fire only on a normal, same-floor, unmuted frame. On a floor-reset frame
     // (or while muted) we suppress every trigger but STILL refresh the snapshot
     // below, so the next frame has no stale/phantom edge.
-    const fire = !this.muted && !seedChanged;
+    // The same seed twice (a new try at the dungeon of the day) is no floor change, so the
+    // frame in which the run end goes back to false is silent too: every enemy that is
+    // cleared away would sound like a kill.
+    const restarted = (this.prevOver && !game.runOver) || (this.prevWon && !game.runWon);
+    const fire = !this.muted && !seedChanged && !restarted;
 
     if (fire) {
       const p = game.player;

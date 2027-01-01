@@ -2,6 +2,7 @@ import type { GameState } from '../game/GameState';
 import { heatTotal } from '../game/Heat';
 import { HEAT } from '../utils/constants';
 import { recordRunDepth } from './Best';
+import { recordDayResult } from './DayBest';
 import { applyRunResult, loadMeta, saveMeta } from './Meta';
 
 const STORAGE_KEY = 'rogue-descent:run';
@@ -12,11 +13,14 @@ interface KeptRun {
   cleanBossKill: boolean;
   wildfireKills: number;
   heat: number;
+  /** Only a day's run: its day and its kills so far. */
+  day?: string;
+  kills?: number;
 }
 
 interface RunProgress extends Pick<GameState, 'bossDefeated' | 'runOver' | 'runWon'> {
-  run: Pick<GameState['run'], 'depth' | 'floorsCleared' | 'wildfireKills' | 'cleanBossKill'>;
-  config: Pick<GameState['config'], 'heat'>;
+  run: Pick<GameState['run'], 'depth' | 'floorsCleared' | 'wildfireKills' | 'cleanBossKill' | 'kills'>;
+  config: Pick<GameState['config'], 'heat' | 'day'>;
 }
 
 function beatABoss(game: RunProgress): boolean {
@@ -38,6 +42,10 @@ export function createRunKeeper() {
       wildfireKills: game.run.wildfireKills,
       heat: heatTotal(game.config.heat),
     };
+    if (game.config.day !== undefined) {
+      record.day = game.config.day;
+      record.kills = game.run.kills;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
     } catch {
@@ -85,11 +93,14 @@ export function bankKeptRun(): void {
     localStorage.removeItem(STORAGE_KEY);
     const record = JSON.parse(raw) as Partial<KeptRun> | null;
     if (record === null || typeof record !== 'object') return;
-    const { depth, bossDefeated, cleanBossKill, wildfireKills, heat } = record;
+    const { depth, bossDefeated, cleanBossKill, wildfireKills, heat, day, kills } = record;
     if (!isNonnegativeInteger(depth) || depth < 1 || depth > HEAT.unlockDepth) return;
     if (typeof bossDefeated !== 'boolean' || !isNonnegativeInteger(wildfireKills) || !isNonnegativeInteger(heat)) return;
 
     recordRunDepth(depth);
+    // A day's run that was left still counts for its day. A record without a valid day or
+    // kills counts for the rest only, as before.
+    if (typeof day === 'string' && isNonnegativeInteger(kills)) recordDayResult({ day, depth, kills, won: false });
     saveMeta(applyRunResult(loadMeta(), {
       depth, bossDefeated, cleanBossKill: cleanBossKill === true, wildfireKills, heat,
       reachedWinDepth: depth >= HEAT.unlockDepth,

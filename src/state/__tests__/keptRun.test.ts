@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { NO_HEAT } from '../../game/Heat';
 import { HEAT } from '../../utils/constants';
 import { loadBest, recordRunDepth } from '../Best';
+import { loadDayBest } from '../DayBest';
 import { bankKeptRun, createRunKeeper } from '../KeptRun';
 import { applyRunResult, defaultMeta, loadMeta, saveMeta } from '../Meta';
 
@@ -20,8 +21,8 @@ function installStorage() {
 
 function freshGame() {
   return {
-    run: { depth: 1, floorsCleared: 0, cleanBossKill: false, wildfireKills: 0 },
-    config: { heat: NO_HEAT },
+    run: { depth: 1, floorsCleared: 0, cleanBossKill: false, wildfireKills: 0, kills: 0 },
+    config: { heat: NO_HEAT } as { heat: typeof NO_HEAT; day?: string },
     bossDefeated: false,
     runOver: false,
     runWon: false,
@@ -131,7 +132,7 @@ it('ROGUEDESCENT-T16 a run that ended is not counted again', () => {
     const game = freshGame();
     const won = end === 'runWon';
     const depth = won ? HEAT.unlockDepth : 3;
-    game.run = { depth, floorsCleared: depth - 1, cleanBossKill: false, wildfireKills: 4 };
+    game.run = { depth, floorsCleared: depth - 1, cleanBossKill: false, wildfireKills: 4, kills: 0 };
     keeper.sync(game);
     expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
 
@@ -173,4 +174,30 @@ it('ROGUEDESCENT-T16 a visit without a kept run changes nothing', () => {
   expect(storage.removeItem).not.toHaveBeenCalled();
   expect(loadBest()).toEqual(best);
   expect(loadMeta()).toEqual(meta);
+});
+
+it("ROGUEDESCENT-T34 a day's run that was left still counts", () => {
+  installStorage();
+  const keeper = createRunKeeper();
+  const game = freshGame();
+  game.config = { heat: NO_HEAT, day: '2026-03-14' };
+  game.run.depth = 3;
+  game.run.floorsCleared = 2;
+  game.run.kills = 41;
+  keeper.sync(game);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toMatchObject({ depth: 3, day: '2026-03-14', kills: 41 });
+
+  bankKeptRun();
+  expect(loadDayBest('2026-03-14')).toEqual({ day: '2026-03-14', depth: 3, kills: 41, won: false });
+  expect(loadBest().depth).toBe(3);
+
+  // A damaged day or kills still counts for the rest, and leaves the day alone.
+  for (const damaged of [{ day: 7, kills: 5 }, { day: '2026-03-14', kills: -1 }, { day: '2026-03-14' }]) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      depth: 5, bossDefeated: true, cleanBossKill: false, wildfireKills: 0, heat: 0, ...damaged,
+    }));
+    bankKeptRun();
+    expect(loadBest().depth).toBe(5);
+    expect(loadDayBest('2026-03-14')).toEqual({ day: '2026-03-14', depth: 3, kills: 41, won: false });
+  }
 });

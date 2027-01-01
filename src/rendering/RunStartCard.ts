@@ -11,7 +11,10 @@
  */
 
 import type { PickupKind } from '../game/Pickup';
+import { dayOf } from '../game/DayRun';
+import { loadDayBest } from '../state/DayBest';
 import { CSS_PALETTE } from '../utils/constants';
+import { DAY_NAME, dayNote } from './dayText';
 import { POWER_TEXT } from './powerText';
 
 export class RunStartCard {
@@ -51,7 +54,12 @@ export class RunStartCard {
 
   /** Show the card for `kinds` (+ a No-Lean option), pre-selecting `current`. Resolves by
    *  invoking `onChoose` with the picked kind (or null for No Lean), then hides. */
-  offer(kinds: readonly string[], current: string | null, onChoose: (lean: string | null) => void): void {
+  offer(
+    kinds: readonly string[],
+    current: string | null,
+    onChoose: (lean: string | null) => void,
+    onDay?: () => void,
+  ): void {
     this.onChoose = onChoose;
     const rows: HTMLButtonElement[] = [];
     // "No lean" first: all powers equally likely.
@@ -60,13 +68,16 @@ export class RunStartCard {
       const text = POWER_TEXT[k as PickupKind];
       rows.push(this.makeRow(k, text.name, text.what, current === k));
     }
+    // The dungeon of the day is always the LAST row: the play script and the browser
+    // tests find the other rows by their place.
+    if (onDay) rows.push(this.makeDayRow(onDay));
     this.list.replaceChildren(...rows);
     this.root.classList.add('is-visible');
     this.card.scrollTop = 0;
     rows.find((row) => row.classList.contains('is-selected'))?.scrollIntoView({ block: 'nearest' });
   }
 
-  private makeRow(lean: string | null, label: string, note: string, selected: boolean): HTMLButtonElement {
+  private makeRow(lean: string | null, label: string, note: string, selected: boolean, pick = true): HTMLButtonElement {
     const row = document.createElement('button');
     row.className = 'run-start-row';
     row.classList.toggle('is-selected', selected); // the last pick, pre-highlighted
@@ -87,7 +98,22 @@ export class RunStartCard {
     };
     // Only `click`: on a phone the list is longer than the screen, and a row that
     // answers to `touchstart` is picked by the finger that wanted to scroll.
-    row.addEventListener('click', fire);
+    if (pick) row.addEventListener('click', fire);
+    return row;
+  }
+
+  /** The row of the dungeon of the day. A press hides the card and calls `onDay`; the lean
+   *  stays as saved. Only `click`, like the other rows. */
+  private makeDayRow(onDay: () => void): HTMLButtonElement {
+    const row = this.makeRow(null, DAY_NAME, dayNote(loadDayBest(dayOf(new Date()))), false, false);
+    row.classList.add('is-day');
+    row.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.onChoose = null;
+      this.root.classList.remove('is-visible');
+      onDay();
+    });
     return row;
   }
 
