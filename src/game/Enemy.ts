@@ -410,7 +410,7 @@ function wallAt(state: GameState, x: number, y: number): boolean {
 
 /** Swarmer AI: FLOCK-surround (steer toward player + separate from nearby
  *  swarmers, so a few of them encircle instead of stacking) -> at close range
- *  LUNGE (a short MOVING wind-up, then a committed dart) -> recover. Distinct
+ *  LUNGE (a creeping wind-up, then a committed dart) -> recover. Distinct
  *  from the chaser's planted telegraph + stationary strike. Pure: reads other
  *  swarmers' positions from state.enemies in-loop (deterministic by pool order).
  *  Writes _vel. */
@@ -451,11 +451,11 @@ function updateSwarmer(e: Enemy, state: GameState, dt: number, dx: number, dy: n
       break;
     }
     case 'telegraph':
-      // MOVING wind-up (the frantic tell): keep drifting toward the player at the
-      // flock speed while winding up — unlike the chaser, which stands still.
+      // Creep toward the player while winding up, leaving time to dodge.
       if (player.alive && d > 0) {
-        _vel.x = (dx / d) * e.moveSpeed;
-        _vel.y = (dy / d) * e.moveSpeed;
+        const creepSpeed = e.moveSpeed * S.windUpPace;
+        _vel.x = (dx / d) * creepSpeed;
+        _vel.y = (dy / d) * creepSpeed;
       }
       e.timer -= dt;
       if (e.timer <= 0) {
