@@ -1,0 +1,87 @@
+- id: ROGUEDESCENT-T39
+  title: "On an upright phone no power is covered in the choice before a run"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/style.css
+    - tests/e2e/keyboard-smoke.spec.ts
+  design: |
+    On an upright phone the card CHOOSE YOUR LEAN is one long column, and DUNGEON OF THE DAY is pinned over the powers at its lower edge.
+    Put the powers in two columns there too, and let the dungeon of the day stand below them as the last row. Then nothing needs a pin.
+    1. In src/style.css, in the block `@media (max-width: 639px)` after the .run-start- rules, remove the rule `.run-start-row.is-day`
+       with its position, bottom, z-index, background and border colour, and the comment above the block. No rule
+       or comment of the file may say `position: sticky` after that; today only this rule does. Write in its place:
+         .run-start-card.is-lean                    max-height: calc(100dvh - 48px)
+         .is-lean .run-start-list                   display: block; columns: 2; column-gap: 8px
+         .is-lean .run-start-row                    width: 100%; margin-bottom: 7px; padding: 8px 10px; break-inside: avoid;
+                                                    flex-direction: column; align-items: flex-start; gap: 3px
+         .is-lean .run-start-row-note               text-align: left
+         .is-lean .run-start-row.is-day             column-span: all; margin-bottom: 0
+       So each power is a tile with its name on top and what it does below it. Use dvh and not vh: on a phone the bars of the browser take a
+       part of vh. A browser without dvh keeps the 84vh of today. Use columns and not a grid, as ROGUEDESCENT-T31 did, because
+       the arrow keys walk through the rows in page order.
+    2. By the sizes in the picture, the 14 rows of today need about 680 px at 390 by 844, and there are 796. With FIRE RATE and RIPOSTE it
+       is about 770. A lower phone still has to scroll. That is fine: a tile that is cut at the edge says that more follows.
+    3. Change nothing in src/rendering/RunStartCard.ts. The day stays the last row, and the marked row still comes into view.
+    4. Add one test to tests/e2e/keyboard-smoke.spec.ts, with the title named below. Set the window to 390 by 844, put
+       `{"unlocked":["freeze"]}` under `rogue-descent:meta` with addInitScript as the test of ROGUEDESCENT-T17 does, and open '/?debug=1'. Each
+       `.run-start-row` must lie inside the card, and document.elementFromPoint() at its middle must give that row or a part of it.
+    Look at it in a browser at 390 by 844 and 375 by 667, also with all five unlocks. At 640 px and wider it must look as before, and
+    so must the heat card (`{"stats":{"deepestDepth":8}}`). Look at the phone's picture 13 of `npm run play`.
+    INVARIANT choice-kept: a press on a row starts the run with that power, and NO LEAN stays first.
+    INVARIANT day-kept: the dungeon of the day stays the last row and starts the day.
+    INVARIANT heat-kept: the heat card keeps its own shape.
+  acceptance:
+    - claim: "A browser test opens the card on an upright phone and finds every row in view with nothing over it."
+      proof: "grep: ROGUEDESCENT-T39 an upright phone shows every power in tests/e2e/keyboard-smoke.spec.ts"
+    - claim: "The row that was pinned over the powers is pinned no more."
+      proof: "grep-absent: position: sticky in src/style.css"
+    - claim: "The dungeon of the day has a row of its own below both columns."
+      proof: "grep: column-span: all in src/style.css"
+    - claim: "On a phone the card may use the height that the browser really shows."
+      proof: "grep: max-height: calc(100dvh - 48px) in src/style.css"
+    - claim: "invariant:choice-kept a press on a row gives that power, and NO LEAN stays first."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T31 a press on a row still gives its power"
+    - claim: "invariant:day-kept the dungeon of the day is the last row and starts the day."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T34 the choice before a run offers the dungeon of the day"
+    - claim: "invariant:heat-kept the heat card does not get the new shape."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T31 the heat card keeps its own shape"
+  rationale: |
+    note-c1eff7fc1004e89b. Roadmap goal 4 (decided): progress between runs opens new choices. Goal 2 (decided): it plays on a phone as well
+    as with a mouse and keys. https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    Seen: phone-touch-12-the-end-of-the-run.jpg says "UNLOCKED: New foe: the Knight, Freeze". In the next picture,
+    phone-touch-13-the-choice-before-the-next-run.jpg, the row DUNGEON OF THE DAY lies across the list. Above it only the upper edge of the
+    row after CRIT shows, and below it the words MAX HP look out. FREEZE cannot be read, and ARMOR is not in the picture.
+    Concluded: the power that the player has just earned is the one that is hidden. The pinned row looks like the next one of the list,
+    so nothing says that a power lies behind it. The player can find it by scrolling, but has no reason to try.
+    Cause, read in the code: in windows below 640 px, src/style.css gives .run-start-row.is-day `position: sticky; bottom: 0`. The
+    card scrolls inside a padding of 20 px, so the rows also show below the pinned one.
+    The pin came with ROGUEDESCENT-T34, whose design says why: the list is longer than the screen there. With two columns it fits at 390
+    by 844, so the reason goes. On a lower phone the day can lie below the edge, and the end screen offers it as well.
+    From the look at play-18340035578: the fault of ROGUEDESCENT-T31 is gone. In
+    computer-keyboard-and-mouse-13-the-choice-before-the-next-run.jpg all 14 rows are in view, FREEZE among them. T31 promised this only for a
+    computer. On the phone of that play FREEZE was in view, and the pinned row came later.
+    From the look at play-18303415217: the fault of ROGUEDESCENT-T19 is gone. In phone-touch-5-the-boss-of-floor-1.jpg and
+    phone-touch-11-the-boss-of-floor-3.jpg no thumb is on the ring, and it rests below the hero and the boss.
+    From the look at play-18258452664: the fault of ROGUEDESCENT-T6 is gone; phone-touch-2-before-the-first-run-the-settings.jpg and
+    phone-touch-15-after-a-reload-the-settings.jpg show open settings and no bolt. ROGUEDESCENT-T7 was not reached: no menu was opened in a fight.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T31 left the phone to scrolling, and no open task in plan/tasks.d/
+    changes this card. W1-T20509 changes the heat card.
+    Settled by lookup: did something merged after the play fix it? -> no; of the three later commits only 40a097e87 changes src/style.css, and
+    the rule with the pin is still in this checkout.
+    Settled by lookup: which existing tests change? -> none. The unit tests read the order and the classes of the rows, and both stay. The test
+    of ROGUEDESCENT-T17 uses a window 640 px wide, which the new rules do not touch. keyboard-smoke.spec.ts is listed for the new test.
+    Settled by lookup: who runs the browser test? -> `E2E smoke`, a required check (CLAUDE.md). A unit test has no page and cannot see a cover.
+    Settled by lookup: does the play script still work? -> yes; it presses the first and the second row, and both stay where they are in the page.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings.
+    Settled by lookup: does other work touch these files? -> ROGUEDESCENT-T40 and W1-T20509 change other rules of src/style.css. None needs another.
