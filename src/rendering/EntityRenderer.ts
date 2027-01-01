@@ -11,8 +11,7 @@
  * `alpha`. This layer never mutates game state.
  *
  * FACING (the iso trap — a bare cylinder looks the same from many angles):
- *  - Player figure faces the AIM vector (the exact vector the ranged/aim system
- *    uses — resolved here via the pure `aimDirection`, no sim state added).
+ *  - Player figure faces the aim, the current sword swing, or the last step.
  *  - Enemies face the player, and a committed ogre faces down its leap.
  *  - A bright front visor makes the facing unambiguous from the iso camera.
  *
@@ -45,7 +44,6 @@ import type { GameState } from '../game/GameState';
 import type { BossGimmick } from '../game/Boss';
 import { guards, type Enemy } from '../game/Enemy';
 import { altarDeal, type AltarDeal } from '../game/Altar';
-import { aimDirection } from '../game/Combat';
 import { riposteReady } from '../game/Player';
 import type { InputIntent } from '../game/Input';
 import type { PickupKind } from '../game/Pickup';
@@ -85,7 +83,7 @@ import {
 } from '../utils/constants';
 import { lerp, type Vec2 } from '../utils/math';
 import { addBossWeapons, buildShape, makeFigure, type BossWeapon, type Figure } from './figures';
-import { advanceGait, attackPose, legSwing, newGait, posesFor, resetGait, walkBob, type Gait, type Pose } from './figureMotion';
+import { advanceGait, attackPose, heroFacing, legSwing, newGait, posesFor, resetGait, walkBob, type Gait, type Pose } from './figureMotion';
 import { DROP_COLOR, POWER_TEXT } from './powerText';
 import { bossHitGlow, enemyState, pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
 import { DangerMarks } from './DangerMarks';
@@ -1122,8 +1120,7 @@ export class EntityRenderer {
     this.playerBlob.position.set(px, BLOB.y, py);
     this.playerBlob.visible = p.alive;
 
-    // Face the AIM vector (resolved exactly as the sim does; pure, no state add).
-    const aim = aimDirection(p, intent, this.aim);
+    const aim = heroFacing(p, intent, this.aim);
     this.player.group.rotation.y = Math.atan2(-aim.y, aim.x);
 
     // State recolour/emissive (priority: hit-flash > dodge > i-frame glow >
@@ -1980,8 +1977,7 @@ export class EntityRenderer {
     this.meleeGroup.visible = true;
     this.showRiposteSwing(p.riposteSwing);
     this.meleeGroup.position.set(px, VFX.meleeArcHeight, py);
-    // Aim the swing along the resolved aim (matches both the figure's facing and
-    // the actual hit direction, which the sim also resolves from aim).
+    // Align the floor arc with the figure.
     this.meleeGroup.rotation.y = Math.atan2(-aimY, aimX);
     this.meleeMat.opacity = VFX.meleeArcOpacity * (p.meleeAnimTimer / MELEE.active);
   }

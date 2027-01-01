@@ -3,8 +3,21 @@
 // straight down, and a positive angle swings it forward and then up.
 
 import { FIGURE, type EnemyType } from '../utils/constants';
+import { aimDirection } from '../game/Combat';
 import type { EnemyPhase } from '../game/Enemy';
-import { lerp } from '../utils/math';
+import type { InputIntent } from '../game/Input';
+import type { PlayerState } from '../game/Player';
+import { lerp, type Vec2 } from '../utils/math';
+
+/** Keep the figure turned along the resolved swing through its recovery. */
+export function heroFacing(player: PlayerState, intent: InputIntent, out: Vec2): Vec2 {
+  if (intent.aimX === 0 && intent.aimY === 0 && player.meleeCdTimer > 0) {
+    out.x = player.swingX;
+    out.y = player.swingY;
+    return out;
+  }
+  return aimDirection(player, intent, out);
+}
 
 export interface Pose {
   armL: number;

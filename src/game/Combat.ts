@@ -37,11 +37,10 @@ export type HitKind = 'direct' | 'chain' | 'tick';
 const _chainSet = new Set<Enemy>();
 
 /**
- * Resolve the attack aim direction into a WORLD unit vector, written into `out`
+ * Resolve aim into a WORLD unit vector, written into `out`
  * (no allocation). Uses the intent's aim (screen axes → world via the same iso
  * rotation as movement) when present; otherwise falls back to the player's
- * facing (= last move direction), so keyboard-only / no-aim still attacks
- * sensibly.
+ * last move direction. Sword swings can refine that fallback in swingDirection.
  */
 export function aimDirection(player: PlayerState, intent: InputIntent, out: Vec2): Vec2 {
   const aLen = Math.hypot(intent.aimX, intent.aimY);
@@ -54,6 +53,49 @@ export function aimDirection(player: PlayerState, intent: InputIntent, out: Vec2
     out.x = player.facingX;
     out.y = player.facingY;
   }
+  return out;
+}
+
+const swingGeometry = { reach: 0, arcCos: 0 };
+
+/** Reuse the geometry scratch for selection and damage, including tier III. */
+function meleeGeometry(level: number): typeof swingGeometry {
+  swingGeometry.reach = MELEE.range * MELEE_LEVELS.reachMult[level];
+  swingGeometry.arcCos = Math.cos(MELEE.halfArc * MELEE_LEVELS.arcMult[level]);
+  return swingGeometry;
+}
+
+/** Turn an unaimed swing only if the forward arc has no target in reach. */
+export function swingDirection(state: GameState, intent: InputIntent, out: Vec2): Vec2 {
+  const { player, enemies } = state;
+  aimDirection(player, intent, out);
+  if (intent.aimX !== 0 || intent.aimY !== 0 || riposteReady(player)) return out;
+
+  const { reach, arcCos } = meleeGeometry(player.meleeLevel);
+  let nearestEdge = Infinity;
+  let swingX = out.x;
+  let swingY = out.y;
+  for (const e of enemies) {
+    if (!e.active) continue;
+    const dx = e.x - player.x;
+    const dy = e.y - player.y;
+    const d = Math.hypot(dx, dy);
+    const radius = ENEMY_TYPES[e.type].radius;
+    if (d === 0 || d > reach + radius) continue;
+
+    const ux = dx / d;
+    const uy = dy / d;
+    if (ux * out.x + uy * out.y >= arcCos) return out;
+
+    const edge = d - radius;
+    if (edge < nearestEdge) {
+      nearestEdge = edge;
+      swingX = ux;
+      swingY = uy;
+    }
+  }
+  out.x = swingX;
+  out.y = swingY;
   return out;
 }
 
@@ -321,6 +363,8 @@ export function dashStrike(state: GameState): void {
  */
 export function meleeAttack(state: GameState, aimX: number, aimY: number): void {
   const { player, enemies } = state;
+  player.swingX = aimX;
+  player.swingY = aimY;
   const riposte = riposteReady(player);
   player.riposteSwing = riposte;
   player.riposteTimer = 0;
@@ -328,9 +372,8 @@ export function meleeAttack(state: GameState, aimX: number, aimY: number): void 
   // ?debug slider still drives the base); reach + arc widen only at the cap (III).
   const ml = player.meleeLevel;
   const damage = TUNING.meleeDamage * MELEE_LEVELS.damageMult[ml] * (riposte ? RIPOSTE.damageMult : 1);
-  const meleeReach = MELEE.range * MELEE_LEVELS.reachMult[ml];
+  const { reach: meleeReach, arcCos } = meleeGeometry(ml);
   const reachBase = riposte ? Math.max(meleeReach, RIPOSTE.radius * ROOM.tileSize) : meleeReach;
-  const arcCos = Math.cos(MELEE.halfArc * MELEE_LEVELS.arcMult[ml]);
   // Phase 9 KNOCKBACK level: shove force scales (level 0 = base MELEE.knockback).
   // II+ also STUNS the hit enemy; III adds an AoE that shoves+stuns ALL in-range
   // enemies (out-of-arc ones take force+stun only — no damage — crowd-control).
