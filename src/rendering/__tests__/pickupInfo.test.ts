@@ -72,9 +72,9 @@ function setupPickupInfo(
   const { x, y, roomIndex: room } = marker;
   Object.assign(state.player, { x, y });
 
-  function offerChoice(left: PickupKind = 'burn') {
-    spawnPickup(state.pickups, x + 1, y, 'ranged', room, 1);
-    spawnPickup(state.pickups, x - 1, y, left, room, 1);
+  function offerChoice(right: PickupKind = 'ranged') {
+    spawnPickup(state.pickups, x + 1, y, right, room, 1);
+    spawnPickup(state.pickups, x - 1, y, 'burn', room, 1);
   }
 
   function collectPower(now: number, slotTaken: boolean, kind: PickupKind = 'crit') {
@@ -169,13 +169,14 @@ it('ROGUEDESCENT-T48 the card of DASH STRIKE names its price', () => {
   const description = 'Your dash wounds but protects less';
   const choice = setupPickupInfo();
   choice.offerChoice('dashStrike');
-  choice.update(100);
+  choice.update(100, true);
   expect(choice.root.classList.contains('is-visible')).toBe(true);
   expect(choice.root.children.map((card) => card.style.display)).toEqual(['', '']);
-  expect(choice.root.children[0].children.map((line) => line.textContent)).toEqual(['DASH STRIKE', description]);
+  expect(choice.root.children[1].children.map((line) => line.textContent)).toEqual(['DASH STRIKE', description]);
 
   const single = setupPickupInfo();
-  single.collectPower(100, false, 'dashStrike');
+  single.collectPower(100, true, 'dashStrike');
+  expect(single.state.player.dashStrike).toBe(true);
   expect(single.root.classList.contains('is-visible')).toBe(true);
   expect(single.root.children[1].style.display).toBe('none');
   expect(single.root.children[0].children.map((line) => line.textContent)).toEqual(['DASH STRIKE', description]);
