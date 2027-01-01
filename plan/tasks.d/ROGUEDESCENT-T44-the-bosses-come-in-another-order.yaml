@@ -1,0 +1,97 @@
+- id: ROGUEDESCENT-T44
+  title: "The bosses come in another order each run"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/Difficulty.ts
+    - src/game/Boss.ts
+    - src/game/Encounter.ts
+    - src/game/GameState.ts
+    - src/game/__tests__/boss-order.test.ts
+    - src/game/__tests__/boss-adds.test.ts
+    - src/rendering/__tests__/dangerShape.test.ts
+  design: |
+    Today the floor number alone picks the boss, so every run meets the same seven in the same order before the last one. From now on the
+    seed of the run deals them. THE BONE CALLER also calls its skulls on floor 2, where today it only slams.
+    A. The order.
+    1. In src/game/Difficulty.ts export `dealBosses(seed: number): BossGimmickId[]`, one entry for each floor up to HEAT.unlockDepth. Floor 1 is
+       'positioning' (THE GATEKEEPER), which teaches the weak side, and the last floor is 'final'. The floors between get the three gimmicks
+       in groups of three, each group shuffled. When the first of a group is the boss of the floor before, swap it with the second, so
+       that no boss comes twice in a row. Use an own createRng(), seeded with an offset that no other stream uses. Draw nothing from
+       dropRng, combatRng, chestRng, or the streams of the layout, the room kinds and the altar.
+    2. RunState in src/game/GameState.ts gets `bosses: BossGimmickId[]`. startNewRun() fills it from its seed, and it stays for the whole run.
+       The dungeon of the day goes through startNewRun(), so everyone meets the same bosses there.
+    3. createBossState() gets a fourth parameter `gimmick`, which is bossGimmickForDepth(depth) when it is left out, so that the tests that
+       build a boss by hand stay as they are. bossGimmickForDepth() stays as it is.
+    4. In Difficulty.ts export `bossOfRun(run: { bosses: readonly BossGimmickId[]; depth: number }): BossGimmickId`: the entry of this floor, or
+       bossGimmickForDepth(depth) when there is none (a depth beyond the last floor, in a test). Where updateEncounterEntry() in
+       src/game/Encounter.ts makes the boss, it passes `bossOfRun(state.run)`, written like that, because a proof looks for it.
+    B. The Bone Caller on floor 2.
+    5. Skulls come only in the second phase of a boss, and below floor 3 a boss has one phase. In currentAttack() in src/game/Boss.ts a boss with
+       one phase uses the full table: `attacksFor(boss.gimmick, phase2 || boss.phases === 1)`. Only the Bone Caller has a different table there.
+       From floor 3 on it calls in its second phase, as today.
+    Health, damage, reach, wind-up times and the number of phases still follow from the floor, not from the boss. Name, weapon, tip and end
+    screen read boss.gimmick already. Bring the comments on the rotation in Difficulty.ts and Boss.ts up to date.
+    In boss-adds.test.ts, the test that a boss with one phase never calls changes to the new rule. In dangerShape.test.ts two tests need the
+    Headsman on floor 3 and the Bone Caller on floor 5, and they meet the boss through the encounter: set state.run.bosses in their arena().
+    Change nothing else in the two files.
+    New tests go in src/game/__tests__/boss-order.test.ts and meet the bosses through startNewRun() and update().
+    Test that a run stays winnable with a scripted hero through update(): without any power, each of the three bosses is beaten on floor 2 and
+    on floor 4, once with the sword alone and once with the bow alone. The script may restore the hero's health, because the question is
+    whether the fight can end; heat.test.ts has such a script. Look at the pictures of `npm run play` too.
+    INVARIANT ends-kept: floor 1 has the Gatekeeper, and the last floor has the Last King.
+    INVARIANT seed-kept: the rooms, room kinds, chests and drops of a seed stay what they were.
+    INVARIANT strength-kept: the health, the damage and the number of phases of a boss depend only on the floor, as before.
+  acceptance:
+    - claim: "Runs with different seeds meet the bosses in different orders, and the same seed always gives the same order."
+      proof: "unit test: ROGUEDESCENT-T44 the seed of the run deals the bosses"
+    - claim: "No boss comes on two floors in a row, and floors 2 to 4 hold all three, as do floors 5 to 7."
+      proof: "unit test: ROGUEDESCENT-T44 no boss comes twice in a row"
+    - claim: "The boss that waits on a floor is the one that was dealt for it."
+      proof: "grep: bossOfRun(state.run) in src/game/Encounter.ts"
+    - claim: "On floor 2 the Bone Caller calls its skulls."
+      proof: "unit test: ROGUEDESCENT-T44 the Bone Caller calls its skulls on floor 2"
+    - claim: "Without any power, each of the three bosses can be beaten on floors 2 and 4 with the sword alone and with the bow alone."
+      proof: "unit test: ROGUEDESCENT-T44 every boss can be beaten on an early floor"
+    - claim: "invariant:ends-kept floor 1 has the Gatekeeper and the last floor has the Last King."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T44 the first and the last boss stay"
+    - claim: "invariant:seed-kept the rooms, room kinds, chests and drops of a seed stay what they were."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T44 the rest of a seed stays the same"
+    - claim: "invariant:strength-kept the health, the damage and the phases of a boss depend only on the floor."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T44 a boss is as strong as its floor"
+  rationale: |
+    Roadmap goal 4 (decided): every run takes another shape.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: after floor 1 they no longer know who waits below. One run brings the Headsman and his wide cleave on floor 2, the
+    next the Bone Caller, and he calls burning skulls there. So the second boss of a run is a new fight and not the first one again.
+    Today rooms, drops and chests change from run to run, and the bosses never do: Gatekeeper, Bone Caller, Headsman, Gatekeeper, Bone
+    Caller, Headsman, Gatekeeper, Last King. A player whose runs end early meets the same few each time. And on floor 2 the
+    Bone Caller calls nobody. He has one attack, the slam of floor 1, with more health and a new name.
+    Found by reading the code, not by playing.
+    Settled by lookup: is the order fixed? -> yes; bossGimmickForDepth() in src/game/Difficulty.ts takes only the depth.
+    Settled by lookup: does the Bone Caller only slam on floor 2? -> yes; attacksFor('adds', false) is the slam alone, and bossPhasesForDepth(2) is 1.
+    boss-adds.test.ts pins both. docs/content-and-arc-recon.md names the fixed rotation (finding C-1).
+    Settled by lookup: is the Headsman fair on floor 2? -> by the numbers, yes. His cleave winds up for 1.3 seconds, is marked on the floor
+    (ROGUEDESCENT-T35), is heard (ROGUEDESCENT-T18), and takes about 24 of 100 health there. KNOCKBACK can break it, and a dash avoids it without that power.
+    Settled by lookup: are the skulls fair on floor 2? -> three of them, with 14 health and 9 damage each, never a second wave while one lives,
+    and they fall with the boss.
+    Settled by lookup: may the bosses be changed? -> the roadmap says to build on them and not to redo them. No blow, number or look changes.
+    Settled by lookup: does it make the player stronger? -> no; it changes only who waits where. It needs no unlock.
+    Settled by lookup: do earlier goals have work left? -> goal 3 has ROGUEDESCENT-T43, which shares no file with this task, and pull request 297.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ changes the order or the attacks of a boss.
+    Settled by lookup: which existing tests change? -> boss-adds.test.ts and dangerShape.test.ts, as the design says. win-climax.test.ts reads
+    bossGimmickForDepth(), which stays. last-hit.test.ts, boss-interrupt.test.ts and runSummary.test.ts build their boss by hand and keep the default.
+    The other tests that enter a boss room do so on floor 1, or fell the boss in one step whoever it is (riposte-progression.test.ts, floor 2).
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show floor 1, and e2e/play/player.ts reads only the
+    weak side and the shield of a boss.
+    Settled by lookup: does open work touch these files? -> no; pull requests 296 and 297 change only src/rendering/, src/style.css and constants.ts.

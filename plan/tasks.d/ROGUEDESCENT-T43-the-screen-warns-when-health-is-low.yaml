@@ -1,0 +1,75 @@
+- id: ROGUEDESCENT-T43
+  title: "The edge of the screen glows red while the hero has little health left"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/edgeGlow.ts
+    - src/rendering/HUD.ts
+    - src/rendering/__tests__/edgeGlow.test.ts
+    - src/utils/constants.ts
+  design: |
+    A blow makes the edge of the screen flash red for a tenth of a second (.hud-damage-vignette). From now on a red glow also stays there while
+    the hero has little health, and it grows as the health falls. No rule of the fight changes.
+    1. In src/utils/constants.ts add to VIGNETTE, with a comment each: lowFrom: 0.4 (below this share of full health the glow begins),
+       lowFull: 0.2 (at this share and below it is at its strongest) and lowOpacity: 0.45 (that strongest opacity).
+    2. In a new pure file src/rendering/edgeGlow.ts export `edgeGlow(player: PlayerState, reduceMotion: boolean): number`. It returns the opacity
+       of the edge: the flash of a hit plus the glow of low health, and never more than 1. It allocates nothing.
+       The flash is the sum that HUD.update() does today from hitFlashTimer, peakOpacity and reducedOpacity. Move it here.
+       The glow is 0 at lowFrom and above, lowOpacity at lowFull and below, and in between it rises evenly. The share is health divided by
+       playerMaxHealth(player), so MAX HP counts. Because it rises evenly, LIFESTEAL near the limit cannot make it blink.
+    3. HUD.update() sets `this.damageVignette.style.opacity = edgeGlow(p, this.reduceMotion).toFixed(3)`, with these names, because a proof
+       looks for the call. Take out what HUD.ts no longer uses, and bring its comments and the one at VIGNETTE up to date.
+    The glow does not pulse, so Reduce Motion keeps it: it informs. There is no new sound, because each hit is already heard, and a sound that
+    goes on for as long as the health is low would soon annoy.
+    The middle of the screen stays clear: the gradient in src/style.css begins at 55% and stays as it is.
+    Tests go in src/rendering/__tests__/edgeGlow.test.ts. Use createPlayer(), applyPickup() for MAX HP and a health drop, and damagePlayer().
+    Look at it in a browser at 390 by 844 and at 960 by 600, with 35, 25 and 10 health, in a fight and beside a boss. Start a local build with
+    that health set in createPlayer() for the look, and do not commit that change. The marks on the floor and the bars must read as well as before.
+    INVARIANT hit-flash-kept: at good health a hit flashes as strongly and as long as before, and softer with Reduce Motion.
+    INVARIANT calm-when-healthy: a hero with more than lowFrom of their health who is not hit has a clear screen, also at the start of a run.
+  acceptance:
+    - claim: "Below 40% of full health the edge glows, and it glows more strongly the less health is left."
+      proof: "unit test: ROGUEDESCENT-T43 the edge glows more as health runs out"
+    - claim: "The glow is measured against the full health the hero has now, also with MAX HP."
+      proof: "unit test: ROGUEDESCENT-T43 the glow counts the larger health of MAX HP"
+    - claim: "A hit at low health still shows on top of the glow."
+      proof: "unit test: ROGUEDESCENT-T43 a hit still shows over the glow"
+    - claim: "With Reduce Motion the glow of low health is as strong as without."
+      proof: "unit test: ROGUEDESCENT-T43 reduce motion keeps the glow of low health"
+    - claim: "The running game draws the edge by this rule."
+      proof: "grep: edgeGlow(p, this.reduceMotion) in src/rendering/HUD.ts"
+    - claim: "invariant:hit-flash-kept at good health a hit flashes as before, and softer with Reduce Motion."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T43 a hit at good health flashes as before"
+    - claim: "invariant:calm-when-healthy a hero in good health who is not hit has a clear screen."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T43 a healthy hero has a clear screen"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: when a blow or two would end the run, the edge of the screen stays red. They see it without looking away from the
+    fight, and can keep their distance or look for health first. When they pick up health, it fades.
+    Today only the bar in the top left corner says it. It is 11 px high, looks the same at 90 health and at 9, and is far from the hero. The red
+    flash of a hit is gone after 0.1 seconds and is as strong for the first blow as for the last but one. A run that took many minutes can
+    end without the player having known that it was close.
+    Found by reading the code, not by playing. The three numbers are a first guess, to be tuned on the live site.
+    Settled by lookup: does anything else warn of low health? -> no. HUD.ts sets only the width of the bar, AudioManager.ts has no such sound, and
+    EntityRenderer.ts never reads the health of the hero.
+    Settled by lookup: why 40% and 20%? -> a ghoul takes 18 on floor 1 and about 33 on floor 8, and a health drop gives back 30 (ENEMY_TYPES,
+    DIFFICULTY and DROP in src/utils/constants.ts). So the glow begins about two blows before the end.
+    Settled by lookup: does it hide a warning? -> no; the gradient leaves the middle clear, and it lies below the HUD (z-index 1).
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ names low health. ROGUEDESCENT-T37 did the same for the dash.
+    Settled by lookup: do earlier goals have work left? -> none found in goals 1 and 2. In goal 3, pull request 297 (ROGUEDESCENT-T41) is open.
+    Settled by lookup: does it change a fight, or make a run less winnable? -> no; src/game/ is not touched, and the player only sees more.
+    Settled by lookup: which existing tests change? -> none. No unit test loads HUD.ts or reads VIGNETTE.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts shows a hero with full health.
+    Settled by lookup: does open work touch these files? -> pull request 296 (ROGUEDESCENT-T42) changes the chips in HUD.ts and adds a line to HUD_UI in
+    constants.ts. These lines stand elsewhere, and this task does not need it. ROGUEDESCENT-T44 shares no file with this task.
+    Why it is one task (Rule 19): the rule, its numbers and its only caller must land together. The risk is high for this span only.
