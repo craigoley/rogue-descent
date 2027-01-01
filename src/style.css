@@ -1257,6 +1257,36 @@ body {
   border-color: rgba(180, 100, 255, 0.9);
   background: rgba(180, 100, 255, 0.24);
 }
+/* Keep DESCEND at the bottom while the card scrolls. */
+.run-start-card.heat-card {
+  padding-bottom: 0;
+}
+.heat-card .heat-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 14px -20px 0;
+  padding: 12px 20px 20px;
+  background: rgba(14, 14, 24, 0.97);
+}
+/* From 640px wide the card is wider and the rows stand in two columns. The DOM order is
+   kept, so the arrow keys go down the first column and then the second. */
+@media (min-width: 640px) {
+  .run-start-card.heat-card {
+    width: min(820px, 90vw);
+    max-height: calc(100vh - 48px);
+  }
+  .heat-card .run-start-list {
+    display: block;
+    columns: 2;
+    column-gap: 10px;
+  }
+  .heat-card .run-start-row {
+    width: 100%;
+    margin-bottom: 7px;
+    break-inside: avoid;
+  }
+}
 
 /* Mute toggle — top-right, below the minimap. Touch-accessible counterpart of
    the M key. Sized for comfortable thumb taps (48px min touch target). */

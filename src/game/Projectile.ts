@@ -7,9 +7,11 @@
  * first enemy it overlaps (then despawns) via the shared Combat machinery.
  */
 
-import { ENEMY_TYPES, PIERCE_LEVELS, POOL, RANGED, RANGED_LEVELS, TUNING } from '../utils/constants';
+import { ENEMY_COMMON, ENEMY_TYPES, PARTICLE, PIERCE_LEVELS, POOL, RANGED, RANGED_LEVELS, TUNING } from '../utils/constants';
 import { isSolid } from './Room';
 import { damageEnemy } from './Combat';
+import { guards } from './Heat';
+import { spawnParticles } from './Particle';
 import type { GameState } from './GameState';
 
 export interface Projectile {
@@ -131,6 +133,15 @@ export function updateProjectiles(state: GameState, dt: number): void {
       if (dx * dx + dy * dy > reach * reach) continue;
       if (p.hits.has(ei)) continue; // already damaged this enemy
       const spd = Math.hypot(p.vx, p.vy) || 1;
+      // SHIELD WALL (Heat): a walking enemy stops the bolt — it is gone (pierce too), does no
+      // damage and starts nothing (no burn / chain / freeze); only the sparks and the plate flash.
+      if (guards(e, state.config.heat)) {
+        spawnParticles(state.particles, p.x, p.y, PARTICLE.hitCount, 0, -p.vx / spd, -p.vy / spd, PARTICLE.hitSpread);
+        e.blockTimer = ENEMY_COMMON.flash;
+        e.blocks++;
+        p.active = false;
+        break;
+      }
       damageEnemy(e, TUNING.rangedDamage, p.vx / spd, p.vy / spd, RANGED.knockback, state);
       p.hits.add(ei);
       if (p.hits.size >= maxHits) {

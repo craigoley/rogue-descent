@@ -11,7 +11,7 @@
  *   dash   player.dashTimer 0->>0
  *   hit    enemy.flashTimer 0->>0           (CONTACT — seed-guarded)
  *   death  enemy.active true->false         (CONTACT — seed-guarded)
- *   blocked    boss.blockedFlash increases
+ *   blocked    boss.blockedFlash, enemy.blockTimer or enemy.blocks increases
  *   shieldDown boss.staggerTimer 0->>0
  *   warn   active boss/bruiser/ranged enemy enters telegraph
  *   hurt   player.hitFlashTimer 0->>0       (CONTACT — seed-guarded)
@@ -48,7 +48,7 @@ export interface AudioView {
     hitFlashTimer: number;
     dodgeFxTimer: number;
   };
-  enemies: ReadonlyArray<{ active: boolean; flashTimer: number; type: string; phase: string }>;
+  enemies: ReadonlyArray<{ active: boolean; flashTimer: number; type: string; phase: string; blockTimer?: number; blocks?: number }>;
   boss: { blockedFlash: number; staggerTimer: number } | null;
   projectiles: ReadonlyArray<{ active: boolean }>;
   pickups: ReadonlyArray<{ active: boolean; collected: boolean; kind: string }>;
@@ -79,6 +79,8 @@ export class AudioManager {
   private readonly prevEnemyActive: boolean[] = [];
   private readonly prevEnemyFlash: number[] = [];
   private readonly prevEnemyWindUp: boolean[] = [];
+  private readonly prevEnemyBlock: number[] = [];
+  private readonly prevEnemyBlocks: number[] = [];
   private readonly prevProjActive: boolean[] = [];
   private readonly prevPickup: boolean[] = [];
   private readonly prevOpened: boolean[] = [];
@@ -129,6 +131,10 @@ export class AudioManager {
         const e = game.enemies[i];
         if (rose(this.prevEnemyFlash[i] ?? 0, e.flashTimer)) this.sink.play('hit');
         if (this.prevEnemyActive[i] && !e.active) this.sink.play('death');
+        // Each stopped bolt counts, even one that only refreshes a running blockTimer.
+        if ((e.blocks ?? 0) > (this.prevEnemyBlocks[i] ?? 0) || (e.blockTimer ?? 0) > (this.prevEnemyBlock[i] ?? 0)) {
+          this.sink.play('blocked');
+        }
         if (e.active && e.phase === 'telegraph' && !this.prevEnemyWindUp[i]) {
           const tune = WIND_UP_TUNES.get(e.type);
           if (tune) this.sink.play(tune);
@@ -180,6 +186,8 @@ export class AudioManager {
       this.prevEnemyActive[i] = e.active;
       this.prevEnemyFlash[i] = e.flashTimer;
       this.prevEnemyWindUp[i] = e.active && e.phase === 'telegraph';
+      this.prevEnemyBlock[i] = e.blockTimer ?? 0;
+      this.prevEnemyBlocks[i] = e.blocks ?? 0;
     }
     for (let i = 0; i < game.projectiles.length; i++) {
       this.prevProjActive[i] = game.projectiles[i].active;
