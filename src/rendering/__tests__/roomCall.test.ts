@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createGameState, regenerate, update, type GameState } from '../../game/GameState';
+import { createGameState, regenerate, startNewRun, update, type GameState } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
 import type { RoomKind } from '../../game/RoomKinds';
 import { SIM_DT } from '../../utils/constants';
@@ -10,6 +10,11 @@ function enter(kind: RoomKind): GameState {
   state.run.depth = 3;
   regenerate(state, 777);
   for (const chest of state.chests) chest.active = false;
+  enterRoom(state, kind);
+  return state;
+}
+
+function enterRoom(state: GameState, kind: RoomKind): void {
   const room = state.rooms.findIndex((enc, i) => i !== 0 && i !== state.bossRoom && enc.kind === kind);
   const { x, y, w, h } = state.rooms[room].rect;
   // Enter on the room floor, off any corridor through it.
@@ -20,7 +25,7 @@ function enter(kind: RoomKind): GameState {
       state.player.y = ty + 0.5;
       update(state, createIntent(), SIM_DT);
       expect(state.activeRoom).toBe(room);
-      return state;
+      return;
     }
   }
   throw new Error(`No entry tile in ${kind}`);
@@ -92,4 +97,32 @@ it('ROGUEDESCENT-T49 the other rooms keep their calls', () => {
   expect(calls.next(state)).toBe('AMBUSH');
   expect(calls.next(state)).toBe('');
   expect(new RoomCall().next(enter('brawl'))).toBe('');
+});
+
+it('a chest left behind on restart does not replace the next room call', () => {
+  const state = createGameState();
+  const calls = new RoomCall();
+  startNewRun(state, 4);
+  enterRoom(state, 'champion');
+  expect(calls.next(state)).toBe('CHAMPION');
+
+  // With seed 4, opening the champion room's chest first releases a mimic.
+  // Seed 2 places one chest and deals a champion room at the same index.
+  const chest = state.chests[1];
+  expect(chest.roomIndex).toBe(state.activeRoom);
+  state.player.x = chest.x;
+  state.player.y = chest.y;
+  finishEnemies(state);
+  expect(calls.next(state)).toBe('MIMIC');
+
+  state.player.health = 1;
+  const intent = createIntent();
+  for (let step = 0; step < 120 && state.player.alive; step++) update(state, intent, SIM_DT);
+  expect(state.player.alive).toBe(false);
+
+  startNewRun(state, 2);
+  expect(calls.next(state)).toBe('');
+  enterRoom(state, 'champion');
+  expect(state.activeRoom).toBe(chest.roomIndex);
+  expect(calls.next(state)).toBe('CHAMPION');
 });

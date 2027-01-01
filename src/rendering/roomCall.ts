@@ -22,7 +22,7 @@ export class RoomCall {
     if (enc) {
       for (let i = 0; i < state.chests.length; i++) {
         const chest = state.chests[i];
-        if (chest.roomIndex === room && chest.mimicFighting) {
+        if (chest.active && chest.roomIndex === room && chest.mimicFighting) {
           mimicFighting = true;
           break;
         }
