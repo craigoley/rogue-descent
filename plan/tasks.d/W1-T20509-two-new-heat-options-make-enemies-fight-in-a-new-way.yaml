@@ -1,0 +1,142 @@
+- id: W1-T20509
+  title: Two new Heat options make enemies fight in a new way (held rebuild)
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/Heat.ts
+    - src/game/Enemy.ts
+    - src/game/Projectile.ts
+    - src/game/Combat.ts
+    - src/game/__tests__/heat.test.ts
+    - src/game/__tests__/bruiser.test.ts
+    - src/state/__tests__/Meta.test.ts
+    - src/rendering/EntityRenderer.ts
+    - src/rendering/foeText.ts
+    - src/audio/AudioManager.ts
+    - src/audio/__tests__/AudioManager.test.ts
+    - src/style.css
+    - src/utils/constants.ts
+    - src/audio/AudioEngine.ts
+  design: |
+    Two options join the four on the card SET YOUR HEAT. Each is on or off (one rank) and is worth 2 Heat. The four that are there stay.
+    A. The options.
+    1. HeatConfig in src/game/Heat.ts gets `shortFuse` and `shieldWall`. Add both to NO_HEAT, HEAT_MODS (after Crowd) and normalizeHeat().
+       An older save lacks them, and normalizeHeat() then reads 0. In constants.ts, HEAT gets maxRankRule: 1 and heatPerRankRule: 2.
+         'Short Fuse', 'Nearly dead enemies light up, chase you and burst.'
+         'Shield Wall', 'Walking enemies stop your bolts. Shoot as they attack, or use the sword.'
+       heatStatMults() and heatExtraEnemies() stay as they are.
+    B. Short Fuse, in src/game/Enemy.ts. It holds for the chaser, armored, ranged, swarmer and bruiser, not for the boss or its helpers.
+    2. Enemy gets `fuse` (seconds left, 0 = not lit), reset in createEnemyPool() and spawnEnemy(). HEAT gets fuseBelow: 0.35, fuseSec: 1.5,
+       fuseSpeed: 5, fuseReach: 2.2 and fuseDamage: 18, with a comment each.
+    3. In updateEnemies(), after the burn tick: an enemy that is not lit and has at most fuseBelow of the health its kind has on this floor
+       lights up. That health is maxHealth times healthMultForDepth() times the health factor of Heat. Its fuse becomes fuseSec and its
+       phase 'chase'. A champion or a mimic counts as its kind, so it lights up later in its life.
+    4. A lit enemy no longer runs its own behaviour. It runs at the hero with fuseSpeed, slower than the hero's 7, and its fuse burns down. A
+       stun stops both, as it stops everything else, and FREEZE slows the run. At 0 it bursts: a hero within fuseReach takes fuseDamage times
+       damageMultForDepth() times the damage factor of Heat, through damagePlayer() with the new source 'burst', so a dash is a way
+       out. Then the enemy is dead, with the usual death particles. It counts as a kill, it can drop something, and the room can end.
+    5. HitSource in src/game/Combat.ts gets 'burst'. In src/rendering/foeText.ts: `case 'burst':` with what 'Killed by a bursting enemy' and
+       tip 'It lights up first. Finish it or get away.'
+    C. Shield Wall. It holds for the chaser, armored and bruiser.
+    6. Export `guards(enemy, heat)` from Enemy.ts: true when the option is on, the kind is one of the three, the phase is 'chase', and the
+       enemy is neither lit nor stunned. So it is open through its wind-up, its blow and the pause after it.
+    7. In updateProjectiles(), a bolt that meets an enemy that guards is gone, also with PIERCE. It does no damage and starts nothing. It
+       makes the hit sparks and sets the enemy's new `blockTimer` to ENEMY_COMMON.flash, which updateEnemies() counts down.
+       The sword, DASH STRIKE, a jump of CHAIN and a burn that is already lit work as before.
+    D. What the player sees and hears.
+    8. In EntityRenderer.ts, pooled per enemy slot and made once in the constructor: a curved steel plate in front of an enemy while
+       guards() is true, brighter while blockTimer runs; and a ring on the floor with the radius fuseReach around a lit enemy, in the colour of
+       a wind-up. The lit enemy glows in that colour too, below the hit flash. The glow quickens toward the burst; with Reduce Motion it is
+       steady. A private method syncHeatSigns(state, alpha) draws plate and ring, and sync() calls `this.syncHeatSigns(state, alpha)`.
+    9. In AudioManager.ts play 'blocked' when an enemy's blockTimer goes up. The field in AudioView is optional, so the tests keep view().
+       A lit enemy keeps the phase 'chase', so that no warning of a bolt or an ogre sounds for it.
+    10. Six rows are too high for the card in a window 600 px high, and DESCEND would lie below its edge. In src/style.css, after the .heat-
+        rules: from 640 px width on, .heat-card is min(820px, 90vw) wide and up to calc(100vh - 48px) high, and `.heat-card .run-start-list`
+        has two columns (`display: block; columns: 2`, each row with `break-inside: avoid` and a bottom margin), so the arrow keys still go
+        down one column and then the other. At every size .heat-footer sticks to the lower edge of the card, on the card's own colour.
+    In heat.test.ts, bruiser.test.ts and Meta.test.ts add the two new fields, at 0, where a HeatConfig is written out. Every other
+    expectation stays.
+    Test the winnable run with a scripted hero through update(): with both options on, a room on floor 1 and one on floor 8 is cleared with
+    the sword alone, and once more with the bow alone. The script may restore the hero's health, because the question is whether the room can
+    end. `npm run play` never reaches Heat. Look at it in a browser with `{"stats":{"deepestDepth":8}}` under `rogue-descent:meta` in
+    localStorage, at 960 by 600, 844 by 390 and 390 by 844. DESCEND must be in view at each.
+    INVARIANT heat-off-kept: with both options off, no enemy lights up and no enemy but the boss stops a bolt.
+    INVARIANT four-options-kept: Hard Labor, Swift Death, Thick Skin and Crowd change the same numbers as before.
+    INVARIANT boss-kept: the boss and its helpers fight as before with both options on.
+    INVARIANT old-heat-kept: a save from before this change keeps the ranks it had.
+  acceptance:
+    - claim: With Short Fuse, a nearly dead enemy lights up, runs at the hero and bursts, and the burst hurts only a hero who is near.
+      proof: "unit test: ROGUEDESCENT-T33 a nearly dead enemy lights up and bursts"
+    - claim: A dash avoids the burst, and killing the enemy first prevents it.
+      proof: "unit test: ROGUEDESCENT-T33 a burst can be dodged or prevented"
+    - claim: With Shield Wall, a walking enemy stops a bolt, and an attacking one is hurt by it.
+      proof: "unit test: ROGUEDESCENT-T33 a walking enemy stops bolts until it attacks"
+    - claim: With Shield Wall, the sword hurts a walking enemy.
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T33 the sword gets past the shields"
+    - claim: With both options on, a room can be won with the sword alone and with the bow alone.
+      proof: "unit test: ROGUEDESCENT-T33 a room with both options can be won"
+    - claim: Each option is on or off and is worth 2 Heat.
+      proof: "unit test: ROGUEDESCENT-T33 each new option is worth 2 Heat"
+    - claim: The player hears a stopped bolt.
+      proof: "unit test: ROGUEDESCENT-T33 a stopped bolt is heard"
+    - claim: The end screen can name the burst.
+      proof: "grep: case 'burst': in src/rendering/foeText.ts"
+    - claim: The shields and the rings are drawn in the running game.
+      proof: "grep: this.syncHeatSigns(state, alpha) in src/rendering/EntityRenderer.ts"
+    - claim: On a wide window the six options stand in two columns.
+      proof: "grep: .heat-card .run-start-list in src/style.css"
+    - claim: invariant:heat-off-kept with both options off enemies fight as before.
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T33 without the options nothing changes"
+    - claim: invariant:four-options-kept the four older options change the same numbers.
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T33 the four older options stay the same"
+    - claim: invariant:boss-kept the boss and its helpers ignore both options.
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T33 the boss ignores both options"
+    - claim: invariant:old-heat-kept an older save keeps its ranks.
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T33 an older save keeps its heat"
+  rationale: |
+    REBUILD of ROGUEDESCENT-T33, filed by the sweep (W1-T12709) from https://github.com/craigoley/rogue-descent/pull/274 at 84df516f3ad805f8740622b8668e8416871bfa2e: the held follow-up of ROGUEDESCENT-T33 would declare 13 path(s) this pull request changes (src/audio/AudioManager.ts, src/audio/__tests__/AudioManager.test.ts, src/game/Combat.ts, src/game/Enemy.ts, src/game/Heat.ts, src/game/Projectile.ts, src/game/__tests__/bruiser.test.ts, src/game/__tests__/heat.test.ts, src/rendering/EntityRenderer.ts, src/rendering/foeText.ts, src/state/__tests__/Meta.test.ts, src/style.css, src/utils/constants.ts), so it could not dispatch while the pull request is open and the split would hold both; the pull request is closed and rebuilt as a held task (W1-T16226).
+    FINDINGS of the pull request:
+    - The player hears a stopped bolt.: proof executed and PASSED on the PR head (test: ROGUEDESCENT-T33 a stopped bolt is heard) — NOTE: also re-run against the PR's merge-base and did NOT pass there (absent, no-match, or a genuine failure); the proof discriminates, executed_pass stands — NOTE: reviewer judged the proof non-responsive (semantic downgrade): The mock-sink proof passes, but a real Ranged III volley stopped two bolts on ticks 19 and 21. AudioManager requests both cues. AudioEngine.play drops the second because 33 ms falls inside its 40 ms repeat window. PRODUCER src/game/Projectile.ts:updateProjectiles; OCCURS when two bolts from an upgraded volley hit the same guarding enemy two ticks apart.
+    Roadmap goal 13 (proposed): a harder run plays differently. All four Heat options only raise a number. At least two should ask for
+    another way to fight, such as enemies that do something new when they are nearly dead. Heat off stays as it is.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: the card has two new rows. With Short Fuse, an enemy that is left nearly dead comes running and bursts, so
+    one finishes it or gets away. With Shield Wall, shooting from across the room no longer works on ghouls, knights and ogres: one waits
+    for the blow, steps aside and shoots, or goes in with the sword.
+    Goal 12 comes first and has its own task, ROGUEDESCENT-T32. The two share EntityRenderer.ts, AudioManager.ts, constants.ts
+    and two test files, so they are built one after the other. Neither needs the other.
+    Found by reading the code, not by playing. The numbers are a first guess, to be tuned on the live site.
+    Settled by lookup: do the four options only raise numbers? -> yes; heatStatMults() and heatExtraEnemies() in src/game/Heat.ts are all
+    they do. docs/content-and-arc-recon.md says the same (finding E-1) and asks for at least one option that changes how one plays.
+    Settled by lookup: who sees it? -> a player whose deepest floor is 8. shouldOfferHeat() in src/state/Meta.ts shows the card from then on.
+    Settled by lookup: is it fair? -> the burst shows its reach for 1.5 seconds before it comes, and the hero, at speed 7 against 5, leaves
+    its reach on foot. Its 18 are the blow of a ghoul, and every kind bursts with the same.
+    Settled by lookup: does a run stay winnable? -> by the code, yes: a lit enemy always dies, the sword always gets past a shield, and every
+    player has the sword by touch and by key. The test with the scripted hero checks it on floors 1 and 8.
+    Settled by lookup: does it make the player stronger? -> no; it changes enemies only. The reward for a win at Heat 2 stays as it is
+    (HEAT.fireRateRewardHeat).
+    Settled by lookup: does the card fit? -> not with six rows. By the rules in src/style.css it needs about 590 px, and it may be 84% of the
+    height of the window: 504 px at 960 by 600. So the card gets its own shape here.
+    Settled by lookup: which existing tests change? -> heat.test.ts and bruiser.test.ts write out a whole HeatConfig, which the build
+    type-checks (tsconfig.json includes src), and Meta.test.ts compares the default one. AudioManager.test.ts gets a new test.
+    Settled by lookup: does open work touch these files? -> pull request 271 (ROGUEDESCENT-T31) adds rules for the other card to
+    src/style.css and keeps the heat card as it is. These rules stand elsewhere in the file, and this task does not need that one.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ adds or changes a Heat option.
+  depends_on: []
+  needs_input:
+    question: 'Pull request https://github.com/craigoley/rogue-descent/pull/274 (task ROGUEDESCENT-T33) cannot merge without your input. "The player hears a stopped bolt.". What it needs: fix stall on review:The player hears a stopped bolt.: 5 rounds left it unmet with the same failure'
+    source_pr: https://github.com/craigoley/rogue-descent/pull/274
+    asked_at: 2027-01-01T03:08:23.809Z
