@@ -22,6 +22,7 @@ import { SceneManager } from './rendering/SceneManager';
 import { DungeonRenderer } from './rendering/DungeonRenderer';
 import { EntityRenderer } from './rendering/EntityRenderer';
 import { DashRing } from './rendering/DashRing';
+import { EdgeMarks } from './rendering/EdgeMarks';
 import { HUD, isDebugEnabled } from './rendering/HUD';
 import { RunSummary } from './rendering/RunSummary';
 import { UnlocksOverlay } from './rendering/UnlocksOverlay';
@@ -110,6 +111,7 @@ const dungeon = new DungeonRenderer(scene.scene);
 scene.setTheme(dungeon.build(game));
 const entities = new EntityRenderer(scene.scene);
 const dashRing = new DashRing(scene.scene);
+const edgeMarks = new EdgeMarks(app);
 const hud = new HUD(app, loadMeta().hasWon); // W=8 climax — surface the won-badge if ever won
 
 // META L2 — run-start LEAN ritual. Shown before a run begins ONCE the player has
@@ -533,6 +535,7 @@ function frame(nowMs: number): void {
   // before render so a quality drop applies this frame.
   scene.tickBloom(fps, dt);
   if (!pictureLost()) scene.render();
+  edgeMarks.sync(game, alpha, scene);
   hud.update(game, fps, steps, alpha, controls.intent, scene, controls, perfStats);
   summary.update(game);
   runKeeper.sync(game);
