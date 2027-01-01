@@ -548,12 +548,13 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
   // (cells under the player are skipped on lock so they can't be embedded).
   updateEncounterDoors(state);
 
-  // Consume each melee press and let it wait briefly for the sword to be ready.
+  // A press can wait briefly for the sword to be ready. A hold uses the same
+  // cooldown and current aim for every swing.
   if (intent.melee) {
     intent.melee = false;
     p.meleeWait = EARLY_PRESS.holdSec;
   }
-  if (p.meleeWait > 0 && p.meleeCdTimer <= 0) {
+  if (p.meleeCdTimer <= 0 && (p.meleeWait > 0 || intent.meleeHeld)) {
     p.meleeWait = 0;
     const aim = aimDirection(p, intent, _aim);
     meleeAttack(state, aim.x, aim.y);

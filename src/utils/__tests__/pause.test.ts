@@ -14,7 +14,7 @@ test('ROGUEDESCENT-T7 a dash or a swing pressed in a menu is dropped', () => {
 
   dropPresses(intent);
 
-  expect(intent).toEqual({ ...held, dash: false, melee: false });
+  expect(intent).toEqual({ ...held, dash: false, melee: false, meleeHeld: false });
 });
 
 test('ROGUEDESCENT-T7 without a menu the fight gets the whole frame', () => {

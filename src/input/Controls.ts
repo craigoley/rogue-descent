@@ -5,15 +5,15 @@
  *
  * Twin-stick scheme:
  *  - Desktop: WASD/arrows move; the mouse aims. Hold left click or K to fire,
- *    right click or J to swing, and press Space to dash. With the mouse at rest,
+ *    hold right click or J to keep swinging, and press Space to dash. With the mouse at rest,
  *    a fresh press of J or K aims along the last step.
  *  - Mobile: LEFT half = move stick; RIGHT half = aim stick — auto-fires ranged
  *    while AIM IS ENGAGED (thumb on the ring) and for a brief persistence window
- *    after lift; on-screen MELEE and DASH buttons.
+ *    after lift; hold the on-screen MELEE button to swing and tap DASH to dash.
  *
  * Keyboard and touch are at PARITY: both feed the same intent through the same
- * pure rotation in Player. Edge actions (dash, melee) are set here and CONSUMED
- * (cleared) by the sim, so one press = one action.
+ * pure rotation in Player. The sim consumes dash and melee presses. A separate
+ * melee hold keeps swinging at the sword's cooldown rate.
  */
 
 import { createIntent, dragAxes, keyAxes, MOVE_KEYS, type InputIntent, type MoveAxes } from '../game/Input';
@@ -44,7 +44,10 @@ export class Controls {
 
   private readonly pressed = new Set<string>();
   private leftMouseDown = false;
+  private rightMouseDown = false;
   private kHeld = false;
+  private jHeld = false;
+  private meleeTouchHeld = false;
   private hasPressedAttackKeyOrMouseButton = false;
   private hintHasFaded = false;
 
@@ -136,8 +139,15 @@ export class Controls {
     target.appendChild(this.hint);
 
     if (isTouch) {
-      this.makeButton('MELEE', 'touch-btn-melee', () => {
+      this.makeButton('MELEE', 'touch-btn-melee', (e) => {
         this.intent.melee = true;
+        if (e.type === 'touchstart') {
+          this.meleeTouchHeld = true;
+          this.updateMeleeHeld();
+        }
+      }, () => {
+        this.meleeTouchHeld = false;
+        this.updateMeleeHeld();
       });
       // DASH is also the DODGE (i-frames) — label it so dash=dodge is learnable.
       this.makeButton(
@@ -146,6 +156,7 @@ export class Controls {
         () => {
           this.intent.dash = true;
         },
+        undefined,
         'DODGE',
       );
       window.addEventListener('resize', this.onResize);
@@ -182,7 +193,8 @@ export class Controls {
   private makeButton(
     label: string,
     className: string,
-    onPress: () => void,
+    onPress: (e: Event) => void,
+    onRelease?: () => void,
     sub?: string,
   ): void {
     const b = document.createElement('button');
@@ -201,17 +213,29 @@ export class Controls {
     const press = (e: Event): void => {
       e.preventDefault();
       e.stopPropagation();
-      onPress();
+      onPress(e);
     };
     b.addEventListener('touchstart', press, { passive: false });
     b.addEventListener('mousedown', press);
+    if (onRelease) {
+      const release = (e: TouchEvent): void => {
+        if (e.targetTouches.length === 0) onRelease();
+      };
+      b.addEventListener('touchend', release);
+      b.addEventListener('touchcancel', release);
+    }
     this.target.appendChild(b);
   }
 
   releaseKeys(mouseToo = true): void {
     this.pressed.clear();
-    if (mouseToo) this.leftMouseDown = false;
+    if (mouseToo) {
+      this.leftMouseDown = false;
+      this.rightMouseDown = false;
+    }
     this.kHeld = false;
+    this.jHeld = false;
+    this.meleeTouchHeld = false;
     this.applyKeys();
     // Restore the active drag if a key event had overwritten the shared axes.
     if (this.moveTouchAxes) {
@@ -219,6 +243,7 @@ export class Controls {
       this.intent.moveY = this.moveTouchAxes.moveY;
     }
     this.updateRanged();
+    this.updateMeleeHeld();
   }
 
   // --- Keyboard -------------------------------------------------------------
@@ -237,7 +262,11 @@ export class Controls {
       this.intent.aimY = 0;
     }
     if (dash) this.intent.dash = true;
-    if (melee) this.intent.melee = true;
+    if (melee) {
+      this.intent.melee = true;
+      this.jHeld = true;
+      this.updateMeleeHeld();
+    }
     if (ranged) {
       this.kHeld = true;
       this.updateRanged();
@@ -267,12 +296,20 @@ export class Controls {
       this.kHeld = false;
       this.updateRanged();
     }
+    if (k === 'j') {
+      this.jHeld = false;
+      this.updateMeleeHeld();
+    }
   };
 
   private applyKeys(): void {
     const a = keyAxes(this.pressed);
     this.intent.moveX = a.moveX;
     this.intent.moveY = a.moveY;
+  }
+
+  private updateMeleeHeld(): void {
+    this.intent.meleeHeld = this.jHeld || this.rightMouseDown || this.meleeTouchHeld;
   }
 
   /** True while touch fire is on: the aim thumb is engaged, or we're still in the
@@ -352,6 +389,8 @@ export class Controls {
       this.updateRanged();
     } else {
       this.intent.melee = true;
+      this.rightMouseDown = true;
+      this.updateMeleeHeld();
       e.preventDefault();
     }
   };
@@ -361,6 +400,9 @@ export class Controls {
     if (e.button === 0) {
       this.leftMouseDown = false;
       this.updateRanged();
+    } else if (e.button === 2) {
+      this.rightMouseDown = false;
+      this.updateMeleeHeld();
     }
   };
 

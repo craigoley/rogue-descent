@@ -212,6 +212,38 @@ describe('Early presses', () => {
     for (let step = 0; step < steps; step++) update(s, intent, DT);
   }
 
+  it('ROGUEDESCENT-T54 a held sword button swings again and again', () => {
+    const s = arena();
+    const p = s.player;
+    const intent = { ...createIntent(), melee: true, meleeHeld: true, aimX: -1, aimY: -1 };
+    const swings: number[] = [];
+    function stepSwing(step: number): void {
+      const cooldown = p.meleeCdTimer;
+      update(s, intent, DT);
+      if (p.meleeCdTimer > cooldown) swings.push(step);
+    }
+
+    const turnStep = 2 * meleeReadyStep;
+    for (let step = 0; step < turnStep; step++) stepSwing(step);
+    expect(intent.melee).toBe(false);
+
+    spawnEnemy(s.enemies, p.x - MELEE.range, p.y);
+    spawnEnemy(s.enemies, p.x + MELEE.range, p.y);
+    const [oldTarget, newTarget] = s.enemies.filter((e) => e.active);
+    const oldHealth = oldTarget.health;
+    const newHealth = newTarget.health;
+    intent.aimX = 1;
+    intent.aimY = 1;
+    stepSwing(turnStep);
+    expect(oldTarget.health).toBe(oldHealth);
+    expect(newTarget.health).toBe(newHealth - TUNING.meleeDamage);
+
+    intent.meleeHeld = false;
+    for (let step = turnStep + 1; step <= turnStep + 2 * meleeReadyStep; step++) stepSwing(step);
+    expect(p.meleeCdTimer).toBe(0);
+    expect(swings).toEqual([0, meleeReadyStep, turnStep]);
+  });
+
   it('ROGUEDESCENT-T46 an early press swings as soon as the sword is ready', () => {
     const s = arena();
     const p = s.player;
