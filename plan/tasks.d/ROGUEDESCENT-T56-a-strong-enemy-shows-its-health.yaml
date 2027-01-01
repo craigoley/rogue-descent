@@ -1,0 +1,86 @@
+- id: ROGUEDESCENT-T56
+  title: "A strong enemy shows how much health it has left"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/Enemy.ts
+    - src/game/Encounter.ts
+    - src/game/Chest.ts
+    - src/utils/constants.ts
+    - src/rendering/HealthMarks.ts
+    - src/rendering/__tests__/healthMarks.test.ts
+    - src/main.ts
+  design: |
+    Only the boss has a health bar. From now on a small bar stands above every other strong enemy from the first hit on: a champion, a mimic, an ogre and a knight.
+    No rule of the fight changes.
+    A. The game remembers the full health.
+    1. Enemy in src/game/Enemy.ts gets `fullHealth: number`, 0 in createEnemyPool(). spawnEnemy() sets it to the health it gives. The three places that change
+       the health after that set it again: spawnInRoom() for a champion and updateEncounterEntry() for the boss, both in src/game/Encounter.ts, and
+       openChest() in src/game/Chest.ts for a mimic. Nothing under src/game/ reads it.
+    B. The bar, in a new file src/rendering/HealthMarks.ts, built like DashRing.ts.
+    2. Export the pure function `healthShown(e: Enemy): number`. It is the share that is left, above 0 and below 1, for an active enemy that is hurt, whose
+       fullHealth is at least HEALTH_MARK.fromHealth (100), and that is not of type 'boss'. For every other enemy it is 0, which means no bar.
+    3. The class HealthMarks takes the scene and makes two sprites per enemy slot (POOL.enemies): a dark track and a fill. `sync(state, alpha)` runs once per
+       frame, puts both above the enemy's head, interpolated by alpha as in EntityRenderer.ts, and shows or hides them by healthShown().
+       The fill loses its right end first. A sprite always faces the camera, so scale it to the share and set its `center.x` to 0.5 / share, which keeps its
+       left end where the track begins. Share the two materials, draw over the walls (depthTest false), and allocate nothing per frame.
+    4. A champion is drawn larger (ROOM_KINDS.championSize), so its bar stands higher by the same factor. Reduce Motion changes nothing, because nothing moves.
+    5. Put HEALTH_MARK in src/utils/constants.ts: fromHealth, width, height, the lift above the floor for each kind, and the two colours. The fill is red like
+       the boss bar, and dim enough not to bloom (BLOOM.threshold). About 1 tile wide is a start. Tune it by the look.
+    6. In src/main.ts make it beside dashRing, and call `healthMarks.sync(game, alpha);` directly after dashRing.sync().
+    Tests go in src/rendering/__tests__/healthMarks.test.ts with a real Scene, as in dashRing.test.ts. Get the champion and the mimic through update(), as
+    room-kinds.test.ts and chest-mimic.test.ts do, and hurt them with meleeAttack() or damageEnemy().
+    Look at it in a browser at 390 by 844 and at 1280 by 720, with a champion on floor 1 and with an ogre. Start a local build at a deeper floor for the
+    look, and do not commit that change. The bar must not hide a wind-up. Look at the pictures of `npm run play` too.
+    INVARIANT small-foes-plain: an enemy with little health, an unhurt one and a dead one have no bar.
+    INVARIANT boss-bar-kept: the boss has its bar at the top of the screen and none above its head.
+    INVARIANT strength-kept: a champion, a mimic and the boss have as much health as before.
+  acceptance:
+    - claim: "A champion that was hit shows a bar above its head with the share of health it has left, and each hit makes it shorter."
+      proof: "unit test: ROGUEDESCENT-T56 a hurt champion shows the health it has left"
+    - claim: "A mimic, an ogre and a knight show it too, measured against their own full health."
+      proof: "unit test: ROGUEDESCENT-T56 every strong enemy has a bar of its own"
+    - claim: "The fill starts at the left end of the track at any share."
+      proof: "unit test: ROGUEDESCENT-T56 the bar shrinks toward its left end"
+    - claim: "The running game draws the bars."
+      proof: "grep: healthMarks.sync(game, alpha) in src/main.ts"
+    - claim: "invariant:small-foes-plain a ghoul, a beetle or a cultist on floor 1, an unhurt champion and a dead one have no bar."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T56 small, unhurt and dead enemies have no bar"
+    - claim: "invariant:boss-bar-kept a hurt boss has no second bar above its head."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T56 the boss gets no second bar"
+    - claim: "invariant:strength-kept a champion, a mimic and the boss are as strong as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T56 no enemy gains or loses health"
+  rationale: |
+    Roadmap goal 6 (decided): it feels good to hit and to dodge. Each action has its own sound, sight and moment.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they hit the champion, a short red bar appears above it, and every hit takes a piece of it. With a quarter left they decide to
+    go in for the last blows, or to step back and dodge first. Today it flashes the same way on the first hit and on the last but one.
+    The numbers: a ghoul on floor 1 has 40 health and falls in 2 swings of 34 (TUNING.meleeDamage). From floor 4 on the champion is an ogre with 2.6 times its
+    health (ROOM_KINDS): about 560 on floor 4, which is 17 swings or 44 bolts. The boss of that floor has 462, and it has a bar. Every floor has a champion
+    room. A plain ogre on floor 5 has about 241 health.
+    Found by reading the code, not by playing. The size of the bar is to be tuned on the live site.
+    Settled by lookup: does anything show the health of these enemies today? -> no; the only bars are the hero's and the boss's in src/rendering/HUD.ts, and
+    Enemy keeps no full health.
+    Settled by lookup: why not a bar for everyone? -> a room holds up to eight enemies (POOL.enemies), and most fall in two or three hits. Bars above all of them
+    would hide the wind-ups. 100 is just below the weakest champion (104) and equal to the weakest mimic (100).
+    Settled by lookup: does Heat fit? -> yes; the full health is stored after Thick Skin has raised it, and a small enemy that it makes strong gets a bar as well.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ is about the health of an enemy on the screen. ROGUEDESCENT-T49 gave the mimic its
+    look and its name, and left the champion as it was.
+    Settled by lookup: do earlier goals have work left? -> goal 2 has ROGUEDESCENT-T55, and in goal 3 pull request 318 (ROGUEDESCENT-T53) is open. Nothing else was found.
+    Settled by lookup: does it change a fight, make a run less winnable or change a seed? -> no; one number is stored that no rule reads.
+    Settled by lookup: which existing tests change? -> none; altar.test.ts compares the enemies of two runs, and both get the new field. No unit test loads main.ts.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show the first frame, where nobody is hurt, and the script reads
+    neither the bar nor the new field.
+    Settled by lookup: does open work touch these files? -> no; pull requests 318 (ROGUEDESCENT-T53) and 319 (ROGUEDESCENT-T54) change none of them.
+    ROGUEDESCENT-T55 shares no file with this task, so both can be built at the same time.
+    Why it is one task (Rule 19): the stored number, the bar and its only caller are of no use alone. The risk is high for this span only.
