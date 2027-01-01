@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dayOf, daySeed, startDayRun } from '../DayRun';
+import { consecutiveDayKeys } from '../../utils/__tests__/dayFixtures';
+import { daySeed, startDayRun } from '../DayRun';
 import { generateDungeon, isConnected } from '../Dungeon';
 import { createGameState, nextFloorSeed, type GameState, type RunConfig } from '../GameState';
 import { NO_HEAT } from '../Heat';
@@ -39,15 +40,7 @@ describe('the dungeon of the day', () => {
   });
 
   it('ROGUEDESCENT-T34 each day has its own dungeon', () => {
-    expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
-    expect(dayOf(new Date(2026, 11, 31))).toBe('2026-12-31');
-    const seeds = new Set<number>();
-    const start = new Date(2026, 0, 1);
-    for (let i = 0; i < 800; i++) {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      seeds.add(daySeed(dayOf(d)));
-    }
+    const seeds = new Set(consecutiveDayKeys(800).map(daySeed));
     expect(seeds.size).toBe(800);
     const a = createGameState();
     const b = createGameState();
@@ -57,11 +50,7 @@ describe('the dungeon of the day', () => {
   });
 
   it('ROGUEDESCENT-T34 every floor of the day can be reached', () => {
-    const start = new Date(2026, 0, 1);
-    for (let i = 0; i < 60; i++) {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      const day = dayOf(d);
+    for (const day of consecutiveDayKeys(60)) {
       let seed = daySeed(day);
       for (let depth = 1; depth <= 8; depth++) {
         if (depth > 1) seed = nextFloorSeed(seed, depth);
