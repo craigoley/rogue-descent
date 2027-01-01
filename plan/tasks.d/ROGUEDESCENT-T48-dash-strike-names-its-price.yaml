@@ -1,0 +1,50 @@
+- id: ROGUEDESCENT-T48
+  title: "The card of DASH STRIKE says that the dash then protects the player less"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 3
+  files:
+    - src/rendering/powerText.ts
+    - src/rendering/__tests__/pickupInfo.test.ts
+  design: |
+    DASH STRIKE makes a dash wound enemies and shortens the time in which the dash protects the hero. The game tells only the first half.
+    1. In POWER_TEXT in src/rendering/powerText.ts, `what` of dashStrike becomes 'Your dash wounds but protects less'. That is 34 characters. A card
+       takes at most 36, and a test in pickupInfo.test.ts checks it for every power.
+    The two cards of a choice and the line after a pickup read this text already, so no other code changes. The choice before a run does not
+    offer this power.
+    Change no rule: dashIframes and dashStrikeIframes stay as they are.
+    Add the test to src/rendering/__tests__/pickupInfo.test.ts with setupPickupInfo(): once with DASH STRIKE as one of two picks, and once after it
+    was picked up alone. Look at both in a browser at 390 by 844, with the boss bar too: each line must be readable and inside its card.
+    INVARIANT dash-strike-rule-kept: a dash with DASH STRIKE protects for a shorter time than one without it, so the sentence stays true.
+  acceptance:
+    - claim: "Before the player takes DASH STRIKE from a choice, and after they pick it up, the card says that the dash protects less."
+      proof: "unit test: ROGUEDESCENT-T48 the card of DASH STRIKE names its price"
+    - claim: "invariant:dash-strike-rule-kept a dash with DASH STRIKE still protects for a shorter time than one without."
+      kind: guard
+      proof: "unit test: sets a smaller i-frame window than a normal dash"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. A player who dies can say what killed them, and the dash is a way out of each
+    attack.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: at a chest, the card of DASH STRIKE reads "Your dash wounds but protects less", so they can weigh it against the other
+    power. Who already holds it knows to dash later, or to dash clear of the blow and not through it.
+    Today the card says "Dashing through enemies wounds them" and nothing else. Yet the power cuts the protection of each dash from 0.18 to
+    0.06 seconds, which is less than half of the 0.16 seconds that a dash lasts (TUNING, DASH). A dash through a blow that worked until then
+    fails for the rest of the run, and nothing says why. The game itself taught it: "DASH through attacks to DODGE".
+    With RIPOSTE it weighs double, because that power needs a dash through a blow.
+    This is the one exception for an edit of text alone: the text misleads a player today.
+    Found by reading the code, not by playing.
+    Settled by lookup: does the game say it anywhere else? -> no; only comments in src/utils/constants.ts and src/game/Player.ts do.
+    Settled by lookup: why not give the full protection back? -> the shorter time was chosen as the price of this power. constants.ts calls it the risk
+    side of the offence, and dash-strike.test.ts pins it as a decision. A player who knows the price can choose.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T42 gave the power its chip during a run, with the name alone.
+    Settled by lookup: does it change a fight, or make a run less winnable? -> no; src/game/ is not touched.
+    Settled by lookup: which existing tests change? -> pickupInfo.test.ts only gains one. No test and no script compares the old sentence; powerChips.test.ts and
+    runSummary.test.ts compare the name, which stays.
+    Settled by lookup: do the stored pictures change? -> no; they show the opening screen and the settings, where no card is open.
+    Settled by lookup: does open work touch these files? -> no; pull request 303 adds EdgeMarks.ts and changes main.ts and style.css, and pull request 304
+    changes src/game/ and constants.ts. ROGUEDESCENT-T47 shares no file with this task.
