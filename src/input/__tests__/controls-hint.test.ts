@@ -121,6 +121,47 @@ it('ROGUEDESCENT-T8 the hint on a laptop with a touch screen fades by itself', (
   expect(hint.classList.contains('is-hidden')).toBe(true);
 });
 
+it('ROGUEDESCENT-T52 a pause brings the hint back', () => {
+  const { controls, hint } = setupControls(0, true);
+  vi.advanceTimersByTime(TOUCH.hintFadeMs);
+  expect(hint.classList.contains('is-hidden')).toBe(true);
+
+  controls.holdHint(true);
+  expect(hint.classList.contains('is-held')).toBe(true);
+  expect(hint.classList.contains('is-hidden')).toBe(true);
+  expect(hint.textContent).toBe(KEYS_HINT);
+
+  controls.holdHint(false);
+  expect(hint.classList.contains('is-held')).toBe(false);
+  expect(hint.classList.contains('is-hidden')).toBe(true);
+});
+
+it('ROGUEDESCENT-T52 a pause shows the hint that fits the player', () => {
+  const { controls, hint, pressKey } = setupControls(1, false);
+  pressKey('ArrowUp');
+  vi.advanceTimersByTime(TOUCH.hintFadeMs);
+  pressKey('Escape');
+
+  controls.holdHint(true);
+  expect(hint.classList.contains('is-held')).toBe(true);
+  expect(hint.classList.contains('is-hidden')).toBe(true);
+  expect(hint.classList.contains('is-touch')).toBe(false);
+  expect(hint.textContent).toBe(KEYS_ONLY_HINT);
+});
+
+it('ROGUEDESCENT-T52 a pause does not move the fade', () => {
+  const { controls, hint } = setupControls(1, true);
+  vi.advanceTimersByTime(1);
+  controls.holdHint(true);
+  vi.advanceTimersByTime(TOUCH.hintFadeMs - 2);
+  controls.holdHint(false);
+  expect(hint.classList.contains('is-held')).toBe(false);
+  expect(hint.classList.contains('is-hidden')).toBe(false);
+
+  vi.advanceTimersByTime(1);
+  expect(hint.classList.contains('is-hidden')).toBe(true);
+});
+
 it('ROGUEDESCENT-T8 the first key on a tablet brings the hint for the keys', () => {
   const { controls, window, hint, aim, pressKey, touch } = setupControls(1, false);
   window.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: 120, clientY: 100 }));
