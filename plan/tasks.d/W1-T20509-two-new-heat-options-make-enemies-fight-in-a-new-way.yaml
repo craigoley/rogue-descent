@@ -1,5 +1,5 @@
 - id: W1-T20509
-  title: Two new Heat options make enemies fight in a new way (held rebuild)
+  title: Two new Heat options make enemies fight in a new way
   repo: rogue-descent
   type: implement
   status: queued
@@ -23,15 +23,24 @@
     - src/audio/__tests__/AudioManager.test.ts
     - src/style.css
     - src/utils/constants.ts
-    - src/audio/AudioEngine.ts
   design: |
+    START FROM THE CLOSED WORK. Pull request 274 built all of this; its last commit is 84df516f3ad805f8740622b8668e8416871bfa2e
+    (`git fetch origin refs/pull/274/head`). Take its changes to the files above onto the latest main, then make only the changes below:
+    a. Two points in src/game/Enemy.ts call heatStatMults() while the game runs: the check that lights an enemy, for each unlit enemy on
+       every step, and the burst. Each call builds a new object, and CLAUDE.md allows no allocation in the game loop. Add
+       `heatHealthMult(h)` and `heatDamageMult(h)` to src/game/Heat.ts, which return one number each. Call them at those two points, and
+       let heatStatMults() use them, so that it returns the same numbers as before.
+    b. Leave src/audio/AudioEngine.ts as it is. It plays the same sound at most once in AUDIO.coalesceSec (40 ms), for every sound in
+       the game. Two bolts of one volley can be stopped 33 ms apart, and then the player hears one sound for both. The operator accepted
+       that on 2027-01-01. It is no fault, and no criterion asks for a sound per bolt.
+    THE DESIGN OF THE CLOSED WORK:
     Two options join the four on the card SET YOUR HEAT. Each is on or off (one rank) and is worth 2 Heat. The four that are there stay.
     A. The options.
     1. HeatConfig in src/game/Heat.ts gets `shortFuse` and `shieldWall`. Add both to NO_HEAT, HEAT_MODS (after Crowd) and normalizeHeat().
        An older save lacks them, and normalizeHeat() then reads 0. In constants.ts, HEAT gets maxRankRule: 1 and heatPerRankRule: 2.
          'Short Fuse', 'Nearly dead enemies light up, chase you and burst.'
          'Shield Wall', 'Walking enemies stop your bolts. Shoot as they attack, or use the sword.'
-       heatStatMults() and heatExtraEnemies() stay as they are.
+       heatStatMults() and heatExtraEnemies() return the same numbers as before.
     B. Short Fuse, in src/game/Enemy.ts. It holds for the chaser, armored, ranged, swarmer and bruiser, not for the boss or its helpers.
     2. Enemy gets `fuse` (seconds left, 0 = not lit), reset in createEnemyPool() and spawnEnemy(). HEAT gets fuseBelow: 0.35, fuseSec: 1.5,
        fuseSpeed: 5, fuseReach: 2.2 and fuseDamage: 18, with a comment each.
@@ -85,8 +94,12 @@
       proof: "unit test: ROGUEDESCENT-T33 a room with both options can be won"
     - claim: Each option is on or off and is worth 2 Heat.
       proof: "unit test: ROGUEDESCENT-T33 each new option is worth 2 Heat"
-    - claim: The player hears a stopped bolt.
+    - claim: The player hears that bolts are stopped. Stops less than AUDIO.coalesceSec (40 ms) apart may share one sound.
       proof: "unit test: ROGUEDESCENT-T33 a stopped bolt is heard"
+    - claim: The check that lights an enemy reads the health factor of Heat as a number and builds no object.
+      proof: "grep: heatHealthMult( in src/game/Enemy.ts"
+    - claim: The burst reads the damage factor of Heat as a number and builds no object.
+      proof: "grep: heatDamageMult( in src/game/Enemy.ts"
     - claim: The end screen can name the burst.
       proof: "grep: case 'burst': in src/rendering/foeText.ts"
     - claim: The shields and the rings are drawn in the running game.
@@ -107,6 +120,8 @@
       proof: "unit test: ROGUEDESCENT-T33 an older save keeps its heat"
   rationale: |
     REBUILD of ROGUEDESCENT-T33, filed by the sweep (W1-T12709) from https://github.com/craigoley/rogue-descent/pull/274 at 84df516f3ad805f8740622b8668e8416871bfa2e: the held follow-up of ROGUEDESCENT-T33 would declare 13 path(s) this pull request changes (src/audio/AudioManager.ts, src/audio/__tests__/AudioManager.test.ts, src/game/Combat.ts, src/game/Enemy.ts, src/game/Heat.ts, src/game/Projectile.ts, src/game/__tests__/bruiser.test.ts, src/game/__tests__/heat.test.ts, src/rendering/EntityRenderer.ts, src/rendering/foeText.ts, src/state/__tests__/Meta.test.ts, src/style.css, src/utils/constants.ts), so it could not dispatch while the pull request is open and the split would hold both; the pull request is closed and rebuilt as a held task (W1-T16226).
+    RELEASED by the operator on 2027-01-01. The question was whether two bolts that are stopped almost together need two sounds.
+    Answer: no, one sound is enough. The sound criterion now says so.
     FINDINGS of the pull request:
     - The player hears a stopped bolt.: proof executed and PASSED on the PR head (test: ROGUEDESCENT-T33 a stopped bolt is heard) — NOTE: also re-run against the PR's merge-base and did NOT pass there (absent, no-match, or a genuine failure); the proof discriminates, executed_pass stands — NOTE: reviewer judged the proof non-responsive (semantic downgrade): The mock-sink proof passes, but a real Ranged III volley stopped two bolts on ticks 19 and 21. AudioManager requests both cues. AudioEngine.play drops the second because 33 ms falls inside its 40 ms repeat window. PRODUCER src/game/Projectile.ts:updateProjectiles; OCCURS when two bolts from an upgraded volley hit the same guarding enemy two ticks apart.
     Roadmap goal 13 (proposed): a harder run plays differently. All four Heat options only raise a number. At least two should ask for
@@ -136,7 +151,3 @@
     Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts takes the opening screen and the settings.
     Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ adds or changes a Heat option.
   depends_on: []
-  needs_input:
-    question: 'Pull request https://github.com/craigoley/rogue-descent/pull/274 (task ROGUEDESCENT-T33) cannot merge without your input. "The player hears a stopped bolt.". What it needs: fix stall on review:The player hears a stopped bolt.: 5 rounds left it unmet with the same failure'
-    source_pr: https://github.com/craigoley/rogue-descent/pull/274
-    asked_at: 2027-01-01T03:08:23.809Z
