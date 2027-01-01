@@ -1,0 +1,85 @@
+- id: ROGUEDESCENT-T54
+  title: "Holding the sword button keeps the hero swinging"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/Input.ts
+    - src/game/GameState.ts
+    - src/game/__tests__/combat.test.ts
+    - src/input/Controls.ts
+    - src/input/__tests__/controls-release.test.ts
+    - src/utils/__tests__/pause.test.ts
+  design: |
+    The bow fires for as long as its button is held. The sword swings once for each press. From now on a held J, right mouse button or MELEE button swings
+    again each time the sword is ready. A short press still gives one swing.
+    1. In src/game/Input.ts, InputIntent gets `meleeHeld: boolean`, false in createIntent(): the sword button is down. `melee` stays the single press.
+    2. In update() in src/game/GameState.ts the sword swings when it is ready and either a press waits (meleeWait) or intent.meleeHeld is true. Keep
+       one call of meleeAttack(), and keep the cooldown. Each swing goes where the player aims at that moment.
+    3. In src/input/Controls.ts remember the three ways apart: J, the right mouse button, and a finger on MELEE. intent.meleeHeld is true while any of
+       them is down. Set it in the same places that handle K and the left button:
+       - J: down on keydown, up on keyup. The right button: down in onMouseDown, up in onMouseUp.
+       - MELEE: makeButton() takes an optional second function for letting go, called on touchend and touchcancel of the button. Only MELEE gets one.
+         DASH stays one dash for each press. A mouse click on the button stays a single press.
+       - releaseKeys() lets go of J and of the finger, and of the right button when mouseToo is true. So another window, a hidden page and the Command key end it, as
+         they end the fire. The sticks stay as they are there.
+    4. dropPresses() in src/utils/pause.ts stays: a menu gives the fight no time, and letting go is still heard while it is open.
+    Bring the comments on melee in Input.ts, GameState.ts and at the top of Controls.ts up to date. Change no hint and no label: "R-click MELEE" stays true.
+    Tests: the swings go in combat.test.ts, in the group about early presses, through update() in steps of SIM_DT. The buttons go in
+    controls-release.test.ts with createControls(). heldControls() there builds a part of the controls by hand, so it may need the new fields; keep its
+    expectations. In pause.test.ts the intent that one test compares gains `meleeHeld: false`, and nothing else changes there.
+    Try it by hand with a mouse, with the keys alone, and with two thumbs on a phone or in touch emulation: walk, hold MELEE, and let go.
+    INVARIANT sword-rate-kept: no two swings come closer than MELEE.cooldown.
+    INVARIANT press-swings-once: a press that is let go at once brings one swing.
+    INVARIANT held-dash-dashes-once: holding Space or DASH brings one dash.
+    INVARIANT menu-press-dropped: a swing or a dash that is pressed in a menu does not happen after it.
+  acceptance:
+    - claim: "While the sword button is held, the hero swings each time the sword is ready, toward where the player aims then, and stops when it is let go."
+      proof: "unit test: ROGUEDESCENT-T54 a held sword button swings again and again"
+    - claim: "J, the right mouse button and a finger on MELEE each count as held until they are let go."
+      proof: "unit test: ROGUEDESCENT-T54 keys, mouse and touch can all hold the sword button"
+    - claim: "The sword stops when the player leaves the window, and a held J stops when the Command key comes up."
+      proof: "unit test: ROGUEDESCENT-T54 leaving the game lets go of the sword button"
+    - claim: "invariant:sword-rate-kept the sword is ready no sooner than before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T46 pressing more often makes nothing ready sooner"
+    - claim: "invariant:press-swings-once a single press brings one swing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T46 a waiting press counts once"
+    - claim: "invariant:held-dash-dashes-once holding the dash key or button brings one dash."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T54 a held dash button dashes once"
+    - claim: "invariant:menu-press-dropped a dash or a swing pressed in a menu is dropped."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T7 a dash or a swing pressed in a menu is dropped"
+  rationale: |
+    Roadmap goal 6 (decided): it feels good to hit and to dodge. Goal 2 (decided) sets the limit: nothing keeps firing after the player lets go.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they hold the right mouse button, J or MELEE, and the sword keeps going, as the bow does. Their thumb or finger can rest, and
+    they can watch the enemy and not the beat of their own taps. Today a held button swings once and then nothing, without a reason on the screen.
+    The numbers: the sword is ready every 0.38 seconds (MELEE.cooldown), so a full fight asks for 2.6 presses a second. THE LAST KING has 850 health and a plain
+    swing takes 34, which is 25 presses that hit. ROGUEDESCENT-T46 lets an early press wait 0.15 seconds, and its own test shows that someone
+    who taps four times a second still falls behind after five swings.
+    Found by reading the code, not by playing.
+    Settled by lookup: does holding do anything for the sword today? -> no; onKeyDown() leaves out repeated keys, the right button sets the press once, and the
+    MELEE button has no handler for letting go (src/input/Controls.ts).
+    Settled by lookup: is one swing for each press a ruling? -> no; ROGUEDESCENT-T46 names it as how things are and decides only about early presses.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ is about a held sword button.
+    Settled by lookup: why not the dash too? -> it is a choice of the moment and there is one in 1.6 seconds. Held, it would be spent before the blow comes.
+    Settled by lookup: does it make the player stronger, or a run less winnable? -> neither; the cooldown sets the same highest rate as for someone
+    who presses in time. No enemy changes, and it is the same in every run.
+    Settled by lookup: does a run stay the same for its seed? -> yes; rooms and rolls do not read it, and the same input gives the same run.
+    Settled by lookup: does it spoil Riposte? -> no; its window is 1.2 seconds and the sword is ready after 0.38 at most, so a held button strikes back by itself.
+    Settled by lookup: which existing tests change? -> pause.test.ts, which compares the whole intent. controls-release.test.ts may need the new
+    fields in its stand-in. Every other test compares a part of the intent or starts from createIntent().
+    Settled by lookup: does the play script change? -> no; it presses and lets go of J and MELEE at once (e2e/play/rogue-descent.play.ts).
+    Settled by lookup: do the stored pictures change? -> no; nothing on the opening screen or in the settings changes.
+    Settled by lookup: does open work touch these files? -> pull request 315 (ROGUEDESCENT-T52) adds a method to Controls.ts in another place. Neither needs the
+    other. ROGUEDESCENT-T53 shares no file with this task.
+    Why it is one task (Rule 19): the held button, the intent and the swing are of no use alone. The risk is high for this span only.
