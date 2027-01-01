@@ -1,0 +1,100 @@
+- id: ROGUEDESCENT-T38
+  title: "The stairs take the player down only after standing on them for a moment"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/GameState.ts
+    - src/rendering/EntityRenderer.ts
+    - src/utils/constants.ts
+    - src/game/__tests__/descent.test.ts
+    - src/game/__tests__/altar.test.ts
+    - src/game/__tests__/boss.test.ts
+    - src/game/__tests__/boss-adds.test.ts
+    - src/game/__tests__/dash-economy.test.ts
+    - src/game/__tests__/dash-strike.test.ts
+    - src/game/__tests__/l1-boss-progression.test.ts
+    - src/game/__tests__/l1-depth-scaling.test.ts
+    - src/game/__tests__/l1-spawn-mix.test.ts
+    - src/game/__tests__/meta-pr2.test.ts
+    - src/game/__tests__/permadeath.test.ts
+    - src/game/__tests__/riposte.test.ts
+    - src/game/__tests__/win-climax.test.ts
+    - src/state/__tests__/riposte-progression.test.ts
+  design: |
+    The open stairs work like the altar: a hero who stands on them for a moment goes down, and a hero who runs or dashes across does not. It
+    needs no new button.
+    A. The rule, in src/game/GameState.ts.
+    1. In src/utils/constants.ts add `holdSec: 0.6` to DESCENT, with a comment: seconds on the open stairs before they take the hero down.
+    2. Stairs gets `held: number` (seconds). It is 0 in createGameState() and in loadFloor().
+    3. descendIfReady(state, dt): while the stairs are shut, or the hero is farther away than DESCENT.contactRadius, held becomes 0. Otherwise it
+       grows by dt, and the function returns false until held has reached holdSec. From there on everything stays as it is, also the win on
+       the last floor. update() passes its dt, so time in a hit-stop does not count.
+    4. stairs.active still becomes true in the step in which the boss falls. Bring the comments up to date that say the player descends on
+       contact, here and at DESCENT.
+    B. What the player sees, in src/rendering/EntityRenderer.ts.
+    5. A flat disc in PALETTE.stairs inside the ring of the stairs, made once in the constructor. In syncStairs() it grows with
+       `s.held / DESCENT.holdSec`, as the disc on the altar does, and it is hidden at 0. Reduce Motion keeps it, because it informs. Put its
+       radius and height in STAIRS in constants.ts.
+    Many tests put the hero on the stairs and expect the next floor after one step. There, set `stairs.held = DESCENT.holdSec` just before
+    that step, or run the steps of the wait. Change nothing else in them. New tests go in descent.test.ts and use a real boss and update().
+    Play it in a browser once: ?scene=boss starts beside the boss of floor 1. Look at the pictures of `npm run play` too. Its player
+    walks to the middle of the stairs and stops there, so it still gets down.
+    INVARIANT boss-gate-kept: the stairs stay shut until the boss is dead, however long the hero stands on the spot.
+    INVARIANT build-kept: powers and health go along to the next floor as before.
+    INVARIANT win-kept: on the last floor the stairs still end the run as won.
+  acceptance:
+    - claim: "A hero who stands on the open stairs for the wait goes down, and not before."
+      proof: "unit test: ROGUEDESCENT-T38 standing on the stairs takes the hero down"
+    - claim: "A hero who runs or dashes across the open stairs stays on the floor."
+      proof: "unit test: ROGUEDESCENT-T38 crossing the stairs does not take the hero down"
+    - claim: "A hero who stands in the middle as the boss falls stays long enough to walk away."
+      proof: "unit test: ROGUEDESCENT-T38 the hero can walk away after the boss falls"
+    - claim: "A power that lies on the stairs is picked up and goes along to the next floor."
+      proof: "unit test: ROGUEDESCENT-T38 a drop on the stairs is not lost"
+    - claim: "The wait is drawn in the running game."
+      proof: "grep: s.held / DESCENT.holdSec in src/rendering/EntityRenderer.ts"
+    - claim: "invariant:boss-gate-kept the stairs stay shut while the boss lives."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T38 the stairs stay shut while the boss lives"
+    - claim: "invariant:build-kept powers and health go along as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T38 the build still goes along"
+    - claim: "invariant:win-kept the stairs of the last floor still end the run as won."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T38 the last stairs still win the run"
+  rationale: |
+    Roadmap goal 6 (decided): it feels good to hit and to dodge. Each action has its own sound, sight and moment.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: the boss falls, and they see and hear it fall. They take what it dropped, go back for a chest they skipped, and
+    step on the stairs when they want to. Today the screen can wipe to the next floor in the same moment, in the middle of a dash.
+    The open stairs take the hero at the first touch, in the step in which the boss dies. They open in the middle of the boss room, where the boss
+    starts and mostly stays. A hero who dashes through it with DASH STRIKE, or stands in the middle as a burn finishes it, goes straight down.
+    Then the sound of the fall is never played, the boss's drop is lost, and so is every chest on that floor that is still shut.
+    The drop itself lies there too. Stairs reach 0.9 tiles and a pickup 0.85, so a hero who walks up to it can be taken down just before they get it.
+    Goal 3 comes first and has its own task, ROGUEDESCENT-T37. The two share only src/utils/constants.ts, and neither needs the other.
+    Found by reading the code, not by playing. The 0.6 seconds are a first guess.
+    Settled by lookup: does the boss stay in the middle? -> mostly; it spawns there (updateEncounterEntry()) and walks only while the hero is
+    more than 4 tiles away in its first phase (updateBoss()). The hero can pass through it, since enemies do not block.
+    Settled by lookup: can one come back for a chest? -> no; descendIfReady() loads the next floor, and there is no way up. Side rooms are
+    optional, so some are often still shut.
+    Settled by lookup: why is the fall silent then? -> AudioManager.sync() plays only the stairs when the seed has changed, and the kill falls into
+    that same frame.
+    Settled by lookup: was contact chosen on purpose? -> comments in GameState.ts and Encounter.ts want the way down where the fight ends. That
+    stays. No ruling asks for the first touch, and the altar (ROGUEDESCENT-T32) already counts only standing, for the same reason.
+    Settled by lookup: is 0.6 enough? -> by the numbers, yes; running across the 1.8 tiles takes 0.26 seconds and a dash less than 0.1.
+    Settled by lookup: does a run stay winnable? -> yes; standing still is always possible once the boss is dead and its helpers are gone.
+    Settled by lookup: does it work by touch and by key? -> yes; it asks only for standing still, or for staying within 0.9 tiles.
+    Settled by lookup: which existing tests change? -> the thirteen files listed besides descent.test.ts each step on the stairs once and expect
+    the next floor or the win. In src/state/__tests__/keptRun.test.ts and the tests of the sound nobody walks on stairs.
+    Settled by lookup: does the play script change? -> no; stepTowards() in e2e/play/player.ts stops within 0.1 tiles of the middle.
+    Settled by lookup: do the stored pictures change? -> no; they show the opening screen and the settings, before any stairs.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ changes how the stairs work.
+    Settled by lookup: does open work touch these files? -> pull requests 283 (ROGUEDESCENT-T35) and 274 (ROGUEDESCENT-T33) add lines elsewhere in
+    EntityRenderer.ts and constants.ts. Neither touches GameState.ts or the stairs, and this task needs neither.
