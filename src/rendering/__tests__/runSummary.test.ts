@@ -149,6 +149,67 @@ it('ROGUEDESCENT-T27 the end screen still saves the best floor and the unlock', 
   expect(loadMeta().unlocked).toContain('freeze');
 });
 
+it('ROGUEDESCENT-T62 the end screen names the heat of the run', () => {
+  const { summary, root, state } = setup();
+  const stats = root.child('run-summary-stats');
+  const depthRow = stats.children[0];
+  const config = { ...BASE_RUN_CONFIG, heat: { ...NO_HEAT, hardLabor: 3 } };
+
+  startNewRun(state, state.seed, config);
+  state.run.depth = 5;
+  state.runOver = true;
+  summary.update(state);
+  expect(stats.children.map((row) => row.child('run-summary-label').textContent))
+    .toEqual(['DEPTH', 'FLOORS CLEARED', 'KILLS', 'TIME']);
+  expect(depthRow.child('run-summary-value').textContent).toBe('5 · HEAT 3');
+
+  startNewRun(state, state.seed, { ...config, heat: { ...config.heat, swiftDeath: 1 } });
+  summary.update(state);
+  state.run.depth = 8;
+  state.runWon = true;
+  summary.update(state);
+  expect(depthRow.child('run-summary-value').textContent).toBe('8 · HEAT 4');
+});
+
+it('ROGUEDESCENT-T62 the record is the best heat won', () => {
+  const { summary, root, state } = setup();
+  const config = { ...BASE_RUN_CONFIG, heat: { ...NO_HEAT, hardLabor: 3, swiftDeath: 1 } };
+  startNewRun(state, state.seed, config);
+  state.run.depth = 8;
+  state.runWon = true;
+  summary.update(state);
+
+  const best = root.child('run-summary-best');
+  expect(best.textContent).toBe('BEST: WON AT HEAT 4');
+  expect(loadBest().depth).toBe(8);
+
+  startNewRun(state, state.seed, { ...config, heat: { ...config.heat, crowd: 1 } });
+  summary.update(state);
+  state.run.depth = 8;
+  state.runOver = true;
+  summary.update(state);
+  expect(best.textContent).toBe('BEST: WON AT HEAT 4');
+});
+
+it('ROGUEDESCENT-T62 a run without heat ends as before', () => {
+  const { summary, root, state } = setup();
+  const depth = root.child('run-summary-stats').children[0].child('run-summary-value');
+  const best = root.child('run-summary-best');
+  state.run.depth = 5;
+  state.runOver = true;
+  summary.update(state);
+  expect(depth.textContent).toBe('5');
+  expect(best.textContent).toBe('BEST: DEPTH 5');
+
+  startNewRun(state, state.seed);
+  summary.update(state);
+  state.run.depth = 8;
+  state.runWon = true;
+  summary.update(state);
+  expect(depth.textContent).toBe('8');
+  expect(best.textContent).toBe('BEST: DEPTH 8');
+});
+
 it('ROGUEDESCENT-T31 the marked choice is in view when the card opens', () => {
   const app = setupDocument();
   const choice = new RunStartCard(app as unknown as HTMLElement);
@@ -205,6 +266,26 @@ it('ROGUEDESCENT-T31 the heat card keeps its own shape', () => {
   const card = overlay.child('run-start-card heat-card');
   expect(card.child('run-start-list').children[0].className).toBe('run-start-row heat-row');
   expect(card.child('heat-footer').child('heat-confirm').textContent).toBe('DESCEND');
+});
+
+it('ROGUEDESCENT-T62 the heat card names the best win', () => {
+  const app = setupDocument();
+  const card = new HeatCard(app as unknown as HTMLElement);
+  const subtitle = app.child('run-start-overlay').child('run-start-card heat-card').child('run-start-sub');
+  const intro = 'Make the enemies harder. You stay as strong as you are.';
+  const reward = ' Win at Heat 2+ to unlock Fire Rate.';
+  const confirm = vi.fn();
+
+  card.offer(NO_HEAT, confirm);
+  expect(subtitle.textContent).toBe(intro + reward);
+  card.offer(NO_HEAT, confirm, 1);
+  expect(subtitle.textContent).toBe(intro + reward + ' Your best win: Heat 1.');
+  card.offer(NO_HEAT, confirm, 2);
+  expect(subtitle.textContent).toBe(intro + ' Your best win: Heat 2.');
+  card.offer(NO_HEAT, confirm, 4);
+  expect(subtitle.textContent).toBe(intro + ' Your best win: Heat 4.');
+  card.offer(NO_HEAT, confirm, 0);
+  expect(subtitle.textContent).toBe(intro + reward);
 });
 
 const press = (target: EventTarget): void => void target.dispatchEvent(new Event('click', { cancelable: true }));

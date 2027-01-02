@@ -186,7 +186,8 @@ export class RunSummary {
       this.causeEl.textContent = death?.what ?? '';
       this.tipEl.textContent = death?.tip ?? '';
 
-      this.values.depth.textContent = `${state.run.depth}`;
+      const heat = heatTotal(state.config.heat);
+      this.values.depth.textContent = heat > 0 ? `${state.run.depth} · HEAT ${heat}` : `${state.run.depth}`;
       this.values.floors.textContent = `${state.run.floorsCleared}`;
       this.values.kills.textContent = `${state.run.kills}`;
       this.values.time.textContent = formatTime(state.run.timeSec);
@@ -198,9 +199,7 @@ export class RunSummary {
         tag.style.color = `#${DROP_COLOR[kind].toString(16).padStart(6, '0')}`;
         return tag;
       }));
-      // Record + display the personal best (DISPLAY ONLY — never fed to the sim).
       const best = recordRunDepth(state.run.depth);
-      this.bestEl.textContent = `BEST: DEPTH ${best.depth}`;
       // The day's result is recorded BEFORE the note is written, so the note shows it.
       const ranDay = state.config.day;
       if (ranDay !== undefined) {
@@ -221,13 +220,13 @@ export class RunSummary {
         bossDefeated: won || state.run.floorsCleared >= 1 || state.bossDefeated,
         cleanBossKill: state.run.cleanBossKill,
         wildfireKills: state.run.wildfireKills, // This run's count for the Fire Rate milestone.
-        // META L3 — record the Heat this run was played at + whether it reached the
-        // win-depth W. A win at Heat N records max(prev, N) → the reward stat.
-        heat: heatTotal(state.config.heat),
+        heat,
         reachedWinDepth: state.run.depth >= HEAT.unlockDepth,
-        won, // W=8 climax — sets the persistent hasWon (the won-badge)
+        won,
       });
       saveMeta(after);
+      const bestHeatWon = after.bestHeatWon ?? 0;
+      this.bestEl.textContent = bestHeatWon > 0 ? `BEST: WON AT HEAT ${bestHeatWon}` : `BEST: DEPTH ${best.depth}`;
       const gained = newlyUnlocked(before, after);
       this.unlockEl.textContent = gained.length > 0 ? `🔓 UNLOCKED: ${gained.map(labelFor).join(', ')}` : '';
       this.root.classList.add('is-visible');

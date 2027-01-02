@@ -52,6 +52,15 @@ describe('Meta — persistence', () => {
     expect(back.stats).toEqual({ deepestDepth: 5, bossKills: 2, cleanBossKills: 0, wildfireKills: 12, highestHeatWin: 0 });
   });
 
+  it('ROGUEDESCENT-T62 a damaged record is dropped', () => {
+    const store = installStorage();
+    const saved = { ...defaultMeta(), hasWon: true, unlocked: ['freeze'] };
+    for (const bestHeatWon of [-1, 1.5, '4', null, true, {}]) {
+      store.set('rogue-descent:meta', JSON.stringify({ ...saved, bestHeatWon }));
+      expect(loadMeta()).toStrictEqual(saved);
+    }
+  });
+
   it('corrupt JSON → base default (never throws)', () => {
     const store = installStorage();
     store.set('rogue-descent:meta', '{ this is not json');
@@ -375,6 +384,27 @@ describe('Meta — L3 HEAT (the reward + the post-win gate, pure)', () => {
     expect(b.stats.highestHeatWin).toBe(0); // did NOT reach W → nothing, even at high Heat
     const c = applyRunResult(a, win(2, true));
     expect(c.stats.highestHeatWin).toBe(5); // monotonic max — a lower-heat win never lowers it
+  });
+
+  it('ROGUEDESCENT-T62 the highest heat of a win is kept', () => {
+    installStorage();
+    const victory = { ...win(0, true), bossDefeated: true, won: true };
+    expect(loadMeta()).not.toHaveProperty('bestHeatWon');
+    saveMeta(applyRunResult(loadMeta(), victory));
+    expect(loadMeta().bestHeatWon).toBe(0);
+    saveMeta(applyRunResult(loadMeta(), { ...victory, heat: 4 }));
+    expect(loadMeta().bestHeatWon).toBe(4);
+    saveMeta(applyRunResult(loadMeta(), { ...victory, heat: 1 }));
+    expect(loadMeta().bestHeatWon).toBe(4);
+  });
+
+  it('ROGUEDESCENT-T62 a death on the last floor is no win', () => {
+    installStorage();
+    const death = applyRunResult(defaultMeta(), { ...win(2, true), won: false });
+    expect(death).not.toHaveProperty('bestHeatWon');
+    saveMeta(death);
+    expect(loadMeta()).not.toHaveProperty('bestHeatWon');
+    expect(loadMeta().unlocked).toContain('fireRate');
   });
 
   it('ROGUEDESCENT-T36 the way through heat still opens fire rate', () => {

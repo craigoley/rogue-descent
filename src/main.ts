@@ -152,13 +152,14 @@ const beginRun = (seed: number): void => {
   };
   // Resolve the lean (card or null), THEN the heat (card or NO_HEAT), then start.
   const afterLean = (lean: string | null): void => {
-    if (shouldOfferHeat(loadMeta())) {
-      heatCard.offer(loadMeta().heat, (heat) => {
+    const meta = loadMeta();
+    if (shouldOfferHeat(meta)) {
+      heatCard.offer(meta.heat, (heat) => {
         const m = loadMeta();
         m.heat = normalizeHeat(heat); // persist the chosen ranks as next run's default
         saveMeta(m);
         start(lean, heat);
-      });
+      }, loadMeta().bestHeatWon);
     } else {
       start(lean);
     }
