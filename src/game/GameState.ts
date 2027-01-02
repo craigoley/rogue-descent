@@ -103,6 +103,10 @@ export interface Stairs {
   active: boolean;
   /** Seconds the player has stayed within reach of the open stairs. */
   held: number;
+  /** May standing in reach start the wait? False from the step the boss leaves its choice
+   *  of two powers, until the hero takes one or steps out of reach once — so nobody is
+   *  taken down while standing on the stairs when the boss falls. True on a fresh floor. */
+  armed: boolean;
 }
 
 /** META PR1 — per-run CONFIG fed in from the app/meta layer (the unlocked-content set,
@@ -247,7 +251,7 @@ export function createGameState(config?: RunConfig): GameState {
     config: config ?? BASE_RUN_CONFIG,
     // Run state starts a fresh run; loadFloor below does NOT reset this.
     run: { depth: 1, bosses: [], floorsCleared: 0, kills: 0, timeSec: 0, lastHitBy: null, cleanBossKill: false, wildfireKills: 0, leanFirstDelivered: false },
-    stairs: { x: 0, y: 0, roomIndex: -1, active: false, held: 0 },
+    stairs: { x: 0, y: 0, roomIndex: -1, active: false, held: 0, armed: true },
     spawn: { x: 0, y: 0 },
     seed: DUNGEON.defaultSeed,
     time: 0,
@@ -326,6 +330,7 @@ function loadFloor(state: GameState, seed: number): void {
   state.stairs.y = 0;
   state.stairs.active = false;
   state.stairs.held = 0;
+  state.stairs.armed = true;
   state.dropRng = createRng(dropSeed(seed));
   state.combatRng = createRng(combatSeed(seed)); // independent stream, reseeded per floor
   state.chestRng = createRng(chestSeed(seed)); // independent stream, reseeded per floor
@@ -479,6 +484,14 @@ export function nextFloorSeed(seed: number, depth: number): number {
   return (seed + Math.imul(DESCENT.seedStride, depth)) >>> 0;
 }
 
+/** Does a pair of powers (a choice) still lie in room `roomIndex`? */
+function choiceOpenIn(state: GameState, roomIndex: number): boolean {
+  for (const pk of state.pickups) {
+    if (pk.active && pk.pairId >= 0 && pk.room === roomIndex) return true;
+  }
+  return false;
+}
+
 /** Open the stairs on boss death and count time within reach. Returns true once
  *  the wait ends in a descent or victory (the caller should end the frame). */
 function descendIfReady(state: GameState, dt: number): boolean {
@@ -495,7 +508,17 @@ function descendIfReady(state: GameState, dt: number): boolean {
   const p = state.player;
   if (!stairs.active || Math.hypot(p.x - stairs.x, p.y - stairs.y) > DESCENT.contactRadius) {
     stairs.held = 0;
+    stairs.armed = true;
     return false;
+  }
+  // The boss's choice lies in this room: a hero standing here when the boss fell waits
+  // for it to be taken, or steps off once (which re-arms the stairs above).
+  if (!stairs.armed) {
+    if (choiceOpenIn(state, stairs.roomIndex)) {
+      stairs.held = 0;
+      return false;
+    }
+    stairs.armed = true;
   }
   stairs.held = Math.min(stairs.held + dt, DESCENT.holdSec);
   if (stairs.held < DESCENT.holdSec) return false;
@@ -615,6 +638,12 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
       state.run.kills += 1;
       if (e.champion) popChampionLoot(state, e);
       else rollAndSpawnDrop(state, e.x, e.y, state.dropRng);
+      // The boss of any floor but the last also leaves a choice of two powers, after the
+      // usual drop roll (which is unchanged). The Last King's stairs end the run instead.
+      if (e.type === 'boss' && state.run.depth < HEAT.unlockDepth) {
+        popChampionLoot(state, e);
+        state.stairs.armed = false;
+      }
     }
   }
   // Phase 8: drop the boss companion state once the boss Enemy dies (its slot is

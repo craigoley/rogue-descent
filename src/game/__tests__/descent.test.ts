@@ -354,10 +354,10 @@ describe('Descent — holding on the open stairs', () => {
     enterBossRoom(s);
     finishBoss(s);
     expect(s.run.depth).toBe(1);
-    expect(s.stairs.held).toBe(DT);
+    expect(s.stairs.held).toBe(0);
 
     runFrames(s, idle, hitstopFrames);
-    expect(s.stairs.held).toBe(DT);
+    expect(s.stairs.held).toBe(0);
     const farEdge = s.stairs.x + DESCENT.contactRadius;
     runFrames(s, () => intent(east), holdFrames, () => s.player.x > farEdge);
     expect(s.player.x).toBeGreaterThan(farEdge);
@@ -372,10 +372,10 @@ describe('Descent — holding on the open stairs', () => {
     // The stairs reach slightly farther than pickups do.
     s.player.x += (PICKUP.radius + PLAYER.radius + DESCENT.contactRadius) / 2;
     finishBoss(s);
-    const drop = s.pickups.find((p) => p.active)!;
+    const drop = s.pickups.find((p) => p.active && p.pairId < 0)!;
     expect(drop.kind).toBe('ranged');
     expect(Math.hypot(drop.x - s.stairs.x, drop.y - s.stairs.y)).toBeLessThan(DESCENT.contactRadius);
-    expect(s.stairs.held).toBe(DT);
+    expect(s.stairs.held).toBe(0);
     expect(s.player.rangedLevel).toBe(0);
     runFrames(s, idle, hitstopFrames);
 
@@ -383,9 +383,91 @@ describe('Descent — holding on the open stairs', () => {
       () => s.player.rangedLevel === 1);
     expect(s.run.depth).toBe(1);
     expect(s.player.rangedLevel).toBe(1);
+    // The choice of the boss still lies here, and the hero has not stepped off yet.
+    runFrames(s, idle, holdFrames);
+    expect(s.run.depth).toBe(1);
+    s.player.x += DESCENT.contactRadius + 0.5;
+    update(s, idle(), DT);
+    standOnStairs(s);
     runFrames(s, idle, holdFrames);
     expect(s.run.depth).toBe(2);
     expect(s.player.rangedLevel).toBe(1);
+  });
+
+  const choiceOf = (s: GameState) => s.pickups.filter((p) => p.active && p.pairId >= 0 && p.room === s.bossRoom);
+
+  it('ROGUEDESCENT-T70 a beaten boss leaves a choice of two', () => {
+    const s = createGameState();
+    openStairs(s);
+    const [a, b] = choiceOf(s);
+    expect(choiceOf(s)).toHaveLength(2);
+    expect(a.pairId).toBe(b.pairId);
+    expect(a.kind).not.toBe(b.kind);
+  });
+
+  it('ROGUEDESCENT-T70 the power of a boss goes along', () => {
+    const s = createGameState();
+    openStairs(s);
+    const [a, b] = choiceOf(s);
+    runFrames(s, idle, Math.ceil(PICKUP.spawnGrace / DT) + 1);
+    s.player.x = a.x;
+    s.player.y = a.y;
+    update(s, idle(), DT);
+    expect(a.active).toBe(false);
+    expect(b.active).toBe(false);
+    expect(choiceOf(s)).toHaveLength(0);
+    const before = { ...s.player };
+    const carried = [before.meleeLevel, before.rangedLevel, before.pierceLevel, before.health];
+    standOnStairs(s);
+    runFrames(s, idle, holdFrames);
+    expect(s.run.depth).toBe(2);
+    expect([s.player.meleeLevel, s.player.rangedLevel, s.player.pierceLevel, s.player.health]).toEqual(carried);
+  });
+
+  it('ROGUEDESCENT-T70 standing still does not lose the choice', () => {
+    const s = createGameState();
+    enterBossRoom(s);
+    finishBoss(s);
+    expect(choiceOf(s)).toHaveLength(2);
+    expect(s.stairs.armed).toBe(false);
+    runFrames(s, idle, hitstopFrames + holdFrames * 2);
+    expect(s.run.depth).toBe(1);
+    expect(s.stairs.held).toBe(0);
+    expect(choiceOf(s)).toHaveLength(2);
+  });
+
+  it('ROGUEDESCENT-T70 the choice can be left behind', () => {
+    const s = createGameState();
+    enterBossRoom(s);
+    finishBoss(s);
+    runFrames(s, idle, hitstopFrames + holdFrames);
+    expect(s.run.depth).toBe(1);
+    // Step off across the line of the two powers, so neither is touched.
+    const [a, b] = choiceOf(s);
+    const len = Math.hypot(a.x - b.x, a.y - b.y);
+    const reach = DESCENT.contactRadius + 0.5;
+    s.player.x = s.stairs.x - ((a.y - b.y) / len) * reach;
+    s.player.y = s.stairs.y + ((a.x - b.x) / len) * reach;
+    update(s, idle(), DT);
+    expect(s.stairs.armed).toBe(true);
+    expect(choiceOf(s)).toHaveLength(2);
+    standOnStairs(s);
+    runFrames(s, idle, holdFrames - 1);
+    expect(s.run.depth).toBe(1);
+    update(s, idle(), DT);
+    expect(s.run.depth).toBe(2);
+  });
+
+  it('ROGUEDESCENT-T70 the Last King leaves no choice', () => {
+    const s = createGameState();
+    s.run.depth = HEAT.unlockDepth;
+    regenerate(s, s.seed);
+    openStairs(s);
+    expect(s.pickups.filter((p) => p.active && p.pairId >= 0)).toHaveLength(0);
+    expect(s.stairs.armed).toBe(true);
+    standOnStairs(s);
+    runFrames(s, idle, holdFrames);
+    expect(s.runWon).toBe(true);
   });
 
   it('ROGUEDESCENT-T38 the stairs stay shut while the boss lives', () => {

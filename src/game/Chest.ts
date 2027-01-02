@@ -148,7 +148,8 @@ function popLoot(state: GameState, c: Chest, ci: number): void {
   popChoice(state, c, c.roomIndex, ci + 1);
 }
 
-/** A fallen champion leaves the same choice as a chest, in its own room. */
+/** A fallen champion, or the boss of a floor, leaves the same choice as a chest, in its own
+ *  room (the boss room has no champion and no chest, so the pair id is its own). */
 export function popChampionLoot(state: GameState, e: { x: number; y: number; roomIndex: number }): void {
   popChoice(state, e, e.roomIndex, POOL.chests + 1 + Math.max(0, e.roomIndex));
 }

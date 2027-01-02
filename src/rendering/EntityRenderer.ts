@@ -87,6 +87,7 @@ import { advanceGait, attackPose, heroFacing, legSwing, newGait, posesFor, reset
 import { DROP_COLOR, POWER_TEXT } from './powerText';
 import { bossHitGlow, enemyState, pickupPopScale, popScale, shouldCueWildfire, spawnInScale } from './feedbackFx';
 import { DangerMarks } from './DangerMarks';
+import { openChoice } from './PickupInfo';
 
 /** The hue of each kind: its glow, and what tells the kinds apart. */
 const ENEMY_BODY_COLOR: Record<EnemyType, number> = {
@@ -1268,7 +1269,8 @@ export class EntityRenderer {
   private syncStairs(state: GameState, now: number): void {
     const s = state.stairs;
     this.stairsRing.visible = s.active;
-    this.stairsLabel.visible = s.active;
+    // DESCEND would lie across CHOOSE ONE: it waits until the boss's choice is made.
+    this.stairsLabel.visible = s.active && openChoice(state.pickups, s.roomIndex) === null;
     this.stairsProgress.visible = s.active && s.held > 0;
     if (!s.active) return;
     const pulse = 1 + STAIRS.pulseAmp * (0.5 + 0.5 * Math.sin(now * 0.001 * STAIRS.pulseRate));
