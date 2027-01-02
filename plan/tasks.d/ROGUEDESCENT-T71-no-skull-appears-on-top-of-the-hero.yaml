@@ -1,0 +1,74 @@
+- id: ROGUEDESCENT-T71
+  title: "No skull appears on top of the hero when a boss calls for help"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/GameState.ts
+    - src/game/Encounter.ts
+    - src/game/__tests__/boss-adds.test.ts
+    - src/game/__tests__/boss-order.test.ts
+  design: |
+    The first enemies of a room and the later waves of an ambush never appear beside the hero, and those that appear near stand still for a moment (ROGUEDESCENT-T69). The burning skulls that a
+    boss calls have no such rule. Give them the same one. All of it happens once per call, in consumeBossSummon() in src/game/GameState.ts.
+    1. The place of each skull is worked out as now: on the line from the boss to the hero, 1.8, 2.7 and 3.6 tiles from the boss. While a room is active, bring that place inside the room of the
+       boss first, with the radius of a skull, as the end of updateEnemies() does with every enemy. Otherwise a wall would push a skull onto the hero one step later.
+    2. A skull whose place is then nearer to the hero than a ghoul's own striking distance (ENEMY_TYPES.chaser.attackRange, 1.3 tiles) starts in a corner of the boss room instead. Use corners() from
+       src/game/RoomKinds.ts, the corner farthest from the hero first, and the next one for each further skull that has to move, as updateEncounterEntry() does.
+    3. A skull that then stands nearer to the hero than ROOM_KINDS.waveClear (2.6 tiles) begins with phase 'recover' and the timer ROOM_KINDS.waveArrive (0.7 seconds). Export standStill() from
+       src/game/Encounter.ts and use it. The skull can be hurt in that time.
+    4. Every other skull starts on its place and comes at once, as today. spawnEnemy() says only whether there was a free slot, so find the slot before the call, as spawnInRoom() does, and stop when
+       the pool is full. No random number, no new constant, and nothing per frame.
+    Bring the comments above consumeBossSummon() and standStill() up to date. Change nothing in src/game/Boss.ts: when and how often a boss calls stays as it is.
+    The new tests go in boss-adds.test.ts. For the first one, take the boss rooms of a few seeds, put the hero on every tile of the room in turn, let the boss call through update(), and look at where
+    the skulls stand in that step and in the next one. Put the boss in the middle of the room and also near a wall.
+    The two tests in boss-order.test.ts that beat every boss with a scripted hero now meet the skulls in other places. One of them expects that the hero picks up no drop. If the hero now walks over
+    one, take the drop off the floor in the script, and keep the expectation. If both pass unchanged, leave the file alone.
+    Play it once in a browser against the Bone Caller, and look at the pictures of `npm run play`.
+    INVARIANT far-call-kept: skulls called far from the hero stand in one line toward the hero and come at once.
+    INVARIANT one-wave-kept: a boss calls no second wave while a skull of the first one lives.
+    INVARIANT winnable: every boss can still be beaten with either weapon alone.
+  acceptance:
+    - claim: "Wherever the hero stands in the boss room, no skull appears within 1.3 tiles."
+      proof: "unit test: ROGUEDESCENT-T71 no skull appears beside the hero"
+    - claim: "A skull that appears within 2.6 tiles of the hero stands still for 0.7 seconds, and it can be hurt in that time."
+      proof: "unit test: ROGUEDESCENT-T71 a skull near the hero waits a moment"
+    - claim: "invariant:far-call-kept skulls called far from the hero stand in one line and come at once."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T71 skulls called from afar come in a line"
+    - claim: "invariant:one-wave-kept no second wave comes while a skull of the first one lives."
+      kind: guard
+      proof: "unit test: a second summon while the wave lives is a no-op"
+    - claim: "invariant:winnable every boss with a second half can be beaten with the sword alone and with the bow alone."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T59 every boss with a second half can be beaten"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: the Bone Caller raises its staff, and the skulls appear around the hero at a distance, with a moment to look. Today a skull can appear inside the hero, where it is hard to
+    see, and it begins to strike in the next step.
+    How it happens: the three skulls stand on the line from the boss to the hero, 0.9 tiles apart, from 1.8 to 3.6 tiles from the boss (BOSS.summon in src/utils/constants.ts). So whenever the hero is
+    between 1.35 and 4.05 tiles from the boss, one of them appears less than half a tile from the middle of the hero. The boss begins a call only when the hero is within 4 tiles, or 5.2 in
+    the second half, and the sword reaches it only from 3.1 tiles or less. So for a hero with the sword it happens at almost every call. A skull then strikes after 0.5 seconds.
+    How often: the Bone Caller guards two of the eight floors of a run, and the Last King calls skulls in his second half. Found by reading the code, not by playing.
+    Settled by lookup: is there a ruling? -> yes, for every other enemy. ROOM_KINDS in src/utils/constants.ts says a later enemy stands still "so nobody is hit from nowhere", and ROGUEDESCENT-T69 gave
+    the first enemies of a room the same rule.
+    Settled by lookup: did ROGUEDESCENT-T69 leave the skulls out on purpose? -> no; it asks only about the boss itself and says that its room has no other enemy. It does not mention the skulls.
+    Settled by lookup: does the call show itself? -> only as a wind-up of the boss. bossBlowReach() is 0 for it, so the floor has no mark, and nothing shows where a skull will appear.
+    Settled by lookup: does PIERCE lose its reward? -> only where there was none. From inside the line one cannot shoot along it. For a hero far enough away the line stays, and a guard checks it.
+    Settled by lookup: are three corners always clear of the hero? -> yes; ROGUEDESCENT-T69 worked it out for the smallest room, and the third farthest corner is at least 1.9 tiles away.
+    Settled by lookup: does a run stay winnable, and the same for its seed? -> yes; no number of an enemy changes, the player gets more time, and the places follow from where the hero and the boss stand.
+    Settled by lookup: which existing tests change? -> none has to in its expected values. boss-adds.test.ts puts the hero 5 tiles away where it reads places, and the nearest skull is then 1.4 tiles from the hero.
+    dangerShape.test.ts only asks whether a skull is there. boss-order.test.ts is listed because its scripted hero may now cross a drop.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show the opening screen and the settings, and e2e/play/player.ts reads where each enemy is.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ is about where the skulls appear. ROGUEDESCENT-T44 let the Bone Caller call them on floor 2 too.
+    Settled by lookup: do earlier goals have work left? -> none was found in goals 1 and 2; the start, src/input/Controls.ts and the pause were read for it.
+    Settled by lookup: does other open work touch these files? -> no task is left in the queue on 2027-01-02.
+    Why it is one task (Rule 19): the skulls use the wait that Encounter.ts already has, so that file only exports it, and an export that nothing calls is of no use alone. The test of the
+    wait needs both files. The risk is high for this span only.
