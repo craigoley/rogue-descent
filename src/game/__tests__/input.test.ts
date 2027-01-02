@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createIntent, dragAxes, keyAxes } from '../Input';
+import { createIntent, dragAxes, keyAxes, trailOrigin } from '../Input';
 import { createPlayer, updatePlayer, type PlayerState } from '../Player';
 import { buildTestRoom } from '../Room';
 import { SIM_DT, TOUCH } from '../../utils/constants';
@@ -45,5 +45,25 @@ describe('Input mappings — identical movement post-rotation', () => {
     const byTouch = drive(dragAxes(0, -TOUCH.range, TOUCH.range));
     expect(byTouch.vx).toBeCloseTo(byKey.vx, 9);
     expect(byTouch.vy).toBeCloseTo(byKey.vy, 9);
+  });
+});
+
+describe('ROGUEDESCENT-T67 a thumb is read from where it is', () => {
+  it('ROGUEDESCENT-T67 a thumb at rest neither walks nor aims', () => {
+    expect(dragAxes(1, 0, TOUCH.range)).toEqual({ moveX: 0, moveY: 0 });
+    expect(dragAxes(0, -(TOUCH.deadZone - 1), TOUCH.range)).toEqual({ moveX: 0, moveY: 0 });
+    expect(dragAxes(TOUCH.deadZone, 0, TOUCH.range).moveX).toBeGreaterThan(0);
+  });
+
+  it('trailOrigin keeps the middle while the thumb is within range', () => {
+    expect(trailOrigin(100, 100, 100 + TOUCH.range, 100, TOUCH.range)).toEqual({ x: 100, y: 100 });
+    expect(trailOrigin(100, 100, 130, 90, TOUCH.range)).toEqual({ x: 100, y: 100 });
+  });
+
+  it('trailOrigin trails the thumb at exactly range on the line between them', () => {
+    const o = trailOrigin(100, 100, 100 + 3 * TOUCH.range, 100 + 4 * TOUCH.range, TOUCH.range);
+    expect(o.x).toBeCloseTo(100 + 4 * TOUCH.range * 0.6, 9);
+    expect(o.y).toBeCloseTo(100 + 4 * TOUCH.range * 0.8, 9);
+    expect(Math.hypot(100 + 3 * TOUCH.range - o.x, 100 + 4 * TOUCH.range - o.y)).toBeCloseTo(TOUCH.range, 9);
   });
 });

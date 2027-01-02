@@ -478,6 +478,8 @@ export const BLOOM = {
 export const TOUCH = {
   /** Drag distance (px) from the stick origin that maps to full deflection. */
   range: 60,
+  /** A thumb closer than this (px) to the middle of its stick is at rest. A first guess. */
+  deadZone: 8,
   /** Aim stick resting position: right-edge inset, px. */
   aimHomeMargin: 28,
   /** Aim stick resting position: highest point as a fraction of viewport height. */

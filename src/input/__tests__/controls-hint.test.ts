@@ -486,3 +486,60 @@ it('ROGUEDESCENT-T19 the ring stays where it was on a phone on its side', () => 
 
   expect(aim.style.top).toBe('234px');
 });
+
+it('ROGUEDESCENT-T67 a long drag keeps its direction', () => {
+  const { controls, touch } = setupControls(1, false);
+  // 120 px right and 40 px down: 18 degrees below the horizontal, not 34.
+  touch('touchstart', 90, 320);
+  touch('touchmove', 90 + 120, 320 + 40);
+  const move = controls.intent;
+  expect(Math.atan2(move.moveY, move.moveX)).toBeCloseTo(Math.atan2(40, 120), 9);
+
+  touch('touchstart', 500, 320, 2);
+  touch('touchmove', 500 + 180, 320 + 60, 2);
+  expect(Math.atan2(controls.intent.aimY, controls.intent.aimX)).toBeCloseTo(Math.atan2(60, 180), 9);
+});
+
+it('ROGUEDESCENT-T67 the way back is short after a long drag', () => {
+  const { controls, touch } = setupControls(1, false);
+  touch('touchstart', 90, 320);
+  touch('touchmove', 90 + 300, 320);
+  expect(controls.intent.moveX).toBe(1);
+
+  // 300 px out, the middle trails to 240; a little more than the radius back it turns.
+  touch('touchmove', 240 - TOUCH.range - 5, 320);
+  expect(controls.intent.moveX).toBeLessThan(0);
+});
+
+it('ROGUEDESCENT-T67 a thumb at rest neither walks nor aims', () => {
+  const { controls, touch } = setupControls(1, false);
+  touch('touchstart', 90, 320);
+  touch('touchmove', 91, 321);
+  expect(controls.intent).toMatchObject({ moveX: 0, moveY: 0 });
+
+  touch('touchstart', 500, 320, 2);
+  touch('touchmove', 501, 319, 2);
+  expect(controls.intent).toMatchObject({ aimX: 0, aimY: 0, ranged: true });
+});
+
+it('ROGUEDESCENT-T67 the hero stops when the thumb comes back to the middle', () => {
+  const { controls, touch } = setupControls(1, false);
+  touch('touchstart', 90, 320);
+  touch('touchmove', 90 + TOUCH.range, 320);
+  expect(controls.intent.moveX).toBe(1);
+
+  touch('touchmove', 90 + 2, 320);
+  expect(controls.intent).toMatchObject({ moveX: 0, moveY: 0 });
+});
+
+it('ROGUEDESCENT-T67 the ring comes along with the thumb', () => {
+  const { app, touch } = setupControls(1, false);
+  const ring = app.childWithClass('touch-stick-base');
+  touch('touchstart', 90, 320);
+  touch('touchmove', 90 + TOUCH.range, 320);
+  expect(ring.style.left).toBe('90px');
+
+  touch('touchmove', 90 + TOUCH.range + 100, 320);
+  expect(ring.style.left).toBe('190px');
+  expect(ring.style.top).toBe('320px');
+});
