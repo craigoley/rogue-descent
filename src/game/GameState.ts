@@ -522,6 +522,15 @@ function descendIfReady(state: GameState, dt: number): boolean {
 }
 
 /** Regenerate the floor with a new seed (debug "cycle floors" affordance). */
+/** The player leaves the run from the pause: it is lost at once, with no killer, no death
+ *  pause and no particle. Does nothing to a run that is already lost or won. */
+export function endRun(state: GameState): void {
+  if (!state.player.alive || state.runOver || state.runWon) return;
+  state.player.alive = false;
+  state.run.lastHitBy = null;
+  state.runOver = true;
+}
+
 export function regenerate(state: GameState, seed: number): void {
   loadFloor(state, seed);
 }

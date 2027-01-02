@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGameState, update, startNewRun, type GameState } from '../GameState';
+import { createGameState, endRun, update, startNewRun, type GameState } from '../GameState';
 import { createIntent } from '../Input';
 import { DESCENT, PLAYER_COMBAT, SIM_DT } from '../../utils/constants';
 
@@ -106,4 +106,38 @@ describe('Permadeath — run stats accumulate during the run', () => {
     expect(s.run.depth).toBe(depthBefore + 1); // we actually descended
     expect(s.run.timeSec).toBeGreaterThanOrEqual(before); // and the clock survived
   });
+});
+
+it('ROGUEDESCENT-T63 the player can end a run', () => {
+  const s = createGameState();
+  s.run.lastHitBy = 'bruiser';
+  const seed0 = s.seed;
+  endRun(s);
+  expect(s.player.alive).toBe(false);
+  expect(s.run.lastHitBy).toBeNull();
+  expect(s.runOver).toBe(true);
+  expect(s.deathTimer).toBe(0);
+  expect(s.seed).toBe(seed0);
+
+  // A run already won or lost is left as it is.
+  const won = createGameState();
+  won.runWon = true;
+  endRun(won);
+  expect(won).toMatchObject({ runOver: false, runWon: true });
+  expect(won.player.alive).toBe(true);
+
+  const dead = createGameState();
+  dead.player.health = 0;
+  dead.player.iframeTimer = 0;
+  dead.player.hitInvulnTimer = 0;
+  update(dead, idle(), DT);
+  const timer = dead.deathTimer;
+  endRun(dead);
+  expect(dead.runOver).toBe(false);
+  expect(dead.deathTimer).toBe(timer);
+  const over = createGameState();
+  killAndElapse(over);
+  over.run.lastHitBy = 'bruiser';
+  endRun(over);
+  expect(over.run.lastHitBy).toBe('bruiser');
 });

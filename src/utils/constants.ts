@@ -557,6 +557,9 @@ export const HUD_UI = {
   pickupNewsMs: 3500,
   /** Down to this floor the boss bar also says how to hurt the boss. */
   bossTipDepth: 2,
+  /** After the first press of 'End this run', a second one counts only once this has passed,
+   *  milliseconds, so that a double tap ends nothing. */
+  endRunSettleMs: 400,
   /** How long the word for a special room stays, milliseconds. */
   roomCallMs: 1800,
 } as const;

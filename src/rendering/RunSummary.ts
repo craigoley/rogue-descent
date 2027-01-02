@@ -156,6 +156,8 @@ export class RunSummary {
     if (!this.shown) return;
     if (e.key === 'Enter') {
       e.preventDefault();
+      // A held Enter repeats: the one that confirmed 'End this run' must not skip this screen.
+      if (e.repeat) return;
       // The day button has the focus: Enter presses it. Any other Enter restarts.
       if (document.activeElement === this.dayBtn) this.onDay();
       else this.onRestart();
