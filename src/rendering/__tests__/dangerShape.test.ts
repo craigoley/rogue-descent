@@ -48,7 +48,10 @@ function windUpBoss(phase2: boolean, attackCursor: number, depth = 3) {
   update(state, idle, SIM_DT);
   const boss = state.boss!;
   const enemy = state.enemies[boss.slot];
-  if (phase2) enemy.health = boss.maxHealth / 2;
+  if (phase2) {
+    enemy.health = boss.maxHealth / 2;
+    enemy.phase = 'chase';
+  }
   advance(state, () => boss.attackCursor === attackCursor &&
     enemy.phase === 'telegraph' && boss.outerPhase === (phase2 ? 2 : 1));
   return { state, enemy, boss, player };

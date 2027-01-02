@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest';
-import { BOSS, DESCENT, HEAT, ISO_YAW, MELEE, SIM_DT } from '../../utils/constants';
+import { BOSS, DESCENT, DIFFICULTY, ENEMY_TYPES, HEAT, ISO_YAW, MELEE, SIM_DT } from '../../utils/constants';
+import { bossBlowReach } from '../Boss';
 import { daySeed, startDayRun } from '../DayRun';
 import { bossDamageForDepth, bossGimmickForDepth, bossHpForDepth, bossPhasesForDepth, dealBosses, type BossGimmickId } from '../Difficulty';
 import { BASE_RUN_CONFIG, createGameState, startNewRun, update, type GameState } from '../GameState';
 import { chooseChestPicks, rollDrop } from '../Pickup';
 import { playerMaxHealth } from '../Player';
-import { idle, intent, placeInRoom } from './l1-harness';
+import { idle, intent, placeInRoom, runFrames } from './l1-harness';
 
 const recurringBosses = ['adds', 'knockback', 'positioning'] as const;
 const seeds = Array.from({ length: 32 }, (_, seed) => seed);
@@ -40,6 +41,20 @@ function enterFight(depth: number, gimmick: BossGimmickId) {
   const fight = enterBossRoom(state);
   expect(fight.boss.gimmick).toBe(gimmick);
   return { state, ...fight };
+}
+
+function advanceFight(state: GameState, until: () => boolean): void {
+  runFrames(state, idle, 10 / SIM_DT, until);
+  expect(until()).toBe(true);
+}
+
+function windUpFight(depth: number, gimmick: BossGimmickId, attackCursor = 0) {
+  const fight = enterFight(depth, gimmick);
+  const { state, boss, enemy } = fight;
+  state.player.x = enemy.x + 2;
+  state.player.y = enemy.y;
+  advanceFight(state, () => enemy.phase === 'telegraph' && boss.attackCursor === attackCursor);
+  return fight;
 }
 
 function meetBosses(state: GameState, seed: number): BossGimmickId[] {
@@ -187,4 +202,125 @@ it('ROGUEDESCENT-T44 the rest of a seed stays the same', async () => {
       "rooms": "e79c0642a031180ff2d8ef53ae56b86804fe3fee1f0c205f722a4baa3f9f2647",
     }
   `);
+});
+
+it('ROGUEDESCENT-T59 a blow on its way reaches no farther', () => {
+  const { state, boss, enemy } = windUpFight(3, 'knockback');
+  const { player } = state;
+  const reach = bossBlowReach(boss);
+  expect(reach).toBe(4);
+  player.x = enemy.x + reach + 0.05;
+  const health = player.health;
+
+  enemy.health = boss.maxHealth / 2;
+  update(state, idle(), SIM_DT);
+  expect(bossBlowReach(boss)).toBe(reach);
+  advanceFight(state, () => enemy.struck);
+  expect(bossBlowReach(boss)).toBe(reach);
+  expect(player.health).toBe(health);
+});
+
+it('ROGUEDESCENT-T59 a slam never turns into a cleave', () => {
+  // The Last King's third attack selects a different move in each table.
+  const { state, boss, enemy } = windUpFight(HEAT.unlockDepth, 'final', 2);
+  const { player } = state;
+  player.health = playerMaxHealth(player);
+  const health = player.health;
+  expect(bossBlowReach(boss)).toBe(4);
+
+  enemy.health = boss.maxHealth / 2;
+  advanceFight(state, () => enemy.struck);
+  expect(state.run.lastHitBy).toBe('slam');
+  expect(player.health).toBe(health - BOSS.finalDamage);
+});
+
+it('ROGUEDESCENT-T59 the sword still stops the cleave at the half', () => {
+  const { state, boss, enemy } = windUpFight(HEAT.unlockDepth, 'final', 1);
+  const { player } = state;
+  const health = player.health;
+  const angle = boss.vulnerableAngle;
+  player.x = enemy.x + Math.cos(angle) * MELEE.range;
+  player.y = enemy.y + Math.sin(angle) * MELEE.range;
+  player.knockbackLevel = 1;
+  enemy.health = boss.maxHealth / 2 + 1;
+  expect(bossBlowReach(boss)).toBe(5);
+
+  update(state, intent({
+    aimX: -Math.cos(angle + ISO_YAW),
+    aimY: -Math.sin(angle + ISO_YAW),
+    melee: true,
+  }), SIM_DT);
+  expect(enemy.health).toBeLessThan(boss.maxHealth / 2);
+  expect(enemy.phase).toBe('recover');
+  expect(enemy.struck).toBe(false);
+  expect(boss.staggerTimer).toBe(BOSS.interrupt.staggerDuration);
+  expect(player.health).toBe(health);
+});
+
+it('ROGUEDESCENT-T59 the second half begins right after the blow', () => {
+  const { state, boss, enemy } = windUpFight(3, 'positioning');
+  advanceFight(state, () => enemy.phase === 'strike');
+  enemy.health = boss.maxHealth / 2;
+  advanceFight(state, () => enemy.phase === 'recover');
+  expect(boss.outerPhase).toBe(1);
+
+  update(state, idle(), SIM_DT);
+  expect(enemy.phase).toBe('recover');
+  expect(boss.outerPhase).toBe(2);
+  advanceFight(state, () => enemy.phase === 'telegraph');
+  expect(enemy.timer).toBe(ENEMY_TYPES.boss.telegraph * BOSS.phase2.telegraphMult);
+});
+
+it('ROGUEDESCENT-T59 a boss between two blows changes at once', () => {
+  for (const phase of ['chase', 'recover'] as const) {
+    const { state, boss, enemy } = windUpFight(3, 'positioning');
+    advanceFight(state, () => enemy.phase === phase);
+    enemy.health = boss.maxHealth / 2;
+    update(state, idle(), SIM_DT);
+    expect(boss.outerPhase, phase).toBe(2);
+    if (phase === 'chase') {
+      expect(enemy.phase).toBe('telegraph');
+      expect(enemy.timer).toBe(ENEMY_TYPES.boss.telegraph * BOSS.phase2.telegraphMult);
+    }
+  }
+});
+
+it('ROGUEDESCENT-T59 the early bosses have no second half', () => {
+  const matchups = [[1, 'positioning'], [2, 'adds'], [2, 'knockback']] as const;
+  for (const [depth, gimmick] of matchups) {
+    const { state, boss, enemy } = windUpFight(depth, gimmick);
+    enemy.health = boss.maxHealth / 2;
+    advanceFight(state, () => enemy.phase === 'telegraph' && boss.attackCursor === 1);
+    expect(boss.phases).toBe(1);
+    expect(boss.outerPhase).toBe(1);
+  }
+});
+
+it('ROGUEDESCENT-T59 every boss with a second half can be beaten', () => {
+  for (let depth: number = DIFFICULTY.bossTwoPhaseMinDepth; depth <= HEAT.unlockDepth; depth++) {
+    const gimmicks = depth === HEAT.unlockDepth ? ['final'] as const : recurringBosses;
+    for (const gimmick of gimmicks) {
+      for (const weapon of ['sword', 'bow'] as const) {
+        const { state, boss, enemy } = enterFight(depth, gimmick);
+        const { player } = state;
+        const matchup = `floor ${depth}, ${gimmick}, ${weapon}`;
+        const gap = weapon === 'sword' ? MELEE.range : 3;
+        for (let frame = 0; frame < 60 / SIM_DT && enemy.active; frame++) {
+          const angle = boss.vulnerableAngle;
+          player.x = enemy.x + Math.cos(angle) * gap;
+          player.y = enemy.y + Math.sin(angle) * gap;
+          player.health = playerMaxHealth(player);
+          update(state, intent({
+            aimX: -Math.cos(angle + ISO_YAW),
+            aimY: -Math.sin(angle + ISO_YAW),
+            melee: weapon === 'sword',
+            ranged: weapon === 'bow',
+          }), SIM_DT);
+        }
+        expect(boss.outerPhase, matchup).toBe(2);
+        expect(state.rooms[state.bossRoom].phase, matchup).toBe('cleared');
+        expect(state.stairs.active, matchup).toBe(true);
+      }
+    }
+  }
 });
