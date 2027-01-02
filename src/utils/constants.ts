@@ -2124,6 +2124,8 @@ export const AUDIO = {
     ambush: { freq: 330, type: 'triangle', gain: 0.16, decay: 0.12, cutoff: 0, notes: [[0, 0], [0, 0.08], [6, 0.16]] },
     /** The boss wakes: a falling growl. */
     boss: { freq: 73.4, type: 'sawtooth', gain: 0.26, decay: 0.9, cutoff: 620, notes: [[6, 0], [0, 0.22], [-5, 0.44]] },
+    /** The boss enters its second half: a low roar that rises at the end. */
+    bossAngry: { freq: 73.4, type: 'sawtooth', gain: 0.2, decay: 0.4, cutoff: 700, notes: [[0, 0], [-2, 0.1], [5, 0.22]] },
     /** The boss winds up: a low, rough rise. */
     slamSoon: { freq: 110, type: 'sawtooth', gain: 0.17, decay: 0.10, cutoff: 900, notes: [[0, 0], [3, 0.09], [7, 0.18]] },
     /** A bruiser winds up: two rising notes. */

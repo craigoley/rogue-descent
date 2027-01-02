@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { updateEncounterEntry, updateEncounterResolve } from '../../game/Encounter';
-import { createGameState, regenerate } from '../../game/GameState';
+import { createGameState, regenerate, update } from '../../game/GameState';
 import { spawnEnemy } from '../../game/Enemy';
 import { NO_HEAT } from '../../game/Heat';
 import { fireProjectile, updateProjectiles } from '../../game/Projectile';
+import { idle, placeInRoom } from '../../game/__tests__/l1-harness';
 import { AudioManager, type AudioView } from '../AudioManager';
 import type { SfxSink, SfxTrigger } from '../AudioEngine';
-import { AUDIO, BOSS, ENEMY_COMMON, ENEMY_TYPES, MAX_FRAME_DT, ROOM_KINDS, SIM_DT } from '../../utils/constants';
+import { AUDIO, BOSS, DESCENT, ENEMY_COMMON, ENEMY_TYPES, MAX_FRAME_DT, ROOM_KINDS, SIM_DT } from '../../utils/constants';
 
 /** Records the triggers requested — asserts the DIFF logic, not the sound. */
 class MockSink implements SfxSink {
@@ -397,6 +398,87 @@ describe('AudioManager — boss shield', () => {
 
   it('ROGUEDESCENT-T20 a new floor brings no shield sound', () => {
     expect(heard(shieldDown, { seed: 2, depth: 2, enemyActive: false })).toEqual(['stairs']);
+  });
+});
+
+describe('AudioManager — boss phase change', () => {
+  const firstHalf = { enemyType: 'boss', boss: { blockedFlash: 0, staggerTimer: 0, outerPhase: 1 } };
+  const secondHalf = { ...firstHalf, boss: { ...firstHalf.boss, outerPhase: 2 } };
+
+  function fightOn(depth: number) {
+    const game = createGameState();
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, game);
+    const step = () => {
+      update(game, idle(), SIM_DT);
+      mgr.sync(game);
+    };
+    for (let floor = 1; floor < depth; floor++) {
+      // Skip earlier fights and take the real stairs to the floor under test.
+      game.bossDefeated = true;
+      game.stairs.x = game.player.x;
+      game.stairs.y = game.player.y;
+      game.stairs.held = DESCENT.holdSec;
+      step();
+    }
+    expect(game.run.depth).toBe(depth);
+    placeInRoom(game, game.bossRoom);
+    step();
+    const boss = game.boss;
+    if (!boss) throw new Error(`Boss did not spawn on floor ${depth}`);
+    return { boss, enemy: game.enemies[boss.slot], sink, step };
+  }
+
+  it('ROGUEDESCENT-T60 the second half of a boss is heard once', () => {
+    const { boss, enemy, sink, step } = fightOn(3);
+    expect(boss.outerPhase).toBe(1);
+    expect(sink.calls).toContain('boss');
+    expect(sink.calls).not.toContain('bossAngry');
+
+    enemy.health = boss.maxHealth / 2;
+    for (let frame = 0; frame < 2 / SIM_DT; frame++) step();
+    expect(boss.outerPhase).toBe(2);
+    expect(sink.calls.filter((cue) => cue === 'bossAngry')).toEqual(['bossAngry']);
+
+    expect(heard({}, secondHalf)).toEqual([]);
+  });
+
+  it('ROGUEDESCENT-T60 the roar leaves the warning its place', () => {
+    const { bossAngry, boss, slamSoon } = AUDIO.tunes;
+    const roarPitches = bossAngry.notes.map(([semi]) => bossAngry.freq * 2 ** (semi / 12));
+    expect(Math.max(...roarPitches)).toBeLessThan(slamSoon.freq);
+    expect(bossAngry.gain).toBeGreaterThan(0);
+    expect(bossAngry.gain).toBeLessThanOrEqual(boss.gain);
+    expect(roarPitches.at(-1)).toBeGreaterThan(Math.max(...roarPitches.slice(0, -1)));
+  });
+
+  it('ROGUEDESCENT-T60 a wind-up at the half keeps its warning', () => {
+    expect(heard(firstHalf, { ...secondHalf, enemyPhase: 'telegraph' })).toEqual(['slamSoon', 'bossAngry']);
+  });
+
+  it('ROGUEDESCENT-T60 the early bosses never roar', () => {
+    for (const depth of [1, 2]) {
+      const { boss, enemy, sink, step } = fightOn(depth);
+      enemy.health = 1;
+      for (let frame = 0; frame < 2 / SIM_DT; frame++) step();
+      expect(boss.outerPhase).toBe(1);
+      expect(sink.calls).toContain('boss');
+      expect(sink.calls).not.toContain('bossAngry');
+    }
+  });
+
+  it('ROGUEDESCENT-T60 no roar while the sound is off', () => {
+    const sink = new MockSink();
+    const mgr = new AudioManager(sink, view(firstHalf));
+    const angry = view(secondHalf);
+
+    mgr.setMuted(true);
+    mgr.sync(angry);
+    expect(sink.calls).toEqual([]);
+
+    mgr.setMuted(false);
+    mgr.sync(angry);
+    expect(sink.calls).toEqual([]);
   });
 });
 
