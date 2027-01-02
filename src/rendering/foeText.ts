@@ -1,5 +1,6 @@
 import type { BossGimmick } from '../game/Boss';
 import type { HitSource } from '../game/Combat';
+import { HUD_UI } from '../utils/constants';
 
 export const BOSS_NAME: Record<BossGimmick, string> = {
   positioning: 'THE GATEKEEPER',
@@ -7,6 +8,20 @@ export const BOSS_NAME: Record<BossGimmick, string> = {
   knockback: 'THE HEADSMAN',
   final: 'THE LAST KING',
 };
+
+export function bossTip(
+  gimmick: BossGimmick,
+  depth: number,
+  hurt: boolean,
+  knockbackLevel: number,
+  stopped: boolean,
+): string {
+  const canTeachInterrupt = (gimmick === 'knockback' || gimmick === 'final') && knockbackLevel > 0 && !stopped;
+  if (depth <= HUD_UI.bossTipDepth && (!hurt || !canTeachInterrupt)) {
+    return 'Only its glowing side can be hurt';
+  }
+  return canTeachInterrupt ? 'Your sword can stop its long swing' : '';
+}
 
 export function deathText(by: HitSource | null, boss: BossGimmick | null): { what: string; tip: string } | null {
   switch (by) {

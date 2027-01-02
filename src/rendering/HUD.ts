@@ -29,7 +29,7 @@ import type { SceneManager } from './SceneManager';
 import { Minimap } from './Minimap';
 import { PickupInfo } from './PickupInfo';
 import { PowerChips } from './PowerChips';
-import { BOSS_NAME } from './foeText';
+import { BOSS_NAME, bossTip } from './foeText';
 import { RoomCall } from './roomCall';
 import { DodgeLesson } from './dodgeLesson';
 import { themeForDepth } from './floorTheme';
@@ -112,6 +112,7 @@ export class HUD {
   private readonly bossWrap: HTMLDivElement;
   private readonly bossLabel: HTMLDivElement;
   private readonly bossTip: HTMLDivElement;
+  private stoppedBossSwing = false;
   private readonly bossFill: HTMLDivElement;
   private readonly pickupInfo: PickupInfo;
   private readonly roomCallEl: HTMLDivElement;
@@ -275,7 +276,7 @@ export class HUD {
     this.bossLabel.className = 'hud-boss-label';
     this.bossTip = document.createElement('div');
     this.bossTip.className = 'hud-boss-tip';
-    this.bossTip.textContent = 'Only its glowing side can be hurt';
+    this.bossTip.style.display = 'none';
     const bossTrack = document.createElement('div');
     bossTrack.className = 'hud-boss-track';
     this.bossFill = document.createElement('div');
@@ -607,7 +608,13 @@ export class HUD {
     if (bossShows) {
       if (this.bossWrap.style.display === 'none') {
         this.bossLabel.textContent = BOSS_NAME[boss.gimmick];
-        this.bossTip.style.display = state.run.depth <= HUD_UI.bossTipDepth ? '' : 'none';
+        this.stoppedBossSwing = false;
+      }
+      this.stoppedBossSwing ||= boss.staggerTimer > 0;
+      const tip = bossTip(boss.gimmick, state.run.depth, bossE.health < boss.maxHealth, p.knockbackLevel, this.stoppedBossSwing);
+      if (tip !== this.bossTip.textContent) {
+        this.bossTip.textContent = tip;
+        this.bossTip.style.display = tip ? '' : 'none';
       }
       this.bossWrap.style.display = '';
       const frac = Math.max(0, bossE.health) / boss.maxHealth;
