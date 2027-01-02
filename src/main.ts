@@ -12,7 +12,7 @@
  */
 
 import './style.css';
-import { createGameState, regenerate, startNewRun, update, type RunConfig } from './game/GameState';
+import { createGameState, regenerate, resumeRun, startNewRun, update, type RunConfig } from './game/GameState';
 import { generateDungeon, isConnected } from './game/Dungeon';
 import { dayOf, startDayRun } from './game/DayRun';
 import { playerRoomIndex } from './game/Encounter';
@@ -28,6 +28,7 @@ import { HUD, isDebugEnabled } from './rendering/HUD';
 import { RunSummary } from './rendering/RunSummary';
 import { UnlocksOverlay } from './rendering/UnlocksOverlay';
 import { RunStartCard } from './rendering/RunStartCard';
+import { GoOnCard } from './rendering/GoOnCard';
 import { HeatCard } from './rendering/HeatCard';
 import { NO_HEAT, normalizeHeat, type HeatConfig } from './game/Heat';
 import { leanableKinds } from './game/Pickup';
@@ -36,6 +37,7 @@ import { AudioManager } from './audio/AudioManager';
 import { loadSettings, saveSettings, type Settings } from './state/Settings';
 import { loadMeta, saveMeta, shouldOfferLean, shouldOfferHeat } from './state/Meta';
 import { bankKeptRun, createRunKeeper } from './state/KeptRun';
+import { createFloorKeeper, forgetKeptFloor, readKeptFloor } from './state/KeptFloor';
 import { DASH, MAX_FRAME_DT, SHAKE, SIM_DT, TUNING } from './utils/constants';
 import { dropPresses, simTime, whenPlayerLeaves } from './utils/pause';
 import { PerfMeter, type FrameStats } from './utils/perfMeter';
@@ -60,6 +62,7 @@ const runConfig = (lean: string | null = null, heat: HeatConfig = NO_HEAT): RunC
 bankKeptRun();
 const game = createGameState(runConfig());
 const runKeeper = createRunKeeper();
+const floorKeeper = createFloorKeeper();
 const freshRunSeed = runSeeds(() => Date.now());
 
 // E2E / screenshot SEAM (entry-layer only — src/game/ stays pure). Deterministic
@@ -124,6 +127,7 @@ const runStartCard = new RunStartCard(app);
 // the chosen ranks flow in as config.heat. Suppressed until the win-depth → before that,
 // the pre-run flow is exactly L2 (lean only).
 const heatCard = new HeatCard(app);
+const goOnCard = new GoOnCard(app);
 const choiceOverlays = app.querySelectorAll('.run-start-overlay');
 const openChoice = (): Element | null => {
   for (let i = 0; i < choiceOverlays.length; i++) {
@@ -181,12 +185,26 @@ const beginRun = (seed: number): void => {
 // lean card is offered again. The loop's seed-change rebuild (below) picks up the floor.
 const summary = new RunSummary(app, () => beginRun(freshRunSeed()), beginDay);
 
-// Real-play boot: offer the lean before floor 1 (E2E seam boots keep their fixed setup).
-if (!isE2EBoot) beginRun(game.seed);
+let builtSeed = game.seed; // last floor the DungeonRenderer was built for
+// E2E seam boots keep their fixed setup.
+if (!isE2EBoot) {
+  const kept = readKeptFloor(dayOf(new Date()));
+  if (kept) {
+    goOnCard.offer(kept, () => {
+      dropPresses(controls.intent);
+      resumeRun(game, kept);
+      builtSeed = -1;
+    }, () => {
+      forgetKeptFloor();
+      beginRun(game.seed);
+    });
+  } else {
+    beginRun(game.seed);
+  }
+}
 
 // Start the camera framed on the player's spawn — no slide-in on frame 1.
 scene.snapFocus(game.spawn.x, game.spawn.y);
-let builtSeed = game.seed; // last floor the DungeonRenderer was built for
 
 // Funnel telemetry: log floor stats on generation (room count + connectivity).
 function logFloor(seed: number): void {
@@ -544,6 +562,7 @@ function frame(nowMs: number): void {
   hud.update(game, fps, steps, alpha, controls.intent, scene, controls, perfStats);
   summary.update(game);
   runKeeper.sync(game);
+  floorKeeper.sync(game);
   if (debug) {
     logEncounters();
     if (!pictureLost()) validationFrame++; // advances the still-rendering canary the validation seam reads
@@ -562,7 +581,10 @@ function frame(nowMs: number): void {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) runKeeper.save(game);
+  if (document.hidden) {
+    runKeeper.save(game);
+    floorKeeper.save(game);
+  }
 });
 requestAnimationFrame(frame);
 if (import.meta.env.PROD) {

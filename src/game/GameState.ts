@@ -353,6 +353,70 @@ function loadFloor(state: GameState, seed: number): void {
   state.time = 0;
 }
 
+// A descent and a return to a kept floor start at the spawn with the same build.
+function capturePlayer(p: PlayerState) {
+  return {
+    meleeLevel: p.meleeLevel,
+    rangedLevel: p.rangedLevel,
+    pierceLevel: p.pierceLevel,
+    knockbackLevel: p.knockbackLevel,
+    extraChargeLevel: p.extraChargeLevel,
+    fasterRecharge: p.fasterRecharge,
+    dashStrike: p.dashStrike,
+    riposte: p.riposte,
+    lifestealLevel: p.lifestealLevel,
+    burnLevel: p.burnLevel,
+    chainLevel: p.chainLevel,
+    critLevel: p.critLevel,
+    freezeLevel: p.freezeLevel,
+    fireRateLevel: p.fireRateLevel,
+    hpLevel: p.hpLevel,
+    drLevel: p.drLevel,
+    health: p.health,
+  };
+}
+
+type CarriedPlayer = ReturnType<typeof capturePlayer>;
+
+function restorePlayer(player: PlayerState, carried: CarriedPlayer): void {
+  Object.assign(player, carried);
+  player.dashCharges = dashMaxCharges(player);
+}
+
+/** Plain data for rebuilding the floor as it was on arrival. */
+export interface RunArrival extends Omit<RunState, 'lastHitBy'> {
+  seed: number;
+  config: Omit<RunConfig, 'unlocked'> & { unlocked: string[] };
+  player: CarriedPlayer;
+}
+
+export function arrivalOf(state: GameState): RunArrival {
+  const { depth, bosses, floorsCleared, kills, timeSec, cleanBossKill, wildfireKills, leanFirstDelivered } = state.run;
+  return {
+    seed: state.seed,
+    depth,
+    bosses: [...bosses],
+    floorsCleared,
+    kills,
+    timeSec,
+    cleanBossKill,
+    wildfireKills,
+    leanFirstDelivered,
+    config: { ...state.config, unlocked: [...state.config.unlocked], heat: { ...state.config.heat } },
+    player: capturePlayer(state.player),
+  };
+}
+
+export function resumeRun(state: GameState, arrival: RunArrival): void {
+  const { seed, config, player, ...run } = arrival;
+  state.config = { ...config, unlocked: new Set(config.unlocked), heat: { ...config.heat } };
+  state.run = { ...run, bosses: [...run.bosses], lastHitBy: null };
+  state.runOver = false;
+  state.runWon = false;
+  loadFloor(state, seed);
+  restorePlayer(state.player, player);
+}
+
 /**
  * Start a FRESH run (Phase 7b): reset the run-level state, then load floor 1 from
  * `seed`. The ONLY new-run entry — createGameState delegates here and the restart
@@ -447,52 +511,9 @@ function descendIfReady(state: GameState, dt: number): boolean {
   // Descend: run state PERSISTS (mutated, not reset) across the floor change.
   state.run.depth += 1;
   state.run.floorsCleared += 1;
-  // Descent COMPOUNDS the build: carry the within-run powerups + current health
-  // to the next floor so descending feels like GROWTH, not a wipe. Captured BY
-  // VALUE before loadFloor (which swaps in a fresh createPlayer at the new spawn)
-  // and re-applied after. Only DEATH / new-run reset these — via the untouched
-  // loadFloor→createPlayer path in startNewRun. Position is NOT carried: the
-  // player still moves to the new floor's spawn point.
-  const carried = {
-    // Phase 9: the four weapon LEVELS (ints) carry like the booleans did.
-    meleeLevel: p.meleeLevel,
-    rangedLevel: p.rangedLevel,
-    pierceLevel: p.pierceLevel,
-    knockbackLevel: p.knockbackLevel,
-    extraChargeLevel: p.extraChargeLevel,
-    fasterRecharge: p.fasterRecharge,
-    dashStrike: p.dashStrike,
-    riposte: p.riposte,
-    lifestealLevel: p.lifestealLevel,
-    burnLevel: p.burnLevel,
-    chainLevel: p.chainLevel,
-    critLevel: p.critLevel,
-    freezeLevel: p.freezeLevel,
-    fireRateLevel: p.fireRateLevel,
-    hpLevel: p.hpLevel,
-    drLevel: p.drLevel,
-    health: p.health,
-  };
+  const carried = capturePlayer(p);
   loadFloor(state, nextFloorSeed(state.seed, state.run.depth));
-  state.player.meleeLevel = carried.meleeLevel;
-  state.player.rangedLevel = carried.rangedLevel;
-  state.player.pierceLevel = carried.pierceLevel;
-  state.player.knockbackLevel = carried.knockbackLevel;
-  state.player.extraChargeLevel = carried.extraChargeLevel;
-  state.player.fasterRecharge = carried.fasterRecharge;
-  state.player.dashStrike = carried.dashStrike;
-  state.player.riposte = carried.riposte;
-  state.player.lifestealLevel = carried.lifestealLevel;
-  state.player.burnLevel = carried.burnLevel;
-  state.player.chainLevel = carried.chainLevel;
-  state.player.critLevel = carried.critLevel;
-  state.player.freezeLevel = carried.freezeLevel;
-  state.player.fireRateLevel = carried.fireRateLevel;
-  state.player.hpLevel = carried.hpLevel;
-  state.player.drLevel = carried.drLevel;
-  state.player.health = carried.health;
-  // Arrive on the new floor with dash FULL (charges reflect the carried cap).
-  state.player.dashCharges = dashMaxCharges(state.player);
+  restorePlayer(state.player, carried);
   // Descend FLOURISH (juice): a violet (stairs-coloured) burst at the new spawn —
   // an "arrival" flare that pops through the bloom under the receding floor-
   // transition cover. Deterministic; loadFloor cleared the pool just above.
@@ -631,8 +652,8 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
   updatePickups(state, dt);
   updateAltar(state, dt);
 
-  // The stairs open when the boss dies. Staying in reach completes the descent.
-  if (descendIfReady(state, dt)) return;
+  // The stairs open when the boss dies. A lethal hit on the stairs still ends the run.
+  if (p.health > 0 && descendIfReady(state, dt)) return;
 
   updateParticles(state.particles, dt);
   updateChainArcs(state.chainArcs, dt); // fade chain-arc bolts (cosmetic)
