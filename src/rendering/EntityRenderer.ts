@@ -1154,9 +1154,9 @@ export class EntityRenderer {
 
     this.syncTrail(p, px, py);
     const mimicWobbling = this.syncChests(state, now);
-    this.syncEnemies(state, alpha, px, py, now, frameDt, mimicWobbling);
+    const gaveUp = this.syncEnemies(state, alpha, px, py, now, frameDt, mimicWobbling);
     this.syncHeatSigns(state, alpha);
-    this.syncBoss(state, alpha, px, py, now, frameDt);
+    this.syncBoss(state, alpha, px, py, now, frameDt, gaveUp);
     this.dangerMarks.sync(state, alpha);
     this.syncProjectiles(state, alpha);
     this.syncEnemyProjectiles(state, alpha);
@@ -1455,7 +1455,7 @@ export class EntityRenderer {
     now: number,
     frameDt: number,
     mimicWobbling: boolean,
-  ): void {
+  ): boolean {
     const list = state.enemies;
     this.championRing.visible = false;
     this.mimicFig.group.visible = false;
@@ -1627,6 +1627,7 @@ export class EntityRenderer {
     this.prevWildfireKills = wk;
     this.lastActiveRoom = state.activeRoom;
     this.syncWildfireLabel(frameDt);
+    return gaveUp;
   }
 
   /** Fire the one-shot WILDFIRE label at (x, y) — the world position of the wildfire
@@ -1660,16 +1661,15 @@ export class EntityRenderer {
    *  Shows the rotating weak-side ARC (gimmick #1 tell — the green floor wedge), the
    *  phase-2 escalation tint, the slam telegraph grow, the clean-hit flash, and the
    *  armored-side DEFLECT clink (off blockedFlash). */
-  private syncBoss(state: GameState, alpha: number, px: number, py: number, now: number, frameDt: number): void {
+  private syncBoss(state: GameState, alpha: number, px: number, py: number, now: number, frameDt: number, gaveUp: boolean): void {
     const boss = state.boss;
     const e = boss ? state.enemies[boss.slot] : null;
     if (!boss || !e || !e.active) {
       this.bossBlob.visible = false;
       this.bossWeakArc.visible = false; // no weak-side tell once the boss is dead/popping
-      // Boss death-POP (juice PR-5): the death frame nulls state.boss, so detect the
-      // transition via bossWasAlive and play a grand pop at the captured position.
+      // A kill and a retreat both clear state.boss. Only a kill starts the death pop.
       if (this.bossWasAlive) {
-        this.bossDyingTimer = BOSS_DEATH.popDuration;
+        this.bossDyingTimer = gaveUp ? 0 : BOSS_DEATH.popDuration;
         this.bossWasAlive = false;
       }
       if (this.bossDyingTimer > 0) {
