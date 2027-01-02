@@ -658,6 +658,11 @@ export function updateEnemies(state: GameState, dt: number): void {
     const dy = player.y - e.y;
     const d = Math.hypot(dx, dy);
 
+    // Judged BEFORE the behaviour runs as well as after: an ogre's last leap step flips
+    // its phase to recover, and its wind-up's last step flips it to the strike, and neither
+    // step may be pushed.
+    const pushable = canBePushed(e);
+
     // STUN (Phase 9 PR2): a stunned enemy FREEZES its AI — skip the per-type
     // behaviour and hold its phase/timer — but the integrate tail below still
     // runs, so knockback keeps shoving it (stun freezes decisions, not physics).
@@ -695,7 +700,7 @@ export function updateEnemies(state: GameState, dt: number): void {
     // SOFT BODIES: overlapping enemies slide apart while they walk and wind up. The push
     // turns the chosen velocity and never speeds it up past the larger of the enemy's own
     // speed and what it chose. It goes in BEFORE the FREEZE factor; knockback comes after.
-    if (canBePushed(e)) {
+    if (pushable && canBePushed(e)) {
       pushApart(e, index, enemies, dx, dy, d);
       if (_push.x !== 0 || _push.y !== 0) {
         const chosen = Math.hypot(_vel.x, _vel.y);

@@ -319,6 +319,35 @@ describe('Enemies have soft bodies', () => {
     expect(ogre.y).toBe(y);
   });
 
+  it('ROGUEDESCENT-T66 a crowd does not move an ogre through the last step of its leap', () => {
+    const s = arena();
+    spawnEnemy(s.enemies, 21.5, 20, 1, 'bruiser');
+    spawnEnemy(s.enemies, 21.6, 20.2, 1, 'chaser');
+    spawnEnemy(s.enemies, 21.4, 19.8, 1, 'chaser');
+    const ogre = s.enemies.find((e) => e.active && e.type === 'bruiser')!;
+    s.player.health = 1e6;
+    updateEnemies(s, DT); // chase -> telegraph
+    const others = s.enemies.filter((e) => e.active && e !== ogre);
+    let steps = 0;
+    for (; ogre.phase !== 'recover' && steps < 200; steps++) {
+      // Hold the others on top of the ogre so a push would show on any step.
+      others[0].x = ogre.x + 0.1;
+      others[0].y = ogre.y + 0.1;
+      others[1].x = ogre.x + 0.1;
+      others[1].y = ogre.y + 0.2;
+      const before = { x: ogre.x, y: ogre.y };
+      const wasStrike = ogre.phase === 'strike';
+      updateEnemies(s, DT);
+      if (wasStrike) {
+        // Every leap step, including the one that ends it, goes straight along the marked line.
+        const step = ENEMY_TYPES.bruiser.lungeSpeed * DT;
+        expect(ogre.x - before.x).toBeCloseTo(ogre.lungeDirX * step, 9);
+        expect(ogre.y - before.y).toBeCloseTo(ogre.lungeDirY * step, 9);
+      }
+    }
+    expect(ogre.phase).toBe('recover');
+  });
+
   it('ROGUEDESCENT-T66 a ghoul behind another still gets to strike', () => {
     const s = arena();
     spawnEnemy(s.enemies, 21.3, 20, 1, 'chaser');
