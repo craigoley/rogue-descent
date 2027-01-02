@@ -13,6 +13,7 @@
  *   death  enemy.active true->false         (CONTACT — seed-guarded)
  *   blocked    boss.blockedFlash, enemy.blockTimer or enemy.blocks increases
  *   shieldDown boss.staggerTimer 0->>0
+ *   bossAngry  boss.outerPhase 1->2
  *   warn   active boss/bruiser/ranged enemy enters telegraph
  *   hurt   player.hitFlashTimer 0->>0       (CONTACT — seed-guarded)
  *   dodge  player.dodgeFxTimer 0->>0
@@ -49,7 +50,7 @@ export interface AudioView {
     dodgeFxTimer: number;
   };
   enemies: ReadonlyArray<{ active: boolean; flashTimer: number; type: string; phase: string; blockTimer?: number; blocks?: number }>;
-  boss: { blockedFlash: number; staggerTimer: number } | null;
+  boss: { blockedFlash: number; staggerTimer: number; outerPhase?: number } | null;
   projectiles: ReadonlyArray<{ active: boolean }>;
   pickups: ReadonlyArray<{ active: boolean; collected: boolean; kind: string }>;
   chests: ReadonlyArray<{ opened: boolean }>;
@@ -76,6 +77,7 @@ export class AudioManager {
   private prevDodgeFx = 0;
   private prevBlockedFlash = 0;
   private prevStaggerTimer = 0;
+  private prevBossPhase = 0;
   private readonly prevEnemyActive: boolean[] = [];
   private readonly prevEnemyFlash: number[] = [];
   private readonly prevEnemyWindUp: boolean[] = [];
@@ -143,6 +145,7 @@ export class AudioManager {
       if (game.boss) {
         if (game.boss.blockedFlash > this.prevBlockedFlash) this.sink.play('blocked');
         if (rose(this.prevStaggerTimer, game.boss.staggerTimer)) this.sink.play('shieldDown');
+        if (this.prevBossPhase === 1 && game.boss.outerPhase === 2) this.sink.play('bossAngry');
       }
     }
 
@@ -181,6 +184,7 @@ export class AudioManager {
     this.prevDodgeFx = p.dodgeFxTimer;
     this.prevBlockedFlash = game.boss?.blockedFlash ?? 0;
     this.prevStaggerTimer = game.boss?.staggerTimer ?? 0;
+    this.prevBossPhase = game.boss?.outerPhase ?? 0;
     for (let i = 0; i < game.enemies.length; i++) {
       const e = game.enemies[i];
       this.prevEnemyActive[i] = e.active;
