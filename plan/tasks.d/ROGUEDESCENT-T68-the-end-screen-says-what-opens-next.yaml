@@ -1,0 +1,88 @@
+- id: ROGUEDESCENT-T68
+  title: "The end screen says what an unlock does and how the next one opens"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/state/Meta.ts
+    - src/state/__tests__/Meta.test.ts
+    - src/rendering/RunSummary.ts
+    - src/rendering/__tests__/runSummary.test.ts
+    - src/style.css
+  design: |
+    The end screen has one line for unlocks, and it is empty after most runs. Let it always say something that helps: what was just opened does, or what the next deed is.
+    1. In src/state/Meta.ts export a pure function `nextUnlock(meta: MetaState): UnlockRow | null`: the first row of unlockProgress(meta) that is still locked, or null when everything is
+       open. The order of UNLOCKS goes from the easiest deed to the hardest, so add no order of its own.
+    2. In src/rendering/RunSummary.ts put one more element directly after the line for unlocks, with the class `run-summary-unlock-what`. Write both in update(), where the
+       line is written now, from `gained` and nextUnlock(after):
+         one unlock gained      '🔓 UNLOCKED: Riposte', and below it the description from UNLOCKS
+         two gained             '🔓 UNLOCKED: New foe: the Knight, Freeze', and below it one line for each: label, ' · ', description
+         three or more gained   the names, and below them 'Settings › Unlocks says what each one does.'
+         none gained            'NEXT UNLOCK: The Altar', and below it the hint and, for a deed with a count, ' · ' and the count: 'Reach depth 5 · 3/5'
+         everything is open     both stay empty
+       The words of the first line for a gained unlock stay as they are, letter for letter. unlockStatus() in src/rendering/UnlocksOverlay.ts already gives the count or nothing.
+       Join several lines with a line break and let the style sheet keep it (`white-space: pre-line`). Fire Rate is in UNLOCKS twice: take its first row.
+    3. The line NEXT UNLOCK must look quieter than a gained one: toggle the class `is-next` on it, in the colour of the other text and without a glow. The rule in src/style.css is
+       `.run-summary-best.is-next`. The colour of the line is set in the constructor today, so set it with the class or in update() instead.
+    4. In src/style.css, style the new element like .run-summary-tip: small, at most 60 characters wide, and no room when it is empty. #app does not scroll, so RESTART must stay in view
+       with 15 powers, after a day's run and with two unlocks gained. On a phone on its side (the media query is there) use 11 px and smaller gaps. Below a height of 360 px
+       hide the new element, because the line above it says enough.
+    Look at the end screen in a browser at 360 by 640, 844 by 390, 667 by 375 and 1280 by 720, with two unlocks, with the next deed of Fire Rate, which is the longest text, and with
+    everything open. Look at the pictures of `npm run play` too.
+    Tests go in Meta.test.ts and runSummary.test.ts, with the stand-ins that are there.
+    INVARIANT result-kept: the end screen still saves and shows the best floor and a new unlock.
+    INVARIANT rules-kept: each unlock opens by the same deed as before.
+    INVARIANT all-open-quiet: a player who has opened everything reads no line about unlocks.
+  acceptance:
+    - claim: "After a run that opens something, the end screen says what it does."
+      proof: "unit test: ROGUEDESCENT-T68 the end screen says what a new unlock does"
+    - claim: "With two unlocks from one run, each has a line with its name."
+      proof: "unit test: ROGUEDESCENT-T68 two unlocks get a line each"
+    - claim: "After a run that opens nothing, the end screen names the next unlock and the deed for it, with the best so far."
+      proof: "unit test: ROGUEDESCENT-T68 the end screen names the next deed"
+    - claim: "The next deed is the first one that is still locked, and there is none when all are done."
+      proof: "unit test: ROGUEDESCENT-T68 the next unlock is the first locked one"
+    - claim: "On the screen the next deed looks quieter than a new unlock."
+      proof: "grep: .run-summary-best.is-next in src/style.css"
+    - claim: "invariant:result-kept the best floor and the new unlock are saved and shown in the same words."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T27 the end screen still saves the best floor and the unlock"
+    - claim: "invariant:rules-kept the unlocks open by the same deeds."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T36 the other unlocks open as before"
+    - claim: "invariant:all-open-quiet with everything open there is no line about unlocks."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T68 no line about unlocks when all are open"
+  rationale: |
+    Roadmap goal 4 (decided): every run takes another shape, and progress between runs opens new choices and ways to play. It also serves goal 9 (proposed), the end says what happened, so
+    that the next try starts with an idea, and goal 12 (proposed), there is more to discover than one run gives.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: after a good run they read "UNLOCKED: Riposte" and below it "A new power: dash through a blow, and your next swing hits all around you." After a run that
+    opened nothing they read "NEXT UNLOCK: The Altar. Reach depth 5 · 3/5", and have a reason to press RESTART. Today they read a bare name, or nothing.
+    Seen before, in the pictures that ROGUEDESCENT-T31 and T39 describe: the end of the first run says "UNLOCKED: New foe: the Knight, Freeze" and not what either is.
+    The rest was found by reading the code, not by playing.
+    Settled by lookup: where can a player read this today? -> only in the card UNLOCKS, two steps into the settings (src/main.ts). The end screen covers the button for the settings, and
+    neither it nor the card before a run names a deed that is still open.
+    Settled by lookup: are the words there already? -> yes; UNLOCKS in src/state/Meta.ts holds a description and a hint for each, and unlockProgress() the best so far. Nothing new has to be
+    written but the two lines around them.
+    Settled by lookup: is this already filed or decided? -> no. ROGUEDESCENT-T27 put the killer and the powers on the end screen, T40 made the card of unlocks fit, and T62 added
+    the Heat. None says what an unlock does or names the next one there.
+    Settled by lookup: does it reward grinding or make the player stronger? -> no; no rule changes. Since ROGUEDESCENT-T36 each unlock is one deed in one run.
+    Settled by lookup: is the order in UNLOCKS right for "next"? -> yes; the boss of floor 1, floor 3, floor 5, a boss without a hit, and five kills by chained fire. The second way to
+    Fire Rate stands last and has the same id as the first, so it is never the first locked row.
+    Settled by lookup: does it fit on a phone on its side? -> by a sum over src/style.css the screen takes about 355 px there with two rows of powers, a day's run and an unlock. One small line more
+    needs about 20, so it is tight at 375, and the design makes room there and drops the line below 360.
+    Settled by lookup: which existing tests change? -> none. The test of ROGUEDESCENT-T27 compares the lines with the class run-summary-best, and the new element has another class. No test
+    expects the line to be empty. Meta.test.ts and runSummary.test.ts only gain tests.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show the opening screen and the settings, and the script copies the words of the end screen
+    into its report.
+    Settled by lookup: do earlier goals have work left? -> ROGUEDESCENT-T67 for goal 2, filed with this one. In goals 1 and 3 nothing was found that is worth a task, and pull request 337
+    (ROGUEDESCENT-T66) was the last known part of goal 3.
+    Settled by lookup: does other open work touch these files? -> no; pull request 337 changes Enemy.ts and its test, and ROGUEDESCENT-T67 shares no file with this task.
+    Why it is one task (Rule 19): the words, the line that shows them and the room for it are one change to one screen. The risk is high for this span only.
