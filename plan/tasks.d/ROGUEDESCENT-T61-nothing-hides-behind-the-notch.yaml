@@ -1,0 +1,68 @@
+- id: ROGUEDESCENT-T61
+  title: "On a phone on its side, the notch covers no health bar and no power"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/style.css
+    - tests/e2e/keyboard-smoke.spec.ts
+  design: |
+    The page draws under the notch (viewport-fit=cover in index.html). src/style.css keeps the top, the right and the bottom clear of it, but not the left side.
+    1. In :root of src/style.css add `--safe-left: env(safe-area-inset-left, 0px);` beside the other three. Use it in .edge-mark too, which writes the env() out today.
+    2. .hud-bars gets `left: calc(var(--safe-left) + 10px)`. The max-width of .hud-powers loses var(--safe-left) as well, where it already takes off the reserve for the
+       map and var(--safe-right).
+    3. In :root add `--hint-left: calc(var(--safe-left) + 12px);`. The hint at the left edge, `.touch-hint.is-touch` and the held hint in the media query for a low window,
+       each get `left: var(--hint-left)` in place of 12px, and their max-width loses var(--safe-left).
+    4. The bars now end farther right, so the boss bar and the cards of a power have to leave them more room. In the :root rule for a phone on its side (max-width 960px
+       and max-height 500px) write `--hud-side-width: calc(250px + var(--safe-left));`. iOS gives the same inset on both sides, so the middle stays the middle.
+       In the other query for that shape give .hud-powers a max-width of 230px and .hud-boss-tip a font-size of 11px. Otherwise the line under the boss bar, up to 34
+       letters wide, meets the powers at 812 by 375 with insets of 50.
+    5. Add one browser test to tests/e2e/keyboard-smoke.spec.ts with the title named below. Open the page with ?still=1 and a seed, so that no frame changes the page
+       again. At 844 by 390 set --safe-left and --safe-right to 47px on the root element, light all the chips with the class is-on and set is-tight on their row, and
+       show the boss bar with a line of 34 letters. Then the bars, every lit chip and the hint, both by touch and held in a pause, start at 47px or later, and no chip and no bar meets the boss bar or its line. Do it again
+       at 812 by 375 with 50px. With both at 0px the bars start at 10px, as today.
+    Change no rule for the buttons, the AIM ring or the map. Look at it in a browser with the two variables set by hand, and say in the pull request whether it was seen
+    on a real phone with a notch.
+    NO-INVARIANTS: only distances in the style sheet change, no unit test can see them, and each falls back to 0px where a screen has no notch.
+  acceptance:
+    - claim: "The style sheet knows how far the notch reaches in from the left, and takes 0 where there is none."
+      proof: "grep: safe-left: env(safe-area-inset-left, 0px) in src/style.css"
+    - claim: "The health bar, the dash bar and the powers start beside the notch."
+      proof: "grep: left: calc(var(--safe-left) + 10px) in src/style.css"
+    - claim: "One distance, which counts the notch, says where a hint at the left edge starts."
+      proof: "grep: hint-left: calc(var(--safe-left) + 12px) in src/style.css"
+    - claim: "The hint at the left edge starts at that distance."
+      proof: "grep: left: var(--hint-left) in src/style.css"
+    - claim: "On a phone on its side the boss bar and the cards of a power leave the bars as much more room."
+      proof: "grep: hud-side-width: calc(250px + var(--safe-left)) in src/style.css"
+    - claim: "A browser test finds the bars, the powers and the hint clear of a notch and of the boss bar, and in their old place without a notch."
+      proof: "grep: ROGUEDESCENT-T61 nothing at the left edge lies under a notch in tests/e2e/keyboard-smoke.spec.ts"
+  rationale: |
+    Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they hold an iPhone on its side with the notch to the left. Today the letters of HEALTH begin about 20 px from the edge, in the round
+    corner of the screen, and from about the third row on the signs of the powers lie behind the notch. In a fight they cannot see which powers they hold. From now on all
+    of it stands beside the notch.
+    The numbers: an iPhone X takes 44 px from the left in that position, and the bars start at 10 px. A chip has its sign in the first 20 px, and with more than six powers on
+    a phone the sign is all that a chip shows (ROGUEDESCENT-T42).
+    Found by reading the code, not by playing. The places are sums over src/style.css. The play script's phone has no notch, so its pictures cannot show this.
+    Settled by lookup: does the page really lie under the notch? -> yes; index.html sets viewport-fit=cover, and WebKit says that content is then obscured by the sensor
+    housing and that env(safe-area-inset-left) is the way to keep clear of it (https://webkit.org/blog/7929/designing-websites-for-iphone-x/).
+    Settled by lookup: how far does it reach? -> 44 px on an iPhone X (https://quirksmode.org/blog/archives/2017/10/safeareainset_v.html). No table for later phones was found, so
+    the 47 and 50 of the test are sample values, and the style sheet takes the real one from the phone.
+    Settled by lookup: may the player hold the phone that way? -> yes; public/manifest.webmanifest says orientation "any", and the style sheet has rules for that shape.
+    Settled by lookup: is the left side handled anywhere? -> only for the arrow at the edge (.edge-mark, ROGUEDESCENT-T45). The map, the gear and the settings keep clear on the right.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ is about the notch or the left safe area.
+    Settled by lookup: do the stored pictures change? -> no; the inset is 0 in the test browser, and the six pictures of tests/e2e/hud-baselines.spec.ts are 600 px high or more, so the rules for
+    a low window do not reach them.
+    Settled by lookup: which existing tests change? -> none; no unit test reads the style sheet, and keyboard-smoke.spec.ts only gains a test. It runs in `E2E smoke`, a
+    required check (CLAUDE.md).
+    Settled by lookup: does other open work touch these files? -> no; pull request 328 (ROGUEDESCENT-T60) changes AudioManager.ts, its test and constants.ts. ROGUEDESCENT-T62
+    shares no file with this task, so all can be built at the same time.
+    Why it is one task (Rule 19): the bars cannot move without the room that the boss bar leaves them, and the test holds both. The risk is high for this span only.
