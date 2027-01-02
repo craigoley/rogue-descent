@@ -60,7 +60,7 @@ export function dealRoomKinds(rooms: readonly Rect[], bossRoom: number, depth: n
 }
 
 /** The four inner corners of a room, world units. */
-function corners(rect: Rect): { x: number; y: number }[] {
+export function corners(rect: Rect): { x: number; y: number }[] {
   const ts = ROOM.tileSize;
   const inset = ROOM_KINDS.cornerInset;
   const x0 = rect.x * ts + inset;

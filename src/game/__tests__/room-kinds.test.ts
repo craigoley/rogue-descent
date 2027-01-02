@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { POOL, ROOM_KINDS, SIM_DT } from '../../utils/constants';
+import { ENEMY_TYPES, POOL, ROOM_KINDS, SIM_DT } from '../../utils/constants';
+import { damageEnemy } from '../Combat';
 import { generateDungeon } from '../Dungeon';
 import { buildEncounters } from '../Encounter';
 import { createGameState, regenerate, update, type GameState } from '../GameState';
@@ -158,5 +159,143 @@ describe('room kinds — how they fight', () => {
     regenerate(s, 5);
     const { s: again } = enter('nest', 2, 5);
     expect(again.enemies.some((e) => e.active && e.champion)).toBe(false);
+  });
+});
+
+describe('room kinds — where the first enemies start', () => {
+  const REACH = ENEMY_TYPES.chaser.attackRange;
+  // Enemies that walk move a little in the one step the hero takes.
+  const SLACK = 0.3;
+  const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  /** Every body tile of every idle room with a fight: the hero stands there and steps once. */
+  function everyEntry(seed: number, depth: number, check: (s: GameState, room: number, spawnsBefore: string) => void): number {
+    const s = createGameState();
+    s.run.depth = depth;
+    regenerate(s, seed);
+    let tried = 0;
+    s.rooms.forEach((enc, room) => {
+      if (enc.phase !== 'idle' || enc.spawns.length === 0) return;
+      const spawnsBefore = JSON.stringify(enc.spawns);
+      for (let ty = enc.rect.y; ty < enc.rect.y + enc.rect.h; ty++) {
+        for (let tx = enc.rect.x; tx < enc.rect.x + enc.rect.w; tx++) {
+          if (s.room.corridor?.[ty * s.room.tilesX + tx]) continue;
+          enc.phase = 'idle';
+          s.activeRoom = -1;
+          s.boss = null;
+          s.enemies.forEach((e) => (e.active = false));
+          s.player.x = s.player.prevX = tx + 0.5;
+          s.player.y = s.player.prevY = ty + 0.5;
+          update(s, createIntent(), SIM_DT);
+          expect(s.activeRoom).toBe(room);
+          check(s, room, spawnsBefore);
+          tried++;
+        }
+      }
+    });
+    return tried;
+  }
+  const grid = [[101, 1], [138, 3], [175, 7], [212, 1], [249, 3], [286, 7]] as const;
+
+  it('ROGUEDESCENT-T69 no enemy appears beside the hero', () => {
+    let tried = 0;
+    for (const [seed, depth] of grid) {
+      tried += everyEntry(seed, depth, (s, room) => {
+        for (const e of live(s).filter((q) => q.roomIndex === room)) {
+          expect(dist(e, s.player)).toBeGreaterThanOrEqual(REACH - SLACK);
+        }
+      });
+    }
+    expect(tried).toBeGreaterThan(100);
+  }, 30_000);
+
+  it('ROGUEDESCENT-T69 an enemy near the hero waits a moment', () => {
+    let waiting = 0;
+    for (const [seed, depth] of grid) {
+      everyEntry(seed, depth, (s) => {
+        for (const e of live(s)) {
+          if (dist(e, s.player) >= ROOM_KINDS.waveClear - SLACK) continue;
+          if (e.phase !== 'recover') continue;
+          expect(e.timer).toBeGreaterThan(ROOM_KINDS.waveArrive - 2 * SIM_DT);
+          expect(e.timer).toBeLessThanOrEqual(ROOM_KINDS.waveArrive);
+          waiting++;
+        }
+      });
+    }
+    expect(waiting).toBeGreaterThan(0);
+
+    // A whole ring stands round the hero in the middle: nobody strikes, all can be hurt, then they walk.
+    const s = createGameState();
+    regenerate(s, 777);
+    const room = s.rooms.findIndex((q) => q.kind === 'brawl' && q.phase === 'idle' && q.spawns.length > 0);
+    const r = s.rooms[room].rect;
+    // The body tile with the most enemies a step or two away.
+    const count = (x: number, y: number) =>
+      s.rooms[room].spawns.filter((q) => dist(q, { x, y }) >= REACH && dist(q, { x, y }) < ROOM_KINDS.waveClear).length;
+    let at = { x: r.x + 0.5, y: r.y + 0.5 };
+    for (let ty = r.y; ty < r.y + r.h; ty++) {
+      for (let tx = r.x; tx < r.x + r.w; tx++) {
+        if (s.room.corridor?.[ty * s.room.tilesX + tx]) continue;
+        if (count(tx + 0.5, ty + 0.5) > count(at.x, at.y)) at = { x: tx + 0.5, y: ty + 0.5 };
+      }
+    }
+    s.player.x = s.player.prevX = at.x;
+    s.player.y = s.player.prevY = at.y;
+    update(s, createIntent(), SIM_DT);
+    expect(s.activeRoom).toBe(room);
+    const near = live(s).filter((e) => dist(e, s.player) < ROOM_KINDS.waveClear);
+    expect(near.length).toBeGreaterThan(0);
+    const health = s.player.health;
+    for (let t = 0; t < Math.floor(0.5 / SIM_DT); t++) update(s, createIntent(), SIM_DT);
+    expect(s.player.health).toBe(health);
+    for (const e of near) expect(e.phase).toBe('recover');
+    const before = near[0].health;
+    damageEnemy(near[0], 1, 0, 0, 0, s, 'direct');
+    expect(near[0].health).toBeLessThan(before);
+    for (let t = 0; t < Math.ceil(0.3 / SIM_DT) + 2; t++) update(s, createIntent(), SIM_DT);
+    for (const e of near.filter((q) => q.active)) expect(e.phase).not.toBe('recover');
+  }, 30_000);
+
+  it('ROGUEDESCENT-T69 an enemy far away starts as before', () => {
+    let far = 0;
+    for (const [seed, depth] of grid) {
+      everyEntry(seed, depth, (s, room, spawnsBefore) => {
+        const enc = s.rooms[room];
+        expect(JSON.stringify(enc.spawns)).toBe(spawnsBefore);
+        enc.spawns.forEach((sp, k) => {
+          if (dist(sp, s.player) < ROOM_KINDS.waveClear) return;
+          const e = s.enemies[k];
+          expect(e.active).toBe(true);
+          expect(dist(e, sp)).toBeLessThanOrEqual(SLACK);
+          expect(['chase', 'telegraph']).toContain(e.phase);
+          far++;
+        });
+      });
+    }
+    expect(far).toBeGreaterThan(100);
+  }, 30_000);
+
+  it('ROGUEDESCENT-T69 the boss starts as before', () => {
+    const s = createGameState();
+    s.run.depth = 3;
+    regenerate(s, 777);
+    const r = s.rooms[s.bossRoom].rect;
+    const mid = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+    let best = { x: r.x + 0.5, y: r.y + 0.5 };
+    for (let ty = r.y; ty < r.y + r.h; ty++) {
+      for (let tx = r.x; tx < r.x + r.w; tx++) {
+        if (s.room.corridor?.[ty * s.room.tilesX + tx]) continue;
+        if (dist({ x: tx + 0.5, y: ty + 0.5 }, mid) < dist(best, mid)) best = { x: tx + 0.5, y: ty + 0.5 };
+      }
+    }
+    s.player.x = s.player.prevX = best.x;
+    s.player.y = s.player.prevY = best.y;
+    update(s, createIntent(), SIM_DT);
+    expect(s.activeRoom).toBe(s.bossRoom);
+    expect(live(s).length).toBe(1);
+    const boss = live(s)[0];
+    expect(boss.type).toBe('boss');
+    expect(dist(boss, mid)).toBeLessThanOrEqual(SLACK);
+    expect(boss.phase).not.toBe('recover');
   });
 });
