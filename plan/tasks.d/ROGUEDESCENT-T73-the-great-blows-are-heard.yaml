@@ -1,0 +1,75 @@
+- id: ROGUEDESCENT-T73
+  title: "A counterblow, a critical hit and a falling boss each have their own sound"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  depends_on: [ROGUEDESCENT-T72]
+  files:
+    - src/audio/AudioManager.ts
+    - src/audio/__tests__/AudioManager.test.ts
+    - src/utils/constants.ts
+  design: |
+    Three moments look like something special and sound like nothing special. Give each a tune. No rule of the fight changes.
+    1. In src/utils/constants.ts add three tunes to AUDIO.tunes, with a comment each. SfxTrigger and AudioEngine.play() take a new tune by its name, so src/audio/AudioEngine.ts stays as it is.
+         riposte   the swing after a dodge: a broad, rising cut. For example 220 Hz sawtooth, low-pass 1800, semitones 0, 7 and 12 within 0.08 seconds, decay 0.14, gain 0.2
+         crit      a hit for double damage: a short, bright strike on top of the hit. For example 523 Hz triangle, semitones 12 and 0 within 0.03 seconds, decay 0.12, gain 0.12
+         bossDown  the boss falls: long and low, going down. For example 73.4 Hz sawtooth, low-pass 620, semitones 0, -5 and -12 within 0.3 seconds, decay 0.9, gain 0.26
+       The bright notes of `boltSoon` (a bolt is coming) and `blocked` (the shield stopped it) are warnings. Keep `crit` below 1100 Hz and let it fall, so that it is not taken for either.
+       Choose the final values by ear, with the music on, and hear `bossDown` together with `clear`, which starts in the same step.
+    2. In src/audio/AudioManager.ts the player in AudioView gets `riposteSwing?: boolean` and an enemy gets `critFlashTimer?: number`. The real GameState has both. They are optional, so the
+       tests that are there keep their views.
+         a swing with riposteSwing plays 'riposte' in place of 'swing'
+         an enemy whose critFlashTimer went up since the last frame plays 'crit' as well as 'hit'. Keep the last value per slot in an array that snapshot() fills, as prevEnemyBlock does
+         an enemy of the type 'boss' that is gone plays 'bossDown' in place of 'death', under the same condition as 'death', so a boss room that the hero leaves stays silent (ROGUEDESCENT-T72)
+       All of it stays inside the block that `fire` guards. Make no object per frame. Add the edges to the list in the comment at the top of the file.
+    3. New tests go in AudioManager.test.ts. At least one for each moment goes through a real game: a swing through update() while riposteTimer runs, hits with critLevel 3 until one is critical,
+       and a boss that dies within a step of update(). Compare the whole list of calls where it is short.
+    Change nothing in src/game/ or src/rendering/.
+    INVARIANT plain-sounds-kept: a plain swing, a plain hit and the death of any other enemy sound as before.
+    INVARIANT left-boss-quiet: a hero who leaves the boss room hears no boss fall.
+    INVARIANT mute-stays: with the sound off none of the three is heard, and none is made up for later.
+  acceptance:
+    - claim: "The swing after a dodge with Riposte sounds different from a plain swing, and sounds once."
+      proof: "unit test: ROGUEDESCENT-T73 a counterblow has its own sound"
+    - claim: "A critical hit rings once on top of the hit, also when it kills."
+      proof: "unit test: ROGUEDESCENT-T73 a critical hit rings once"
+    - claim: "A boss falls with a sound of its own and not with that of a ghoul."
+      proof: "unit test: ROGUEDESCENT-T73 a boss falls with its own sound"
+    - claim: "The critical hit falls in pitch and stays below 1100 Hz, so that it is no warning, and the fall of the boss lasts longer than any other death."
+      proof: "unit test: ROGUEDESCENT-T73 the new sounds are not taken for a warning"
+    - claim: "invariant:plain-sounds-kept a plain swing, a plain hit and the death of another enemy sound as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T73 plain blows sound as before"
+    - claim: "invariant:left-boss-quiet leaving the boss room sounds like no death."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T73 a boss that was left does not fall"
+    - claim: "invariant:mute-stays with the sound off nothing is heard, also not after it is turned on again."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T73 none of the three while the sound is off"
+  rationale: |
+    Roadmap goal 6 (decided): it feels good to hit and to dodge. Each action has its own sound, sight and moment.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they dash through a blow, strike back, and hear that this was the great swing. A critical hit rings. And the boss, the hardest fight of a floor, goes down with a long low
+    fall, where today it makes the same short thud as a ghoul.
+    What each moment has today: a counterblow shows a full disc and does double damage, and sounds like any swing. A critical hit flashes gold, throws more than twice the sparks and holds the picture
+    for 0.09 seconds, and sounds like any hit. A falling boss shakes the picture, slows it down and throws 60 sparks, and sounds like any death.
+    Who hears it: the boss falls up to eight times in a run. CRIT is in every run's pool of powers. Riposte opens once a boss was beaten unhurt.
+    Found by reading the code, not by playing.
+    Settled by lookup: are they silent today? -> yes; AudioManager.ts reads neither riposteSwing nor critFlashTimer, and it plays 'death' for every kind of enemy.
+    Settled by lookup: was it left out on purpose? -> ROGUEDESCENT-T30 says "There is no new sound: the dodge and the swing already have theirs", to keep that task small. No ruling speaks against one, and
+    goal 6 asks for it. For the other two no task says anything.
+    Settled by lookup: does the sound layer see a critical hit that lasts 0.06 seconds? -> yes; the picture is held for 0.09 seconds right after it and the timer waits with it, so two or more frames show it
+    at 60 frames a second. A killed enemy keeps the value in its slot until the slot is used again, where it starts at 0.
+    Settled by lookup: does it fit the limit of 12 voices? -> yes in the worst usual case; the boss falls with 3 voices and the won room adds 3. The thud of 2 voices is no longer played then.
+    Settled by lookup: does it change a fight or a seed? -> no; src/audio/ only reads the state.
+    Settled by lookup: which existing tests change? -> none; the new fields are optional, no test lists the tunes, and no test lets a boss die while it listens. AudioManager.test.ts only gains tests.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T18, T20, T25 and T60 gave a sound to the wind-ups, the shield, the ambush and the second half of a boss.
+    Settled by lookup: do earlier goals have work left? -> ROGUEDESCENT-T72 for goal 4, filed with this one. For goal 5 the storage was read and nothing was found that is worth a task.
+    Settled by lookup: why after ROGUEDESCENT-T72? -> both change AudioManager.ts, and without that task a boss that the hero walks away from would be heard falling.
+    Why it is one task (Rule 19): one concern, the sound of the great moments. A tune that nothing plays is of no use, and the manager cannot play it without its values. The risk is high for this span only.
