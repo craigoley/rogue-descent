@@ -7,7 +7,7 @@ import { NO_HEAT } from '../../game/Heat';
 import { applyPickup } from '../../game/Pickup';
 import { loadBest } from '../../state/Best';
 import { loadDayBest, recordDayResult } from '../../state/DayBest';
-import { loadMeta } from '../../state/Meta';
+import { applyRunResult, defaultMeta, loadMeta, saveMeta } from '../../state/Meta';
 import { BOSS_NAME, deathText } from '../foeText';
 import { HeatCard } from '../HeatCard';
 import { DROP_COLOR } from '../powerText';
@@ -147,6 +147,96 @@ it('ROGUEDESCENT-T27 the end screen still saves the best floor and the unlock', 
     .toEqual(['BEST: DEPTH 2', '🔓 UNLOCKED: Freeze']);
   expect(loadBest().depth).toBe(2);
   expect(loadMeta().unlocked).toContain('freeze');
+});
+
+const earlier = { depth: 1, bossDefeated: false, wildfireKills: 0, heat: 0, reachedWinDepth: false };
+
+/** The unlock line (second .run-summary-best, may carry is-next) and the line under it. */
+function unlockLines(root: ElementStub) {
+  const bests = root.children.filter((child) => child.classList.contains('run-summary-best'));
+  return { head: bests[1], what: root.child('run-summary-unlock-what') };
+}
+
+it('ROGUEDESCENT-T68 the end screen says what a new unlock does', () => {
+  const { summary, root, state } = setup();
+  saveMeta(applyRunResult(defaultMeta(), { ...earlier, depth: 2, bossDefeated: true }));
+  state.run.depth = 3;
+  state.runOver = true;
+  summary.update(state);
+  const { head, what } = unlockLines(root);
+  expect(head.textContent).toBe('🔓 UNLOCKED: New foe: the Knight');
+  expect(what.textContent).toBe('An enemy in heavy armor joins the deeper floors.');
+  expect(head.classList.contains('is-next')).toBe(false);
+  expect(head.style.color).not.toBe('');
+});
+
+it('ROGUEDESCENT-T68 two unlocks get a line each', () => {
+  const { summary, root, state } = setup();
+  state.run.depth = 3;
+  state.run.floorsCleared = 1;
+  state.runOver = true;
+  summary.update(state);
+  const { head, what } = unlockLines(root);
+  expect(head.textContent).toBe('🔓 UNLOCKED: New foe: the Knight, Freeze');
+  expect(what.textContent.split('\n')).toEqual([
+    'New foe: the Knight · An enemy in heavy armor joins the deeper floors.',
+    'Freeze · A new power: your hits slow enemies down.',
+  ]);
+
+  // Three or more: the names, and where to read the rest.
+  startNewRun(state, state.seed);
+  summary.update(state);
+  saveMeta(defaultMeta());
+  state.run.depth = 5;
+  state.run.floorsCleared = 1;
+  state.runOver = true;
+  summary.update(state);
+  expect(head.textContent).toBe('🔓 UNLOCKED: The Altar, New foe: the Knight, Freeze');
+  expect(what.textContent).toBe('Settings › Unlocks says what each one does.');
+});
+
+it('ROGUEDESCENT-T68 the end screen names the next deed', () => {
+  const { summary, root, state } = setup();
+  saveMeta(applyRunResult(defaultMeta(), { ...earlier, depth: 3, bossDefeated: true, cleanBossKill: true }));
+  state.run.depth = 3;
+  state.runOver = true;
+  summary.update(state);
+  const { head, what } = unlockLines(root);
+  expect(head.textContent).toBe('NEXT UNLOCK: The Altar');
+  expect(what.textContent).toBe('Reach depth 5 · 3/5');
+  expect(head.classList.contains('is-next')).toBe(true);
+  expect(head.style.color).toBe('');
+  expect(root.child('run-summary-best').textContent).toBe('BEST: DEPTH 3');
+
+  // A deed with no count names only the deed.
+  startNewRun(state, state.seed);
+  summary.update(state);
+  saveMeta(defaultMeta());
+  state.run.depth = 1;
+  state.runOver = true;
+  summary.update(state);
+  expect(head.textContent).toBe('NEXT UNLOCK: Freeze');
+  expect(what.textContent).toBe('Beat the boss');
+
+  // The line comes back in the gained colour after the next unlock opens.
+  startNewRun(state, state.seed);
+  summary.update(state);
+  state.run.floorsCleared = 1;
+  state.runOver = true;
+  summary.update(state);
+  expect(head.classList.contains('is-next')).toBe(false);
+  expect(head.textContent).toBe('🔓 UNLOCKED: Freeze');
+});
+
+it('ROGUEDESCENT-T68 no line about unlocks when all are open', () => {
+  const { summary, root, state } = setup();
+  saveMeta(applyRunResult(defaultMeta(), { ...earlier, depth: 5, bossDefeated: true, cleanBossKill: true, wildfireKills: 5 }));
+  state.run.depth = 2;
+  state.runOver = true;
+  summary.update(state);
+  const { head, what } = unlockLines(root);
+  expect(head.textContent).toBe('');
+  expect(what.textContent).toBe('');
 });
 
 it('ROGUEDESCENT-T62 the end screen names the heat of the run', () => {

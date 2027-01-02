@@ -242,6 +242,13 @@ export function unlockProgress(meta: MetaState): UnlockRow[] {
   }));
 }
 
+/** The next unlock to work toward: the first row of unlockProgress that is still locked,
+ *  or null when everything is open. UNLOCKS runs from the easiest deed to the hardest, and
+ *  a second route to the same id (Fire Rate) is never first, so no order of its own. Pure. */
+export function nextUnlock(meta: MetaState): UnlockRow | null {
+  return unlockProgress(meta).find((row) => !row.unlocked) ?? null;
+}
+
 /** META LAYER 2 — does the RUN-START LEAN ritual appear? Only once the player has
  *  unlocked SOMETHING: a fresh save plays exactly like today (no card), and the lean
  *  ritual ARRIVES as a reward after the first unlock (the Layer 1→2 onboarding tie).

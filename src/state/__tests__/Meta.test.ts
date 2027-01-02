@@ -6,7 +6,7 @@
  *   - the pure unlock rule: beat the boss → 'freeze' unlocks (idempotent); newlyUnlocked.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyRunResult, defaultMeta, loadMeta, newlyUnlocked, resetMeta, saveMeta, shouldOfferHeat, shouldOfferLean, unlockProgress, UNLOCKS } from '../Meta';
+import { applyRunResult, defaultMeta, loadMeta, newlyUnlocked, nextUnlock, resetMeta, saveMeta, shouldOfferHeat, shouldOfferLean, unlockProgress, UNLOCKS } from '../Meta';
 import { HEAT } from '../../utils/constants';
 
 /** Minimal in-memory localStorage stub (node env has none). */
@@ -314,6 +314,19 @@ it('ROGUEDESCENT-T32 reaching floor 5 opens the altar', () => {
   expect(newlyUnlocked(before, after)).toEqual(['altar']);
   saveMeta(after);
   expect(loadMeta().unlocked).toContain('altar');
+});
+
+it('ROGUEDESCENT-T68 the next unlock is the first locked one', () => {
+  expect(nextUnlock(defaultMeta())).toMatchObject({ id: 'freeze', hint: 'Beat the boss' });
+  const boss = applyRunResult(defaultMeta(), { ...shortRun, depth: 2, bossDefeated: true });
+  expect(nextUnlock(boss)).toMatchObject({ id: 'armored-chaser', current: 2, target: 3 });
+  const deep = applyRunResult(boss, { ...shortRun, depth: 5 });
+  expect(nextUnlock(deep)).toMatchObject({ id: 'riposte', binary: true });
+  const clean = applyRunResult(deep, { ...shortRun, depth: 5, bossDefeated: true, cleanBossKill: true });
+  // Fire Rate has two rows; the first (5 kills by chained fire) is the one named.
+  expect(nextUnlock(clean)).toMatchObject({ id: 'fireRate', hint: UNLOCKS.find((u) => u.id === 'fireRate')!.hint });
+  const all = applyRunResult(clean, { ...shortRun, depth: 5, wildfireKills: 5 });
+  expect(nextUnlock(all)).toBeNull();
 });
 
 describe('Meta — unlockProgress (the surface helper, pure)', () => {
