@@ -1,0 +1,61 @@
+- id: ROGUEDESCENT-T64
+  title: "A slain enemy no longer drops DASH STRIKE, which stays a choice"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 3
+  files:
+    - src/game/Encounter.ts
+    - src/game/__tests__/powerup-scarcity.test.ts
+  design: |
+    DASH STRIKE is the one power with a price: the dash then protects the hero less. It should come only where the player can refuse it.
+    1. In rollAndSpawnDrop() in src/game/Encounter.ts, right after the roll and the check for no drop, a rolled 'dashStrike' becomes 'fasterRecharge', which is FAST DASH, the dash power
+       without a price. Say why in one comment. The step that asks how likely a power is at its present level then reads the level of FAST DASH, so a player
+       who has FAST DASH gets nothing from this roll.
+    2. Leave rollDrop(), POWERUP_KINDS and all weights as they are. Then every roll takes as many random numbers as before, and every other drop of a seed stays the same.
+    Chests, fallen champions and mimics offer two powers through chooseChestPicks(). They keep offering DASH STRIKE, and its card names the price.
+    Change no number of the dash.
+    In powerup-scarcity.test.ts the test 'owned binary is rejected (reads as maxed)' rolls DASH STRIKE for a hero who has it. Give that hero FAST DASH as well, or it gets
+    one now. Add the new tests there, with rollThenAccept() and pickFor(). For the other powers, compare the kind on the floor with what rollDrop() returns for the same draws.
+    INVARIANT choice-kept: a chest can still offer DASH STRIKE.
+    INVARIANT other-drops-kept: every other roll drops the same power as before.
+    INVARIANT no-repeat-kept: a dash power that the player has is not dropped again.
+  acceptance:
+    - claim: "A roll that used to leave DASH STRIKE on the floor leaves FAST DASH."
+      proof: "unit test: ROGUEDESCENT-T64 a slain enemy drops FAST DASH in place of DASH STRIKE"
+    - claim: "In a long row of seeded drops DASH STRIKE never lies on the floor."
+      proof: "unit test: ROGUEDESCENT-T64 no seed drops DASH STRIKE"
+    - claim: "invariant:choice-kept a chest can still offer DASH STRIKE as one of two."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T64 a chest still offers DASH STRIKE"
+    - claim: "invariant:other-drops-kept each other power and health drop on the same roll as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T64 every other roll drops the same as before"
+    - claim: "invariant:no-repeat-kept a hero who has both dash powers finds neither on the floor."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T64 a hero with both dash powers finds neither"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first, and the dash is a way out of each one.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they never again lose most of their dodge by walking over something in a fight. Today an enemy dies at their feet, the power lies there, and the next step takes
+    it for the rest of the run. From then on a dash through a blow that always worked fails. The line with the price comes after the power is theirs.
+    The numbers: the power cuts the protection of a dash from 0.18 to 0.06 seconds (TUNING). A slain enemy drops something in 30 of 100 cases, 15 of 100 drops are powers, and DASH STRIKE has
+    1 of 10.6 parts of the weight (DROP). That is 0.42% for each enemy, or about one run in three over 100 kills. The hero takes a power within 0.85 tiles, without a wait, and a sword
+    reaches about 2 tiles, so a sword fighter often stands on it in the same moment.
+    Found by reading the code, not by playing.
+    Settled by lookup: can a player refuse it on the floor? -> only by walking around it. updatePickups() in src/game/Pickup.ts takes a power on touch, and only the two halves of a choice wait.
+    Settled by lookup: was the price itself decided? -> yes; ROGUEDESCENT-T48 kept it and says "A player who knows the price can choose". That holds at a chest and not for a drop. This
+    task leaves the price alone too.
+    Settled by lookup: does the game treat this power with care elsewhere? -> yes; the choice before a run leaves it out (NON_LEANABLE), and the altar does not trade it (POWER_LEVEL in src/game/Altar.ts).
+    Settled by lookup: is it still easy to find? -> yes; each floor has one or two chests and one champion, each with two offers, and it is one of about ten on the side of the plain powers.
+    Settled by lookup: does a run stay winnable, and no stronger? -> the hero gets one dash power in place of the other, as often as before or less often. No enemy and no number changes, so no
+    simulated run is needed.
+    Settled by lookup: why not change the pool in rollDrop()? -> its weights are pinned in powerup-scarcity.test.ts, encounter.test.ts expects all thirteen powers from it, and boss-order.test.ts
+    compares a stored row of drops. A swap after the roll leaves all three as they are.
+    Settled by lookup: which existing tests change? -> the one named in the design. l1-scarcity.test.ts gives the hero both dash powers and passes unchanged, and run-start.test.ts and
+    riposte.test.ts never roll this power for a hero who has it.
+    Settled by lookup: is this already filed or decided? -> no; no task in plan/tasks.d/ changes where a power drops.
+    Settled by lookup: does other open work touch these files? -> no; pull request 331 changes the style sheet and a browser test, and ROGUEDESCENT-T63 changes neither file.
