@@ -12,7 +12,7 @@
  */
 
 import './style.css';
-import { createGameState, regenerate, resumeRun, startNewRun, update, type RunConfig } from './game/GameState';
+import { createGameState, endRun, regenerate, resumeRun, startNewRun, update, type RunConfig } from './game/GameState';
 import { generateDungeon, isConnected } from './game/Dungeon';
 import { dayOf, startDayRun } from './game/DayRun';
 import { playerRoomIndex } from './game/Encounter';
@@ -25,6 +25,7 @@ import { DashRing } from './rendering/DashRing';
 import { HealthMarks } from './rendering/HealthMarks';
 import { EdgeMarks } from './rendering/EdgeMarks';
 import { HUD, isDebugEnabled } from './rendering/HUD';
+import { canEndRun, EndRunRow } from './rendering/EndRunRow';
 import { RunSummary } from './rendering/RunSummary';
 import { UnlocksOverlay } from './rendering/UnlocksOverlay';
 import { RunStartCard } from './rendering/RunStartCard';
@@ -339,7 +340,12 @@ onPress(unlocksRow, () => {
   closeSettings();
   unlocksOverlay.show();
 });
-const settingsRows = [soundRow, musicRow, motionRow, unlocksRow];
+// End this run: only once there is something to leave behind. It asks twice, then the end screen follows.
+const endRunRow = new EndRunRow(settingsPanel, () => {
+  closeSettings();
+  endRun(game);
+});
+const settingsRows = [soundRow, musicRow, motionRow, unlocksRow, endRunRow.button];
 
 // Gear toggles the panel open/closed.
 settingsBtn.addEventListener('pointerdown', (e) => {
@@ -351,6 +357,7 @@ settingsBtn.addEventListener('pointerdown', (e) => {
 const openSettings = (): void => {
   settingsPanel.classList.add('is-open');
   settingsBtn.classList.add('is-open');
+  endRunRow.show(canEndRun(game));
   controls.holdHint(true);
 };
 const pauseRun = (): void => {
@@ -375,11 +382,12 @@ window.addEventListener('keydown', (e) => {
   if (unlocksOverlay.isOpen()) dropPresses(controls.intent);
   const settingsOpen = settingsPanel.classList.contains('is-open');
   if (settingsOpen) {
-    const current = settingsRows.findIndex((row) => row === document.activeElement);
-    const next = nextRow(current, e.key, settingsRows.length);
+    const shown = settingsRows.filter((row) => row.style.display !== 'none');
+    const current = shown.findIndex((row) => row === document.activeElement);
+    const next = nextRow(current, e.key, shown.length);
     if (next !== null) {
       e.preventDefault();
-      settingsRows[next].focus();
+      shown[next].focus();
       return;
     }
   }

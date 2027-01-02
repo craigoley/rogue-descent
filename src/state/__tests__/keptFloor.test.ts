@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { startDayRun } from '../../game/DayRun';
 import { fireEnemyProjectile } from '../../game/EnemyProjectile';
-import { arrivalOf, createGameState, resumeRun, update, type GameState } from '../../game/GameState';
+import { arrivalOf, createGameState, endRun, resumeRun, update, type GameState } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
 import { playerMaxHealth } from '../../game/Player';
 import { DESCENT, HEAT, POWERUP_MAX_LEVEL, SIM_DT } from '../../utils/constants';
@@ -216,4 +216,19 @@ it('ROGUEDESCENT-T58 a run that ended cannot go on', () => {
     keeper[action](winningGame);
     expect(readKeptFloor(TODAY)).toBeNull();
   }
+});
+
+it('ROGUEDESCENT-T63 an ended run cannot go on', () => {
+  installStorage();
+  const game = createGameState();
+  const keeper = createFloorKeeper();
+  descend(game);
+  keeper.sync(game);
+  expect(readKeptFloor(TODAY)).not.toBeNull();
+
+  endRun(game);
+  keeper.sync(game);
+  expect(readKeptFloor(TODAY)).toBeNull();
+  keeper.save(game);
+  expect(readKeptFloor(TODAY)).toBeNull();
 });

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createBossState } from '../../game/Boss';
 import { damagePlayer } from '../../game/Combat';
 import { dayOf, startDayRun } from '../../game/DayRun';
-import { BASE_RUN_CONFIG, createGameState, startNewRun } from '../../game/GameState';
+import { BASE_RUN_CONFIG, createGameState, endRun, startNewRun } from '../../game/GameState';
 import { NO_HEAT } from '../../game/Heat';
 import { applyPickup } from '../../game/Pickup';
 import { loadBest } from '../../state/Best';
@@ -450,4 +450,37 @@ it('ROGUEDESCENT-T34 the choice before a run offers the dungeon of the day', () 
   expect(onDay).toHaveBeenCalledTimes(1);
   expect(onChoose).not.toHaveBeenCalled();
   expect(overlay.classList.contains('is-visible')).toBe(false);
+});
+
+it('ROGUEDESCENT-T63 an ended run counts like any other', () => {
+  const { summary, root, state } = setup();
+  state.run.depth = 2;
+  state.run.floorsCleared = 1;
+  state.run.kills = 12;
+  applyPickup(state.player, 'melee');
+  state.run.lastHitBy = 'bruiser';
+  endRun(state);
+  summary.update(state);
+  expect(root.child('run-summary-title').textContent).toBe('RUN OVER');
+  expect(root.child('run-summary-cause').textContent).toBe('');
+  expect(root.child('run-summary-tip').textContent).toBe('');
+  expect(root.child('run-summary-powers').children.length).toBeGreaterThan(0);
+  expect(root.child('run-summary-stats').children[1].child('run-summary-value').textContent).toBe('1');
+  expect(loadBest().depth).toBe(2);
+  expect(loadMeta().unlocked).toContain('freeze');
+});
+
+it('ROGUEDESCENT-T63 a held Enter does not restart', () => {
+  const onRestart = vi.fn();
+  const { summary, state } = setup(onRestart);
+  state.runOver = true;
+  summary.update(state);
+  vi.stubGlobal('document', { activeElement: undefined });
+  const e = new Event('keydown', { cancelable: true });
+  Object.assign(e, { key: 'Enter', repeat: true });
+  window.dispatchEvent(e);
+  expect(onRestart).not.toHaveBeenCalled();
+  expect(e.defaultPrevented).toBe(true);
+  enter();
+  expect(onRestart).toHaveBeenCalledTimes(1);
 });
