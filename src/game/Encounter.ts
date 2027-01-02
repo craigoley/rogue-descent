@@ -435,6 +435,8 @@ export function rollAndSpawnDrop(state: GameState, x: number, y: number, rng: Rn
     currentPowerupLevel(state.player, runStart) < POWERUP_MAX_LEVEL ? runStart : null;
   let kind = rollDrop(rng, unlocked, lean);
   if (!kind) return;
+  // Save DASH STRIKE for choices where the player can refuse the shorter dodge protection.
+  if (kind === 'dashStrike') kind = 'fasterRecharge';
   // Suppress a HEALTH drop at/above near-full HP — it would just clamp to max, so
   // spawning it is useless litter (drop spam). The roll already happened above
   // (seed-deterministic); only the spawn is skipped. Drops feel meaningful: health

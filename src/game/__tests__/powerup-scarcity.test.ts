@@ -7,11 +7,12 @@
  * suppression). Health is unaffected. Replaces the decay idea.
  */
 import { describe, expect, it } from 'vitest';
-import { createGameState, type GameState } from '../GameState';
-import { rollDrop, currentPowerupLevel, activePickupCount } from '../Pickup';
+import { updateChests } from '../Chest';
+import { BASE_RUN_CONFIG, createGameState, startNewRun, type GameState } from '../GameState';
+import { rollDrop, currentPowerupLevel, activePickupCount, type PickupKind } from '../Pickup';
 import { rollAndSpawnDrop } from '../Encounter';
 import { DROP } from '../../utils/constants';
-import type { Rng } from '../../utils/rng';
+import { createRng, type Rng } from '../../utils/rng';
 
 /** Rng returning a fixed sequence from next() (last value repeats). */
 function seqRng(values: number[]): Rng {
@@ -117,22 +118,105 @@ describe('Level-gated acceptance — entry quick, maxing earned', () => {
 });
 
 describe('Binary powerups — unowned accepts, owned rejected (dead-repeat fix)', () => {
-  // 'dashStrike' is POWERUP_KINDS index 6.
-  const DASHSTRIKE = pickFor(6);
+  const FAST_DASH = pickFor(5);
+  const DASH_STRIKE = pickFor(6);
 
   it('unowned binary accepts (level 0)', () => {
     const s = arena();
-    expect(s.player.dashStrike).toBe(false);
-    rollAndSpawnDrop(s, 5, 5, rollThenAccept(DASHSTRIKE, 0.999));
+    expect(s.player.fasterRecharge).toBe(false);
+    rollAndSpawnDrop(s, 5, 5, rollThenAccept(FAST_DASH, 0.999));
     expect(activePickupCount(s.pickups)).toBe(1);
   });
 
   it('owned binary is rejected (reads as maxed)', () => {
     const s = arena();
     s.player.dashStrike = true;
-    rollAndSpawnDrop(s, 5, 5, rollThenAccept(DASHSTRIKE, 0));
+    s.player.fasterRecharge = true;
+    rollAndSpawnDrop(s, 5, 5, rollThenAccept(DASH_STRIKE, 0));
     expect(activePickupCount(s.pickups)).toBe(0);
   });
+
+  it('ROGUEDESCENT-T64 a slain enemy drops FAST DASH in place of DASH STRIKE', () => {
+    const s = arena();
+    expect(rollDrop(rollThenAccept(DASH_STRIKE, 0))).toBe('dashStrike');
+    rollAndSpawnDrop(s, 5, 5, rollThenAccept(DASH_STRIKE, 0));
+    expect(s.pickups.filter((pk) => pk.active).map((pk) => pk.kind)).toEqual(['fasterRecharge']);
+  });
+
+  it('checks ownership of FAST DASH on a substituted roll', () => {
+    const s = arena();
+    s.player.fasterRecharge = true;
+    rollAndSpawnDrop(s, 5, 5, rollThenAccept(DASH_STRIKE, 0));
+    expect(activePickupCount(s.pickups)).toBe(0);
+
+    s.player.fasterRecharge = false;
+    s.player.dashStrike = true;
+    rollAndSpawnDrop(s, 5, 5, rollThenAccept(DASH_STRIKE, 0));
+    expect(s.pickups.filter((pk) => pk.active).map((pk) => pk.kind)).toEqual(['fasterRecharge']);
+  });
+
+  it('ROGUEDESCENT-T64 a hero with both dash powers finds neither', () => {
+    const s = arena();
+    s.player.dashStrike = true;
+    s.player.fasterRecharge = true;
+    rollAndSpawnDrop(s, 5, 5, rollThenAccept(FAST_DASH, 0));
+    rollAndSpawnDrop(s, 5, 5, rollThenAccept(DASH_STRIKE, 0));
+    expect(activePickupCount(s.pickups)).toBe(0);
+  });
+});
+
+it('ROGUEDESCENT-T64 no seed drops DASH STRIKE', () => {
+  const s = arena();
+  for (const seed of [1, 7, 41, 781]) {
+    const rng = createRng(seed);
+    for (let i = 0; i < 1024; i++) {
+      rollAndSpawnDrop(s, 5, 5, rng);
+      const pickup = s.pickups.find((pk) => pk.active);
+      if (pickup) {
+        expect(pickup.kind).not.toBe('dashStrike');
+        pickup.active = false;
+      }
+    }
+  }
+  expect(s.dropCounts.fasterRecharge).toBeGreaterThan(0);
+});
+
+it('ROGUEDESCENT-T64 a chest still offers DASH STRIKE', () => {
+  const s = createGameState();
+  startNewRun(s, 5);
+  const chest = s.chests.find((candidate) => candidate.active)!;
+  s.rooms[chest.roomIndex].phase = 'cleared';
+  s.player.x = chest.x;
+  s.player.y = chest.y;
+  updateChests(s);
+
+  const picks = s.pickups.filter((pk) => pk.active);
+  expect(picks.map((pk) => pk.kind)).toEqual(['lifesteal', 'dashStrike']);
+  expect(picks[0].pairId).toBeGreaterThan(0);
+  expect(picks[1].pairId).toBe(picks[0].pairId);
+});
+
+it('ROGUEDESCENT-T64 every other roll drops the same as before', () => {
+  const s = arena();
+  const unlocked = new Set(['freeze', 'fireRate', 'riposte']);
+  s.config = { ...BASE_RUN_CONFIG, unlocked };
+  const rng = createRng(41);
+  const reference = createRng(41);
+  const seen = new Set<PickupKind | null>();
+  for (let i = 0; i < 8192; i++) {
+    const rolled = rollDrop(reference, unlocked);
+    // The hero is hurt and owns no powers. Each power roll consumes one scarcity draw.
+    if (rolled && rolled !== 'health') reference.next();
+    rollAndSpawnDrop(s, 5, 5, rng);
+    const pickup = s.pickups.find((pk) => pk.active);
+    if (rolled !== 'dashStrike') {
+      expect(pickup?.kind ?? null).toBe(rolled);
+      seen.add(rolled);
+    }
+    if (pickup) pickup.active = false;
+  }
+  expect(seen.size).toBe(17); // 15 other powers, health, and no drop
+  expect(rng.next()).toBe(reference.next());
 });
 
 describe('Health is unaffected by the level filter', () => {
