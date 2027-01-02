@@ -1,0 +1,76 @@
+- id: ROGUEDESCENT-T69
+  title: "No enemy appears on top of the hero when a room shuts"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the rule and a picture-side test that staged the old start (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Encounter.ts
+    - src/game/RoomKinds.ts
+    - src/game/__tests__/room-kinds.test.ts
+    - src/rendering/__tests__/dangerShape.test.ts
+  design: |
+    The later waves of an ambush never step out beside the hero, and they stand still for a moment first (spawnWave() in src/game/Encounter.ts). The first enemies of a room have
+    no such rule. Give them one. All of it happens once, when updateEncounterEntry() sends in `enc.spawns`, and not for the boss.
+    1. An enemy whose place is nearer to the hero than a ghoul's own striking distance (ENEMY_TYPES.chaser.attackRange, 1.3 tiles) starts in a corner of the room instead. Export corners()
+       from src/game/RoomKinds.ts, order the four by their distance to the hero, the farthest first, and give each enemy that has to move the next one. No more than three ever have to
+       move, and the three farthest corners are always clear of the hero. Go round again if a list should ever need more.
+    2. After that, an enemy that stands nearer to the hero than ROOM_KINDS.waveClear (2.6 tiles) begins as the newcomers of a wave do: phase 'recover', timer ROOM_KINDS.waveArrive
+       (0.7 seconds). It can be hurt in that time. Share these two lines with spawnWave().
+    3. Every other enemy starts where it does today and walks at once. Do not write to enc.spawns, so the floor of a seed stays the same. No random number, no new constant.
+    An enemy that lands in a taken corner slides apart from the other one (ROGUEDESCENT-T66). Bring the comments above updateEncounterEntry() and spawnWave() up to date.
+    Tests go in room-kinds.test.ts. Try every body tile of every room with a fight, on a few of the seeds there and on floors 1, 3 and 7: put the hero there, step once, and look at where the enemies
+    stand. Enemies that walk move a little in that step, so allow for it.
+    In src/rendering/__tests__/dangerShape.test.ts windUpOgre() lets an ogre appear right beside the hero and expects it to wind up in the same step. Let the hero enter far away, put the ogre back
+    on its place, bring the hero near, and step again. Change no expected value there.
+    Look at the pictures of `npm run play`, and walk in a browser along a corridor that runs through a room and step off it in the middle.
+    INVARIANT far-start-kept: an enemy far from the hero starts on its own place and walks at once.
+    INVARIANT boss-start-kept: the boss wakes in the middle of its room and attacks as before.
+    INVARIANT seed-kept: a seed deals the same rooms, enemies and places as before.
+    INVARIANT winnable: a full room can be cleared with either weapon alone, and no enemy leaves it.
+  acceptance:
+    - claim: "Wherever the hero stands when the doors shut, no enemy of the room appears within 1.3 tiles."
+      proof: "unit test: ROGUEDESCENT-T69 no enemy appears beside the hero"
+    - claim: "An enemy that appears within 2.6 tiles of the hero stands still for 0.7 seconds before it does anything."
+      proof: "unit test: ROGUEDESCENT-T69 an enemy near the hero waits a moment"
+    - claim: "invariant:far-start-kept an enemy farther away starts on its place and walks at once."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T69 an enemy far away starts as before"
+    - claim: "invariant:boss-start-kept the boss wakes in the middle and winds up without a wait."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T69 the boss starts as before"
+    - claim: "invariant:seed-kept the rooms of a seed are dealt as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T44 the rest of a seed stays the same"
+    - claim: "invariant:winnable a full room on floor 1 and on floor 8 can be cleared with either weapon alone."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T66 a full room can still be won"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they step off a corridor in the middle of a room, the doors shut, and the enemies stand around them at a distance, with a moment to look. Today
+    the enemies can appear at the hero's feet or inside the hero, and a ghoul winds up in the same step. In a nest, up to eight beetles do.
+    How it happens: a corridor can run right through a room that it does not lead to. Its strip does not wake the room (`corridor` in src/game/Dungeon.ts), so the hero can walk to the middle
+    of an empty room and wake it with one step to the side. Most enemies start in a ring of 1.5 tiles round the middle, and a champion in the middle itself (src/game/RoomKinds.ts).
+    The first floor of the default seed has such strips (corridor-spurious-activation.test.ts). Found by reading the code, not by playing.
+    Settled by lookup: is there a ruling? -> yes, for the waves of an ambush. ROOM_KINDS in src/utils/constants.ts says a later enemy stands still "so nobody is hit from nowhere" and never steps
+    out closer than waveClear. Nothing says the first enemies should be different. This task gives them the same moment.
+    Settled by lookup: why do they not all keep 2.6 tiles away? -> rooms are as small as 6 by 6, so the nearest enemy often stands at about 2 tiles when one enters by the door. That is fine with a
+    moment to look. Moving all of those would change the shape of every small room.
+    Settled by lookup: are three corners always enough, and clear? -> yes, by a sum. At most three places of a ring of eight lie within 1.3 tiles of one point. The corners of the smallest
+    room are 3.8 tiles apart, so the third farthest is at least 1.9 tiles from the hero.
+    Settled by lookup: does the boss need it? -> no; it winds up for 0.9 seconds, its reach is drawn on the floor (ROGUEDESCENT-T35), and the dash is a way out. Its room has no other enemy.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ is about where the first enemies start. ROGUEDESCENT-T25 made the waves heard, and T66 keeps enemies
+    out of one another, not out of the hero.
+    Settled by lookup: does a run stay winnable, and the same for its seed? -> yes; no enemy gets stronger, and the places follow from the seed and from where the hero stands.
+    Settled by lookup: which existing tests change? -> one helper in dangerShape.test.ts, used by two tests. The tests that put the hero in the exact middle find the ring at 1.5 tiles, which does
+    not move, and they read counts, kinds and strength. The mimic has a wait of its own.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show the opening screen and the settings, and e2e/play/player.ts reads where each enemy is.
+    Settled by lookup: do earlier goals have work left? -> none was found in goals 1 and 2; every control of src/input/Controls.ts works by touch and by key and lets go.
+    Settled by lookup: does other open work touch these files? -> no pull request is open on 2027-01-02, and ROGUEDESCENT-T70, filed with this one, shares no file with it.
+    Why it is one task (Rule 19): one rule in src/game/. The test in src/rendering/ is listed only because it staged the old start. The risk is high for this span only.
