@@ -13,7 +13,7 @@
  * at a time — so "cleared = active room with zero live enemies".
  */
 
-import { DROP, ENCOUNTER, HEAT, PLAYER, POOL, POWERUP_MAX_LEVEL, ROOM, ROOM_KINDS, type EnemyType } from '../utils/constants';
+import { DROP, ENCOUNTER, ENEMY_TYPES, HEAT, PLAYER, POOL, POWERUP_MAX_LEVEL, ROOM, ROOM_KINDS, type EnemyType } from '../utils/constants';
 import {
   NO_HEAT,
   heatExtraEnemies,
@@ -37,7 +37,7 @@ import { playerMaxHealth } from './Player';
 import type { Floor, Rect } from './Dungeon';
 import type { RoomState } from './Room';
 import type { GameState } from './GameState';
-import { dealRoomKinds, spawnsForKind, type RoomKind, type Spawn } from './RoomKinds';
+import { corners, dealRoomKinds, spawnsForKind, type RoomKind, type Spawn } from './RoomKinds';
 
 export type RoomPhase = 'idle' | 'active' | 'cleared';
 
@@ -279,7 +279,8 @@ export function playerRoomIndex(state: GameState): number {
   return -1;
 }
 
-/** Activate the idle room the player just entered: spawn its enemies + lock. */
+/** Activate the idle room the player just entered: spawn its enemies + lock. None
+ *  starts within a ghoul's reach of the hero, and those within waveClear wait a moment. */
 export function updateEncounterEntry(state: GameState): void {
   // ONE encounter at a time. activeRoom >= 0 iff a room is currently active (it's
   // freed to -1 only on clear / loadFloor), so this prevents a SECOND room from
@@ -332,7 +333,20 @@ export function updateEncounterEntry(state: GameState): void {
     }
   } else {
     // Tag each enemy with its owning room so the room clears on ITS OWN enemies.
-    for (const s of enc.spawns) spawnInRoom(state, s, idx);
+    // Where the hero stands decides the start, and nothing is written back to
+    // enc.spawns: an enemy within a ghoul's reach of the hero starts in a corner, the
+    // farthest corner first; one within waveClear stands still for a moment, as the
+    // newcomers of a wave do. Every other enemy starts on its own place and walks.
+    const { x: px, y: py } = state.player;
+    const apart = corners(enc.rect).sort(
+      (a, b) => Math.hypot(b.x - px, b.y - py) - Math.hypot(a.x - px, a.y - py),
+    );
+    let moved = 0;
+    for (const s of enc.spawns) {
+      const beside = Math.hypot(s.x - px, s.y - py) < ENEMY_TYPES.chaser.attackRange;
+      const e = spawnInRoom(state, beside ? { ...s, ...apart[moved++ % apart.length] } : s, idx);
+      if (e && Math.hypot(e.x - px, e.y - py) < ROOM_KINDS.waveClear) standStill(e);
+    }
   }
   setDoors(state, enc, true);
 }
@@ -352,8 +366,16 @@ function spawnInRoom(state: GameState, s: Spawn, idx: number): Enemy | null {
   return e;
 }
 
+/** An enemy that has just appeared near the hero stands still for a moment (it can be
+ *  hurt in that time), so nobody is hit from nowhere. */
+function standStill(e: Enemy): void {
+  e.phase = 'recover';
+  e.timer = ROOM_KINDS.waveArrive;
+}
+
 /** Bring in the next wave of an ambush. An enemy that would step out right beside the
- *  hero comes from the opposite side, and each stands still for a moment first. */
+ *  hero comes from the opposite side, and each stands still for a moment first. The
+ *  first enemies of a room get the same moment, see updateEncounterEntry. */
 function spawnWave(state: GameState, enc: RoomEncounter, idx: number): void {
   const wave = enc.later[enc.wavesCome++];
   const ts = state.room.tileSize;
@@ -364,8 +386,7 @@ function spawnWave(state: GameState, enc: RoomEncounter, idx: number): void {
     const at = near ? { ...s, x: 2 * midX - s.x, y: 2 * midY - s.y } : s;
     const e = spawnInRoom(state, at, idx);
     if (!e) continue;
-    e.phase = 'recover';
-    e.timer = ROOM_KINDS.waveArrive;
+    standStill(e);
   }
 }
 

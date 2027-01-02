@@ -106,10 +106,19 @@ it('ROGUEDESCENT-T35 the mark of the boss is where the blow hurts', () => {
 function windUpOgre(x: number, y: number, dx: number, dy: number, tileSize = 1) {
   const state = arena('bruiser', 5, x, y, tileSize);
   const { player } = state;
+  // The hero enters far away, so the ogre starts on its place and walks. Then it
+  // goes back to its place and the hero comes near: it winds up in the next step.
+  player.x = x - 9;
+  player.y = y;
+  update(state, idle, SIM_DT);
+  const enemy = state.enemies[0];
+  enemy.x = enemy.prevX = x;
+  enemy.y = enemy.prevY = y;
+  enemy.phase = 'chase';
+  enemy.timer = 0;
   player.x = x + dx;
   player.y = y + dy;
   update(state, idle, SIM_DT);
-  const enemy = state.enemies[0];
   expect(enemy.phase).toBe('telegraph');
   return { state, player, enemy };
 }
