@@ -1,0 +1,83 @@
+- id: ROGUEDESCENT-T72
+  title: "An enemy the hero walks away from counts as no kill and leaves no loot"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Encounter.ts
+    - src/game/__tests__/room-kinds.test.ts
+    - src/audio/AudioManager.ts
+    - src/audio/__tests__/AudioManager.test.ts
+    - src/rendering/EntityRenderer.ts
+  design: |
+    A hero who steps into a room and straight out again, before the last door shuts, takes the fight back: deactivateRoom() in src/game/Encounter.ts sends the enemies away and the room waits
+    again. Keep that. What is wrong is that update() in src/game/GameState.ts then takes every enemy that was sent away for a slain one.
+    1. The cause: update() notes in state.prevEnemyActive who is alive, updateEncounterDoors() sends the enemies away in the same step, and the loop over the deaths of this step finds them gone.
+       In deactivateRoom(), where an enemy is set to inactive, also set `state.prevEnemyActive[i] = false` for its slot, with a comment that says why. An enemy that was really slain earlier in that
+       step is inactive already, so this does not touch it, and it still counts. GameState.ts stays as it is.
+    2. In the same file export a pure function that says whether the hero has just given up a fight:
+         roomGivenUp(prevRoom: number, game: { activeRoom: number; rooms: ReadonlyArray<{ phase: string }> }): boolean
+       It is true when prevRoom is 0 or more, activeRoom is below 0, and rooms[prevRoom] is there and 'idle'. A won room is 'cleared', so it gives false.
+    3. In src/audio/AudioManager.ts play no 'death' in a frame in which roomGivenUp(this.prevRoom, game) is true. All other sounds of that frame stay.
+    4. In syncEnemies() in src/rendering/EntityRenderer.ts start no death pop in such a frame, so that the enemies are gone at once and do not fall over. Keep the last active room in a number
+       field, -1 at the start, set at the end of syncEnemies(). Ask once per frame, before the loop. After a restart the old room number may meet the rooms of the new floor. Then no pop is the
+       right answer too. Leave the pop of the boss as it is: it marks the place where the figure was, and it is short.
+       If that looks like a death in the browser, guard it with the same answer.
+    The new tests of the rule go in room-kinds.test.ts and use update(), as the test 'the dead stay dead when the player slips out before the doors shut' does. At least one walks with the
+    intent: in over the edge of the room, and out again before the door behind the hero shuts. Compare run.kills, the active pickups and dropCounts before and after.
+    Look at it once in a browser: step into a champion room and out again.
+    INVARIANT real-kill-kept: a champion that is slain counts once and leaves its choice of two powers.
+    INVARIANT dead-stay-dead: who was slain before the hero left does not come back.
+    INVARIANT never-shut-out: a hero who leaves is not shut out, and the room can be entered again with its enemies.
+    INVARIANT death-heard: an enemy slain in a fight is heard as before, also the last one of a room.
+  acceptance:
+    - claim: "A hero who steps into a champion room and out again finds no power there, and the champion still waits."
+      proof: "unit test: ROGUEDESCENT-T72 leaving a champion brings no power"
+    - claim: "A hero who steps into the boss room and out again finds no power there, and the stairs stay shut."
+      proof: "unit test: ROGUEDESCENT-T72 leaving the boss brings no power"
+    - claim: "Going in and out of a room twenty times adds no kill and no drop."
+      proof: "unit test: ROGUEDESCENT-T72 going in and out adds no kill and no drop"
+    - claim: "The enemies of a room that the hero leaves go without the sound of a death."
+      proof: "unit test: ROGUEDESCENT-T72 leaving a fight sounds like no death"
+    - claim: "On the screen they do not fall over."
+      proof: "grep: roomGivenUp( in src/rendering/EntityRenderer.ts"
+    - claim: "invariant:real-kill-kept a slain champion counts once and leaves its choice."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T72 a slain champion still counts and pays"
+    - claim: "invariant:dead-stay-dead who was slain before the hero left does not come back."
+      kind: guard
+      proof: "unit test: the dead stay dead when the player slips out before the doors shut"
+    - claim: "invariant:never-shut-out the doors are open after the hero has left, and the enemies are back on the next visit."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T72 a room that was left can be entered again"
+    - claim: "invariant:death-heard an enemy slain in a fight is heard, also the last one of a room."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T72 a slain enemy is still heard"
+  rationale: |
+    Roadmap goal 4 (decided): every run takes another shape, and nothing rewards grinding. It also serves goal 14 (proposed), because the kills decide between two results of the same day.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they look into a room, see the champion and step back. The champion is gone and waits for them. Today it falls over with the sound of a death and leaves two powers to
+    choose from, and on the next visit it stands there again in full health. The boss of a floor does the same, without a fight.
+    So the two best rewards of a floor can be had for nothing, and the number of kills on the end screen can be made as high as one likes.
+    How it happens, step by step: update() copies who is alive into prevEnemyActive. Then updateEncounterDoors() calls deactivateRoom(), which sets every enemy of the room to inactive. Then the loop
+    "Deaths this frame" counts each of them, rolls a drop for each, and calls popChampionLoot() for a champion and, since ROGUEDESCENT-T70, for the boss.
+    How a player gets there: a room starts when the middle of the hero crosses its edge, and a door does not shut on a hero who still touches it, which is so for the first 0.4 tiles. At full speed
+    that is four to five steps of the simulation with one direction key held, because such a walk crosses the edge at an angle. With short taps at the door it is as long as one likes.
+    Found by reading the code, not by playing. The first test of the build shows it on main.
+    Settled by lookup: is it wanted? -> no. The comment in deactivateRoom() says that the dead stay dead because otherwise a player could "farm the same room for powers".
+    Settled by lookup: does a test expect the kills or the loot? -> no; l1-softlock-guard.test.ts, door-lock-runaway.test.ts and room-kinds.test.ts look at the doors, the phase and who comes back.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ is about leaving a room. ROGUEDESCENT-T30 only notes that a player who leaves meets a fresh boss.
+    Settled by lookup: can a mimic be left like that? -> no; its chest stands in the middle of the room, so every door is shut in the step in which it appears.
+    Settled by lookup: does a run stay winnable, and the same for its seed? -> yes; no fight changes. A run in which the hero never leaves a fight is the same as before. In one where they did, fewer
+    drops are rolled, the same ones each time.
+    Settled by lookup: which existing tests change? -> none. AudioManager.test.ts has 'leaving a room that is not cleared is no victory', which stays true. Both test files only gain tests.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show the opening screen and the settings, and the script reads the enemies from the state.
+    Settled by lookup: do earlier goals have work left? -> none was found in goals 1 to 3; src/main.ts, src/input/Controls.ts, src/game/Enemy.ts and src/game/Boss.ts were read for it.
+    Settled by lookup: does other open work touch these files? -> no task is left in the queue on 2027-01-02. ROGUEDESCENT-T73, filed with this one, comes after it.
+    Why it is one task (Rule 19): with the rule alone the enemies would still fall over and sound slain, and the player would look for the loot. The risk is high for this span only.
