@@ -501,6 +501,8 @@ export const AIM = {
   firePersistMs: 500,
   /** Time without a mouse event (ms) before an attack key can take over aim. */
   mouseRestMs: 1500,
+  /** The most an unaimed bolt turns from the last step, in radians. */
+  boltTurn: Math.PI / 6,
 } as const;
 
 // ============================================================================

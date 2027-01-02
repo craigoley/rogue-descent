@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { spawnEnemy } from '../../game/Enemy';
+import { createGameState, update } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
 import { createPlayer } from '../../game/Player';
-import { FIGURE, MELEE, type EnemyType } from '../../utils/constants';
+import { FIGURE, MELEE, RANGED, TUNING, type EnemyType } from '../../utils/constants';
 import { advanceGait, attackPose, heroFacing, legSwing, newGait, posesFor, resetGait, type Pose } from '../figureMotion';
 
 const pose = (): Pose => ({ armL: 0, armR: 0, lean: 0 });
@@ -22,6 +24,33 @@ it('ROGUEDESCENT-T55 the hero looks where the sword goes', () => {
   expect(aimed.y).toBeCloseTo(0);
   player.meleeCdTimer = 0;
   expect(heroFacing(player, intent, out)).toEqual({ x: 0, y: 1 });
+});
+
+it('ROGUEDESCENT-T65 the hero looks where the bolt goes', () => {
+  const game = createGameState();
+  for (const enemy of game.enemies) enemy.active = false;
+  const player = game.player;
+  const idle = createIntent();
+  const out = { x: 0, y: 0 };
+  update(game, { ...idle, moveX: 1, moveY: 1 }, DT);
+  update(game, idle, DT);
+  spawnEnemy(game.enemies, player.x + 4, player.y + 1);
+  update(game, { ...idle, ranged: true }, DT);
+
+  expect(heroFacing(player, idle, out)).toEqual({
+    x: expect.closeTo(4 / Math.sqrt(17)), y: expect.closeTo(1 / Math.sqrt(17)),
+  });
+  expect(heroFacing(player, { ...idle, aimX: 1, aimY: -1 }, out)).toEqual({
+    x: expect.closeTo(0), y: expect.closeTo(-1),
+  });
+  player.swingX = -1;
+  player.meleeCdTimer = DT;
+  expect(heroFacing(player, idle, out)).toEqual({ x: -1, y: 0 });
+
+  const recoverySteps = Math.ceil(RANGED.cooldown / DT) + Math.ceil(TUNING.hitstop / DT) + 1;
+  for (let i = 0; i < recoverySteps; i++) update(game, idle, DT);
+  expect(player.rangedCdTimer).toBe(0);
+  expect(heroFacing(player, idle, out)).toEqual({ x: player.facingX, y: player.facingY });
 });
 
 describe('attackPose', () => {

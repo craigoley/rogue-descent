@@ -1,7 +1,7 @@
 /**
  * Explicit aim overrides the last step. With aim idle, the sword follows the
  * last step if it can hit there and can turn to a nearby enemy otherwise.
- * The dash and the unaimed bow still follow the last step.
+ * The bow can turn toward an enemy in front. The dash follows the last step.
  * The input-layer half (aim actually returning to idle on touch) is pinned in
  * src/input/__tests__/controls-aim-idle.test.ts.
  */
@@ -10,7 +10,7 @@ import { createGameState, update, type GameState } from '../GameState';
 import { aimDirection } from '../Combat';
 import { createIntent, isoRotate } from '../Input';
 import { spawnEnemy } from '../Enemy';
-import { MELEE, MELEE_LEVELS, RANGED, SIM_DT, TUNING } from '../../utils/constants';
+import { AIM, ENEMY_TYPES, MELEE, MELEE_LEVELS, RANGED, RANGED_LEVELS, SIM_DT, TUNING } from '../../utils/constants';
 
 const DT = SIM_DT;
 
@@ -44,6 +44,105 @@ describe('aimDirection — the two facing branches', () => {
     expect(out.y).toBeCloseTo(r.y / len, 9);
     // And it is NOT the facing vector (the override actually happened).
     expect(Math.hypot(out.x - 1, out.y - 0)).toBeGreaterThan(0.1);
+  });
+});
+
+describe('movement -> facing -> ranged', () => {
+  function stepRight(s: GameState): void {
+    update(s, { ...createIntent(), moveX: 1, moveY: 1 }, DT);
+    update(s, createIntent(), DT);
+  }
+
+  it('ROGUEDESCENT-T65 a bolt without an aim flies at the enemy in front', () => {
+    for (const angle of [-Math.PI / 8, Math.PI / 8]) {
+      const s = arena();
+      const p = s.player;
+      stepRight(s);
+      spawnEnemy(s.enemies, p.x + 3.5 * Math.cos(angle), p.y + 3.5 * Math.sin(angle));
+      const enemy = s.enemies.find((e) => e.active)!;
+      const hp = enemy.health;
+
+      update(s, { ...createIntent(), ranged: true }, DT);
+      const shot = s.projectiles.find((projectile) => projectile.active)!;
+      expect(shot.vx).toBeCloseTo(RANGED.speed * Math.cos(angle));
+      expect(shot.vy).toBeCloseTo(RANGED.speed * Math.sin(angle));
+      expect(p.shotX).toBeCloseTo(Math.cos(angle));
+      expect(p.shotY).toBeCloseTo(Math.sin(angle));
+      expect(p.facingX).toBeCloseTo(1);
+      expect(p.facingY).toBeCloseTo(0);
+
+      const idle = createIntent();
+      for (let i = 0; i < Math.ceil(RANGED.lifetime / DT) && shot.active; i++) update(s, idle, DT);
+      expect(enemy.health).toBe(hp - TUNING.rangedDamage);
+    }
+  });
+
+  it('ROGUEDESCENT-T65 the last step chooses between two enemies', () => {
+    for (const [x, y] of [[2, 1], [2, -0.5]]) {
+      const s = arena();
+      const p = s.player;
+      stepRight(s);
+      // The far enemy is less off-axis in the first case. In the second case
+      // the angles tie, so the nearer enemy on the other side wins.
+      spawnEnemy(s.enemies, p.x + 4, p.y + 1);
+      spawnEnemy(s.enemies, p.x + x, p.y + y);
+      p.rangedLevel = 1;
+
+      update(s, { ...createIntent(), ranged: true }, DT);
+
+      const angle = y > 0 ? Math.atan2(1, 4) : Math.atan2(y, x);
+      const shots = s.projectiles.filter((projectile) => projectile.active);
+      const halfSpread = RANGED_LEVELS.stepAngle / 2;
+      expect(shots.map((shot) => Math.atan2(shot.vy, shot.vx))).toEqual([
+        expect.closeTo(angle - halfSpread), expect.closeTo(angle + halfSpread),
+      ]);
+    }
+  });
+
+  it('includes targets whose edge is in range and skips targets beyond it', () => {
+    const s = arena();
+    const p = s.player;
+    stepRight(s);
+    const range = RANGED.speed * RANGED.lifetime;
+    const radius = ENEMY_TYPES.chaser.radius;
+    spawnEnemy(s.enemies, p.x + range + 2 * radius, p.y);
+    const angle = AIM.boltTurn - 0.01;
+    const distance = range + radius / 2;
+    spawnEnemy(s.enemies, p.x + distance * Math.cos(angle), p.y + distance * Math.sin(angle));
+
+    update(s, { ...createIntent(), ranged: true }, DT);
+    expect(p.shotX).toBeCloseTo(Math.cos(angle));
+    expect(p.shotY).toBeCloseTo(Math.sin(angle));
+  });
+
+  it('keeps the last step with targets outside the turn or on the hero', () => {
+    const s = arena();
+    const p = s.player;
+    stepRight(s);
+    const angle = AIM.boltTurn + 0.01;
+    spawnEnemy(s.enemies, p.x + 3 * Math.cos(angle), p.y + 3 * Math.sin(angle));
+    spawnEnemy(s.enemies, p.x, p.y);
+
+    update(s, { ...createIntent(), ranged: true }, DT);
+    expect(p.shotX).toBeCloseTo(1);
+    expect(p.shotY).toBeCloseTo(0);
+  });
+
+  it('ROGUEDESCENT-T65 a bolt with an aim stays where the player aims', () => {
+    const s = arena();
+    const p = s.player;
+    stepRight(s);
+    spawnEnemy(s.enemies, p.x + 3.5, p.y + 1.4);
+    const enemy = s.enemies.find((e) => e.active)!;
+    const hp = enemy.health;
+
+    update(s, { ...createIntent(), ranged: true, aimX: 1, aimY: 1 }, DT);
+    const shot = s.projectiles.find((projectile) => projectile.active)!;
+    expect(shot.vx).toBeCloseTo(RANGED.speed);
+    expect(shot.vy).toBeCloseTo(0);
+    const idle = createIntent();
+    for (let i = 0; i < Math.ceil(RANGED.lifetime / DT) && shot.active; i++) update(s, idle, DT);
+    expect(enemy.health).toBe(hp);
   });
 });
 

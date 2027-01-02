@@ -8,7 +8,7 @@
  * import cycle with Enemy/Projectile/GameState (which import it).
  */
 
-import { BOSS, BURN_LEVELS, CHAIN_LEVELS, CRIT, CRIT_LEVELS, DASH_STRIKE, DEFENSE, ENEMY_COMMON, ENEMY_DEATH_TINT, ENEMY_TYPES, FREEZE_LEVELS, KNOCKBACK_LEVELS, LIFESTEAL_LEVELS, MELEE, MELEE_LEVELS, PARTICLE, PLAYER_COMBAT, RIPOSTE, ROOM, SHAKE, TUNING } from '../utils/constants';
+import { AIM, BOSS, BURN_LEVELS, CHAIN_LEVELS, CRIT, CRIT_LEVELS, DASH_STRIKE, DEFENSE, ENEMY_COMMON, ENEMY_DEATH_TINT, ENEMY_TYPES, FREEZE_LEVELS, KNOCKBACK_LEVELS, LIFESTEAL_LEVELS, MELEE, MELEE_LEVELS, PARTICLE, PLAYER_COMBAT, RANGED, RIPOSTE, ROOM, SHAKE, TUNING } from '../utils/constants';
 import { spawnParticles } from './Particle';
 import { spawnChainArc } from './ChainArc';
 import { isoRotate, type InputIntent } from './Input';
@@ -40,7 +40,7 @@ const _chainSet = new Set<Enemy>();
  * Resolve aim into a WORLD unit vector, written into `out`
  * (no allocation). Uses the intent's aim (screen axes → world via the same iso
  * rotation as movement) when present; otherwise falls back to the player's
- * last move direction. Sword swings can refine that fallback in swingDirection.
+ * last move direction. swingDirection and shotDirection can refine that fallback.
  */
 export function aimDirection(player: PlayerState, intent: InputIntent, out: Vec2): Vec2 {
   const aLen = Math.hypot(intent.aimX, intent.aimY);
@@ -53,6 +53,39 @@ export function aimDirection(player: PlayerState, intent: InputIntent, out: Vec2
     out.x = player.facingX;
     out.y = player.facingY;
   }
+  return out;
+}
+
+/** Turn an unaimed bolt toward the reachable enemy closest to the last step's direction. */
+export function shotDirection(state: GameState, intent: InputIntent, out: Vec2): Vec2 {
+  const { player, enemies } = state;
+  aimDirection(player, intent, out);
+  if (intent.aimX !== 0 || intent.aimY !== 0) return out;
+
+  const reach = RANGED.speed * RANGED.lifetime;
+  let bestAngle = Infinity;
+  let nearest = Infinity;
+  let shotX = out.x;
+  let shotY = out.y;
+  for (const enemy of enemies) {
+    if (!enemy.active) continue;
+    const dx = enemy.x - player.x;
+    const dy = enemy.y - player.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance === 0 || distance > reach + ENEMY_TYPES[enemy.type].radius) continue;
+
+    const angle = Math.atan2(Math.abs(out.x * dy - out.y * dx), out.x * dx + out.y * dy);
+    if (angle > AIM.boltTurn) continue;
+    const sameAngle = Math.abs(angle - bestAngle) <= Number.EPSILON;
+    if (sameAngle ? distance >= nearest : angle > bestAngle) continue;
+
+    bestAngle = angle;
+    nearest = distance;
+    shotX = dx / distance;
+    shotY = dy / distance;
+  }
+  out.x = shotX;
+  out.y = shotY;
   return out;
 }
 

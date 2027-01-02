@@ -9,12 +9,19 @@ import type { InputIntent } from '../game/Input';
 import type { PlayerState } from '../game/Player';
 import { lerp, type Vec2 } from '../utils/math';
 
-/** Keep the figure turned along the resolved swing through its recovery. */
+/** Keep the figure turned along the resolved attack through its recovery when aim is idle. */
 export function heroFacing(player: PlayerState, intent: InputIntent, out: Vec2): Vec2 {
-  if (intent.aimX === 0 && intent.aimY === 0 && player.meleeCdTimer > 0) {
-    out.x = player.swingX;
-    out.y = player.swingY;
-    return out;
+  if (intent.aimX === 0 && intent.aimY === 0) {
+    if (player.meleeCdTimer > 0) {
+      out.x = player.swingX;
+      out.y = player.swingY;
+      return out;
+    }
+    if (player.rangedCdTimer > 0) {
+      out.x = player.shotX;
+      out.y = player.shotY;
+      return out;
+    }
   }
   return aimDirection(player, intent, out);
 }
