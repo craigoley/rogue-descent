@@ -1,0 +1,84 @@
+- id: ROGUEDESCENT-T70
+  title: "A beaten boss leaves a choice of two powers"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/GameState.ts
+    - src/game/Chest.ts
+    - src/rendering/EntityRenderer.ts
+    - src/game/__tests__/descent.test.ts
+  design: |
+    A fallen champion leaves two powers to choose from. Let the boss of a floor do the same, before the way down.
+    1. In update() in src/game/GameState.ts, in the loop over the deaths of this step: when the dead enemy is the boss and the floor is not the last one (run.depth < HEAT.unlockDepth), call
+       popChampionLoot(state, e). Call it after the usual drop roll, which stays. Its two powers, the gold line, the words CHOOSE ONE, the cards and the sounds are all there already. The
+       pair gets its own number from the room, and the boss room has no champion and no chest. Say in the comment in src/game/Chest.ts that the boss uses it too.
+    2. The stairs open in the same step, in the middle of the room, where the hero may be standing. Nobody may lose the choice by standing still. Stairs gets `armed: boolean`, as the altar has.
+       It is true in createGameState() and loadFloor(), and the step that leaves the boss's choice sets it to false. In descendIfReady():
+         the hero is out of reach of the stairs: held is 0, as now, and armed becomes true
+         the hero is in reach, armed is false, and a choice still lies in the room of the stairs: held stays 0
+         the hero is in reach, and the choice is gone: armed becomes true, and the wait runs as now
+       So a hero who stands there when the boss falls goes down only after taking a power or after stepping off once. A hero who wants neither power can always step off and on.
+    3. The word DESCEND stands over the middle of the room and would lie across CHOOSE ONE. In syncStairs() in src/rendering/EntityRenderer.ts show it only while
+       `openChoice(state.pickups, s.roomIndex)` (src/rendering/PickupInfo.ts) is null. The violet ring and its disc stay, so the way down can be seen all the time.
+    Tests go in descent.test.ts, with a real boss and update(), as the tests of ROGUEDESCENT-T38 there. Two of those change, because their hero stands on the stairs when the boss falls: in 'the hero can
+    walk away after the boss falls' held is 0 and not one step, and in 'a drop on the stairs is not lost' too; there the hero also has to step off and on once before going down.
+    Play it in a browser once, by mouse and at 390 by 844: ?scene=boss starts beside the boss of floor 1. Look at the pictures of `npm run play` too. Its player goes to the powers first.
+    INVARIANT last-floor-kept: the last boss leaves no choice, and its stairs win the run.
+    INVARIANT wait-kept: a hero who comes to the stairs goes down after the same 0.6 seconds.
+    INVARIANT rolls-kept: the usual drops of a seed fall as before.
+    INVARIANT gate-kept: the stairs stay shut while the boss lives.
+  acceptance:
+    - claim: "On every floor but the last, the boss leaves two different powers in its room when it falls."
+      proof: "unit test: ROGUEDESCENT-T70 a beaten boss leaves a choice of two"
+    - claim: "The hero takes one of the two, the other is gone, and the power goes along to the next floor."
+      proof: "unit test: ROGUEDESCENT-T70 the power of a boss goes along"
+    - claim: "A hero who stands on the stairs when the boss falls is not taken down while the choice lies there."
+      proof: "unit test: ROGUEDESCENT-T70 standing still does not lose the choice"
+    - claim: "A hero who wants neither power steps off the stairs and on again, and goes down."
+      proof: "unit test: ROGUEDESCENT-T70 the choice can be left behind"
+    - claim: "The word DESCEND waits until the choice is made, so that it does not lie over CHOOSE ONE."
+      proof: "grep: openChoice(state.pickups, s.roomIndex) in src/rendering/EntityRenderer.ts"
+    - claim: "invariant:last-floor-kept the Last King leaves no choice, and the last stairs win the run."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T70 the Last King leaves no choice"
+    - claim: "invariant:wait-kept a hero who walks up to the open stairs goes down after the same wait."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T38 standing on the stairs takes the hero down"
+    - claim: "invariant:rolls-kept the drop rolls give the same as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T64 every other roll drops the same as before"
+    - claim: "invariant:gate-kept the stairs stay shut while the boss lives."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T38 the stairs stay shut while the boss lives"
+  rationale: |
+    Roadmap goal 4 (decided): every run takes another shape. It also serves goal 6, it feels good to hit and to dodge, and the line "a more enjoyable run is reason enough for a task".
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: the boss falls, two powers lie where it stood, and they take one down with them. So the hardest fight of a floor pays, and it shapes the rest of the run.
+    Today the boss drops like any ghoul: in 3 of 10 fights it leaves something, and 85 of 100 of those are health (DROP in src/utils/constants.ts). So about 95 of 100 bosses leave no power.
+    A champion on floor 4 has about 560 health and always leaves a choice. The boss of that floor has 462 and leaves nothing but the stairs.
+    Found by reading the code, not by playing.
+    Settled by lookup: does it break "never makes the player stronger"? -> no; that line is about progress between runs. This power is gone when the run ends, like every other.
+    Settled by lookup: does the run stay hard? -> a floor leaves two or three choices today, from one champion and one or two chests, and most of them lie in rooms that one can skip. This adds
+    one on each of seven floors. Enemies gain 18% of health and 12% of damage a floor as before. It can only make a run easier to win, so it stays winnable. If it turns out too easy, the numbers
+    in DIFFICULTY are the place to tune, as CLAUDE.md says for every change of feel.
+    Settled by lookup: why not on the last floor? -> there is nothing left to use it on; its stairs end the run.
+    Settled by lookup: can the choice lock the hero in? -> no. With every power full it offers health twice, which a hero at full health cannot take (ROGUEDESCENT-T53). Stepping off the stairs once is
+    always possible, so nothing depends on taking it.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ gives the boss a reward. ROGUEDESCENT-T38 made the stairs wait, so that what the boss drops is not lost.
+    Settled by lookup: do the two powers lie clear of the stairs? -> they lie 1.2 tiles to both sides of the boss, and the stairs reach 0.9 from the middle, where the boss mostly stays. If it fell
+    elsewhere, a power can lie on the stairs; taking it there starts the usual wait.
+    Settled by lookup: does a seed stay the same? -> yes; the two powers come from the seeded chest stream. A chest opened after the boss can hold something else than before, the same each time.
+    Settled by lookup: which existing tests change? -> the two named in the design. Tests that switch the boss off between two steps see no death, so no choice; the others kill it from off the stairs or look
+    only at the end of the fight. The test of ROGUEDESCENT-T44 counts powers taken, not powers left.
+    Settled by lookup: do the stored pictures change? -> no; they show the opening screen and the settings.
+    Settled by lookup: do earlier goals have work left? -> ROGUEDESCENT-T69 for goal 3, filed with this one.
+    Settled by lookup: does other open work touch these files? -> no pull request is open on 2027-01-02, and ROGUEDESCENT-T69 shares no file with this task, so both can be built at once.
+    Why it is one task (Rule 19): the choice, the stairs that wait for it and the word that makes room for it are one moment; without the other two the choice gets lost or covered. The risk is high for this
+    span only.
