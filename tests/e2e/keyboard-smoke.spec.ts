@@ -145,6 +145,77 @@ test('ROGUEDESCENT-T17 the choice before a run works from the keyboard', async (
   await page.keyboard.up('d');
 });
 
+test.describe('landscape HUD', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('ROGUEDESCENT-T61 nothing at the left edge lies under a notch', async ({ page }) => {
+    test.setTimeout(60_000); // Two frozen boots with software rendering.
+    const bars = page.locator('.hud-bars');
+    const hint = page.locator('.touch-hint');
+    const settings = page.locator('.hud-settings-panel');
+
+    for (const { width, height, inset } of [
+      { width: 844, height: 390, inset: 47 },
+      { width: 812, height: 375, inset: 50 },
+    ]) {
+      await test.step(`${width} × ${height}, ${inset}px insets`, async () => {
+        await page.setViewportSize({ width, height });
+        await page.goto('/?seed=12345&still=1');
+        await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15_000 });
+
+        await page.evaluate((inset) => {
+          const root = document.documentElement;
+          root.style.setProperty('--safe-left', `${inset}px`);
+          root.style.setProperty('--safe-right', `${inset}px`);
+          document.querySelector('.hud-powers')!.classList.add('is-tight');
+          document.querySelectorAll('.hud-chip').forEach((chip) => chip.classList.add('is-on'));
+          document.querySelector<HTMLElement>('.hud-boss')!.style.removeProperty('display');
+          document.querySelector('.hud-boss-label')!.textContent = 'THE HEADSMAN';
+          const tip = document.querySelector<HTMLElement>('.hud-boss-tip')!;
+          tip.style.removeProperty('display');
+          tip.textContent = 'Your sword can stop its long swing';
+        }, inset);
+
+        const layout = await page.evaluate((inset) => {
+          const boss = Array.from(document.querySelectorAll('.hud-boss-track, .hud-boss-tip'),
+            (part) => part.getBoundingClientRect());
+          const obscured: string[] = [];
+          const overlapping: string[] = [];
+          for (const part of document.querySelectorAll('.is-health, .is-dash, .hud-chip.is-on')) {
+            const { left, right, top, bottom, width, height } = part.getBoundingClientRect();
+            if (left < inset || width === 0 || height === 0) obscured.push(part.className);
+            if (boss.some((box) => left < box.right && right > box.left && top < box.bottom && bottom > box.top)) {
+              overlapping.push(part.className);
+            }
+          }
+          return { obscured, overlapping };
+        }, inset);
+        await expect(page.locator('.hud-boss-track')).toBeVisible();
+        await expect(page.locator('.hud-boss-tip')).toBeVisible();
+        expect(await page.locator('.hud-chip.is-on').count()).toBeGreaterThan(6);
+        expect((await bars.boundingBox())?.x).toBe(inset + 10);
+        expect(layout.obscured, 'bars or chips under the notch').toEqual([]);
+        expect(layout.overlapping, 'bars or chips touching the boss HUD').toEqual([]);
+
+        await expect(page.locator('.touch-hint.is-touch')).toBeVisible();
+        expect((await hint.boundingBox())?.x).toBe(inset + 12);
+
+        await page.keyboard.press('d');
+        await page.keyboard.press('Escape');
+        await expect(settings).toBeVisible();
+        await expect(page.locator('.touch-hint.is-held:not(.is-touch)')).toBeVisible();
+        expect((await hint.boundingBox())?.x).toBe(inset + 12);
+
+        await page.evaluate(() => {
+          document.documentElement.style.setProperty('--safe-left', '0px');
+          document.documentElement.style.setProperty('--safe-right', '0px');
+        });
+        expect((await bars.boundingBox())?.x).toBe(10);
+      });
+    }
+  });
+});
+
 test('ROGUEDESCENT-T39 an upright phone shows every power', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {

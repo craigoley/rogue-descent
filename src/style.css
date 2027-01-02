@@ -16,6 +16,8 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --hint-left: calc(var(--safe-left) + 12px);
   --edge-mark-inset: 19px;
   /* Top-band offset: the corner widgets (bars, minimap, gear) sit this far below
      --safe-top. The title/depth are a centre-screen arrival beat (not in the band),
@@ -48,7 +50,7 @@
 /* A phone on its side is short: use the gap between the bars and the minimap. */
 @media (max-width: 960px) and (max-height: 500px) {
   :root {
-    --hud-side-width: 250px;
+    --hud-side-width: calc(250px + var(--safe-left));
     --hud-wide-slot: 8px;
   }
 }
@@ -85,7 +87,7 @@ body {
   display: none;
   width: 24px;
   height: 24px;
-  left: clamp(calc(var(--edge-mark-inset) + env(safe-area-inset-left, 0px)), var(--x),
+  left: clamp(calc(var(--edge-mark-inset) + var(--safe-left)), var(--x),
     calc(100% - var(--edge-mark-inset) - var(--safe-right)));
   top: clamp(calc(var(--edge-mark-inset) + var(--safe-top)), var(--y),
     calc(100% - var(--edge-mark-inset) - var(--safe-bottom)));
@@ -231,7 +233,7 @@ body {
 .hud-bars {
   position: fixed;
   top: calc(var(--safe-top) + var(--hud-band-top));
-  left: 10px;
+  left: calc(var(--safe-left) + 10px);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -318,11 +320,11 @@ body {
    it can never bleed into the right-anchored minimap on a very narrow screen. */
 .hud-powers {
   flex-wrap: wrap;
-  /* Cap the row so the chips wrap within the left region and never underlap the
-     top-right minimap (the ≤768px overlap bug). The bars sit at left:10px, so the
-     reserve also accounts for that. On a wide screen they stay in the bars' column, so
-     the boss bar and the pickup cards have the middle of the top edge. */
-  max-width: min(250px, calc(100vw - var(--hud-minimap-reserve) - var(--safe-right)));
+  /* Keep chips in the left column, clear of the minimap and the centred HUD. */
+  max-width: min(
+    var(--hud-powers-cap, 250px),
+    calc(100vw - var(--hud-minimap-reserve) - var(--safe-left) - var(--safe-right))
+  );
 }
 
 /* CHIPS (HUD reduction) — DYNAMIC. The build readout RECEDES during play: unheld powers
@@ -716,10 +718,12 @@ body {
 /* On a touch screen the hint stands where the left thumb goes, beside the buttons:
    never over the hero in the middle, at any size. */
 .touch-hint.is-touch {
-  left: 12px;
+  left: var(--hint-left);
   bottom: calc(var(--safe-bottom) + var(--touch-btn-bottom) + var(--touch-btn-size) / 2);
   transform: translateY(50%);
-  max-width: calc(100vw - 2 * var(--touch-btn-size) - var(--touch-btn-edge) - var(--touch-btn-gap) - 24px);
+  max-width: calc(
+    100vw - var(--safe-left) - 2 * var(--touch-btn-size) - var(--touch-btn-edge) - var(--touch-btn-gap) - 24px
+  );
 }
 
 .touch-hint.is-hidden {
@@ -733,10 +737,12 @@ body {
 @media (max-width: 960px) and (max-height: 500px) {
   /* Use the touch hint's slot so the keyboard hint clears the dodge lesson and settings. */
   .touch-hint.is-held:not(.is-touch) {
-    left: 12px;
+    left: var(--hint-left);
     bottom: calc(var(--safe-bottom) + var(--touch-btn-bottom) + var(--touch-btn-size) / 2);
     transform: translateY(50%);
-    max-width: calc(100vw - 2 * var(--touch-btn-size) - var(--touch-btn-edge) - var(--touch-btn-gap) - 24px);
+    max-width: calc(
+      100vw - var(--safe-left) - 2 * var(--touch-btn-size) - var(--touch-btn-edge) - var(--touch-btn-gap) - 24px
+    );
   }
 }
 
@@ -1583,6 +1589,12 @@ body {
 
 /* A phone on its side: smaller arrival words, pickup cards one above the other. */
 @media (max-width: 960px) and (max-height: 500px) {
+  .hud-powers {
+    --hud-powers-cap: 230px;
+  }
+  .hud-boss-tip {
+    font-size: 11px;
+  }
   .run-summary {
     gap: 8px;
     padding: 12px 24px;
