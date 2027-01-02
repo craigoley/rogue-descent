@@ -6,10 +6,10 @@
  * (companion to the pooled Enemy, indexed by its pool slot), keeping bloat OUT of
  * the uniform Enemy struct.
  *
- * STATE MACHINE: an OUTER phase (1 vs 2, HP-gated at 50%) + a data-driven
- * per-phase ATTACK TABLE feeding the EXISTING telegraph -> strike -> recover
- * cycle (on the pooled Enemy's phase/timer/struck). Phase 2 amplifies attacks
- * with faster telegraphs and bigger reach.
+ * STATE MACHINE: an OUTER phase (1 vs 2, escalates between blows at <= 50% HP)
+ * and a per-phase ATTACK TABLE feeding the telegraph -> strike -> recover cycle
+ * (on the pooled Enemy's phase/timer/struck). Phase 2 has faster telegraphs and
+ * bigger reach.
  *
  * GIMMICK #1 (positioning/shield): a rotating VULNERABLE arc — damage only counts
  * from the weak side (see `bossVulnerable`, used by Combat.damageEnemy). This arc
@@ -60,7 +60,7 @@ export interface BossState {
   slot: number;
   /** A hit landed on the hero during this encounter. */
   hurtPlayer: boolean;
-  /** Current outer phase: 2 once a two-phase boss drops to <= 50% HP. */
+  /** Current outer phase: a two-phase boss enters phase 2 between blows at <= 50% HP. */
   outerPhase: 1 | 2;
   /** Max phases for this depth (1 = never escalates; see bossPhasesForDepth). */
   phases: 1 | 2;
@@ -282,8 +282,9 @@ export function updateBoss(
   const interrupted = boss.interruptHit;
   boss.interruptHit = false;
 
-  // Phase escalation: a two-phase boss flips to phase 2 at <= 50% HP (one-way).
-  if (boss.phases === 2 && boss.outerPhase === 1 && e.health <= boss.maxHealth * 0.5) {
+  // Keep the attack and its marked reach through the wind-up and strike.
+  if (boss.phases === 2 && boss.outerPhase === 1 && e.health <= boss.maxHealth * 0.5 &&
+      (e.phase === 'chase' || e.phase === 'recover')) {
     boss.outerPhase = 2;
   }
   const phase2 = boss.outerPhase === 2;
