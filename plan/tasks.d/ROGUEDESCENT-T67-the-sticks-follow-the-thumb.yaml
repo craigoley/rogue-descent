@@ -1,0 +1,84 @@
+- id: ROGUEDESCENT-T67
+  title: "The sticks on a phone follow the thumb and ignore its trembling"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Input.ts
+    - src/input/Controls.ts
+    - src/utils/constants.ts
+    - src/game/__tests__/input.test.ts
+    - src/input/__tests__/controls-hint.test.ts
+  design: |
+    Both sticks start where the thumb lands and stay there. A thumb that slides farther than 60 px then bends the direction and has a long way back, and a thumb that
+    trembles by one pixel already counts as a full push. Mend both in one place for the two sticks.
+    1. In src/utils/constants.ts add `deadZone: 8` to TOUCH, in px, with a comment: a thumb closer than this to the middle of its stick is at rest. The number is a first guess.
+    2. In src/game/Input.ts dragAxes() returns 0 and 0 when the length of the drag is below TOUCH.deadZone. Everything else in it stays: a push beyond it is a full push, as now,
+       because updatePlayer() walks at one speed.
+    3. In the same file export a pure function `trailOrigin(ox, oy, x, y, range)` that gives the new middle of a stick. While the thumb is at most `range` away, the middle
+       stays. Farther out it is the point on the line between the two that is `range` away from the thumb.
+    4. In onTouchMove() in src/input/Controls.ts, for the move stick and for the aim stick: first work out the middle with trailOrigin(), store it in moveOX and moveOY or aimOX and
+       aimOY, draw the base there, and then call dragAxes() from there. The part of a drag that dragAxes() cuts off is then always 0, so the direction stays true.
+       The thumb is drawn as now, from the middle and the axes.
+    The rule that only a push changes the aim stays (`if (a.moveX !== 0 || a.moveY !== 0)`). So a thumb that goes back to the middle of AIM keeps the last aim, and a thumb that
+    only rests there gives none, and ROGUEDESCENT-T65 turns the bolt to the enemy in front.
+    Keyboard and mouse are not touched. Tests for dragAxes() and trailOrigin() go in input.test.ts. Those that go through Controls go in controls-hint.test.ts, which has the
+    stand-ins for a phone. No test that is there changes.
+    Try it in touch emulation at 390 by 844 and at 844 by 390: run to the right with a long drag and turn round, and aim with a long flat drag. Say in the pull request
+    that it was not tried on a real phone.
+    INVARIANT rest-fires-kept: a thumb that rests on AIM fires, and lifting it fires on for a moment.
+    INVARIANT walk-kept: a thumb that is pushed walks, and letting go stops the hero.
+    INVARIANT two-thumbs-kept: each thumb has its own stick, also when the page loses the focus.
+    INVARIANT home-kept: the AIM ring returns to its place when the thumb lifts.
+  acceptance:
+    - claim: "However far a thumb slides, the hero walks and aims in the direction of the slide."
+      proof: "unit test: ROGUEDESCENT-T67 a long drag keeps its direction"
+    - claim: "After a long drag the hero turns round as soon as the thumb has come back a little more than the radius of the stick."
+      proof: "unit test: ROGUEDESCENT-T67 the way back is short after a long drag"
+    - claim: "A thumb that trembles by a few pixels neither walks nor aims."
+      proof: "unit test: ROGUEDESCENT-T67 a thumb at rest neither walks nor aims"
+    - claim: "The hero stops when a pushed thumb comes back to the middle of its stick."
+      proof: "unit test: ROGUEDESCENT-T67 the hero stops when the thumb comes back to the middle"
+    - claim: "The ring on the screen moves along with a thumb that slides beyond it."
+      proof: "unit test: ROGUEDESCENT-T67 the ring comes along with the thumb"
+    - claim: "invariant:rest-fires-kept a thumb on AIM fires, and the fire goes on for a moment after it lifts."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T6 a thumb on the right half of the scene still fires"
+    - claim: "invariant:walk-kept a pushed thumb walks, and letting go stops the hero."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T6 a thumb dragged on the left half of the scene still walks"
+    - claim: "invariant:two-thumbs-kept both sticks work at once and survive a loss of focus."
+      kind: guard
+      proof: "unit test: keeps active touch sticks and pending actions on blur"
+    - claim: "invariant:home-kept the AIM ring returns to its place when the thumb lifts."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T19 the ring returns below the hero when the thumb lifts"
+  rationale: |
+    Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys. Every control works by touch, and nothing keeps moving after the player lets go.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on a phone they slide the thumb far to the right and pull it back, and the hero turns after a short way, always the same. They aim a little below a cultist, and the bolts go a little
+    below it and not far off. A thumb that lies still on the left stands the hero still.
+    The numbers: dragAxes() in src/game/Input.ts cuts the two parts of a drag off at 60 px (TOUCH.range), each for itself. A thumb 120 px to the right and 40 px down points 18 degrees
+    down, and the game aims 34. At 180 and 60 px it aims 45. A cultist 6 tiles away is 10 degrees wide for a bolt (ROGUEDESCENT-T65), so such a shot misses it by far.
+    The middle of the stick never moves, so a thumb that slid 150 px to the right has to come back 150 px before the hero turns. And updatePlayer() walks at full speed for any push,
+    so 1 px is the same as 60.
+    Found by reading the code, not by playing. The play script always pushes exactly 60 px, so no picture of it can show this.
+    Settled by lookup: does anything give a stick a dead zone or move its middle today? -> no; onTouchStart() in src/input/Controls.ts sets the middle once, and the only dead zone in
+    the game is that of the camera (TUNING.deadZone).
+    Settled by lookup: is this already filed or decided? -> no. ROGUEDESCENT-T15 and T19 settled when the aim stick takes over and where it rests. ROGUEDESCENT-T65 speaks of "a thumb
+    that rests on AIM without a drag" and counts on no aim from it. With one pixel of trembling there is an aim today, and the turn of T65 is lost.
+    Settled by lookup: should a small push walk slowly? -> no; keys and sticks give the same walk, which input.test.ts checks, and no goal asks for two speeds.
+    Settled by lookup: which existing tests change? -> none. Every drag in input.test.ts, controls-hint.test.ts, controls-menu-touch.test.ts and controls-release.test.ts is exactly TOUCH.range
+    long on one axis, or goes through dragAxes() alone, where the cut stays. input.test.ts and controls-hint.test.ts only gain tests.
+    Settled by lookup: does the play script still play? -> yes; e2e/play/rogue-descent.play.ts pushes from the place where the thumb landed by TOUCH.range, so the middle stays within a pixel.
+    Settled by lookup: does it change a fight, the seed or a run that can be won? -> no; only the way from the thumb to the direction changes, and the keys and the mouse stay.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts shows the first frame without a touch.
+    Settled by lookup: does goal 1 have work left? -> none found; ROGUEDESCENT-T1, T10 and T24 built it.
+    Settled by lookup: does other open work touch these files? -> no; pull request 337 (ROGUEDESCENT-T66) changes Enemy.ts and its test, and ROGUEDESCENT-T68 shares no file with this task.
+    Why it is one task (Rule 19): the number, the two pure rules and the two sticks that use them are one change to how a thumb is read. The risk is high for this span only.
