@@ -159,6 +159,10 @@ describe('Burn — the tick-kill path (first non-direct kill source)', () => {
     const ey = (r.y + r.h / 2) * ts;
     s.rooms[ri].phase = 'active';
     s.activeRoom = ri;
+    // Keep the hero inside the encounter: this test isolates burn-tick kill handling,
+    // not the room-given-up path.
+    s.player.x = ex + ts;
+    s.player.y = ey;
     spawnEnemy(s.enemies, ex, ey, 1, 'chaser', ri);
     const e = s.enemies.find((en) => en.active && en.roomIndex === ri)!;
     e.health = 3; // dies within a few burn ticks
