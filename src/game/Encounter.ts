@@ -367,8 +367,9 @@ function spawnInRoom(state: GameState, s: Spawn, idx: number): Enemy | null {
 }
 
 /** An enemy that has just appeared near the hero stands still for a moment (it can be
- *  hurt in that time), so nobody is hit from nowhere. */
-function standStill(e: Enemy): void {
+ *  hurt in that time), so nobody is hit from nowhere. The skulls a boss calls use it
+ *  too, see consumeBossSummon in GameState. */
+export function standStill(e: Enemy): void {
   e.phase = 'recover';
   e.timer = ROOM_KINDS.waveArrive;
 }

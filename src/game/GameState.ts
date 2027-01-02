@@ -10,7 +10,9 @@
  *   enemies -> particles -> shake decay -> death trigger.
  */
 
-import { BOSS, BOSS_DEATH, DESCENT, DUNGEON, EARLY_PRESS, ENEMY_DEATH_TINT, FIRE_RATE_LEVELS, HEAT, MELEE, PALETTE, PARTICLE, PLAYER_COMBAT, RANGED, SHAKE } from '../utils/constants';
+import { BOSS, BOSS_DEATH, DESCENT, DUNGEON, EARLY_PRESS, ENEMY_DEATH_TINT, ENEMY_TYPES, FIRE_RATE_LEVELS, HEAT, MELEE, PALETTE, PARTICLE, PLAYER_COMBAT, RANGED, ROOM_KINDS, SHAKE } from '../utils/constants';
+import { clamp } from '../utils/math';
+import { corners } from './RoomKinds';
 import { createPlayer, dashMaxCharges, updatePlayer, type PlayerState } from './Player';
 import type { RoomState } from './Room';
 import { generateDungeon } from './Dungeon';
@@ -45,6 +47,7 @@ import { createPickupPool, updatePickups, type Pickup } from './Pickup';
 import {
   buildEncounters,
   rollAndSpawnDrop,
+  standStill,
   updateEncounterEntry,
   updateEncounterDoors,
   updateEncounterResolve,
@@ -455,25 +458,45 @@ export function startNewRun(state: GameState, seed: number, config?: RunConfig):
  * the recorded line (origin + axis * (lineOffset + k*lineSpacing)) — a pierce-
  * friendly column — tagged to the boss room (so despawn-on-death + roomEnemyCount
  * treat them as the boss's), then clears the request. No-op when none pending.
- * Exported so the consume step is unit-testable in isolation. Spawns respect a
- * full pool (spawnEnemy returns false silently). Called from `update` after
+ * Where the hero stands decides the start, as for the first enemies of a room (see
+ * updateEncounterEntry): a place is first brought inside the boss room, as the end of
+ * updateEnemies does. A skull whose place is within a ghoul's reach of the hero starts
+ * in a corner of the boss room (the farthest corner first), and one that then stands
+ * within waveClear of the hero stands still for a moment and can be hurt in it. Every
+ * other skull starts on its place and comes at once. Exported so the consume step is
+ * unit-testable in isolation. Spawns stop at a full pool. Called from `update` after
  * updateEnemies. Idempotent: clears pendingSummon so it can't re-spawn next frame.
  */
 export function consumeBossSummon(state: GameState): void {
   const summon = state.boss?.pendingSummon;
   if (!summon) return;
   const hm = heatStatMults(state.config.heat); // L3 Heat: summoned adds scale too
+  const { x: px, y: py } = state.player;
+  const rect = state.rooms[state.bossRoom]?.rect;
+  const ts = state.room.tileSize;
+  const radius = ENEMY_TYPES.bossadd.radius;
+  const apart = rect
+    ? corners(rect).sort((a, b) => Math.hypot(b.x - px, b.y - py) - Math.hypot(a.x - px, a.y - py))
+    : [];
+  let moved = 0;
   for (let k = 0; k < summon.count; k++) {
+    const slot = state.enemies.findIndex((en) => !en.active);
+    if (slot < 0) break;
     const dist = BOSS.summon.lineOffset + k * BOSS.summon.lineSpacing;
-    spawnEnemy(
-      state.enemies,
-      summon.originX + summon.axisX * dist,
-      summon.originY + summon.axisY * dist,
-      state.run.depth,
-      'bossadd',
-      state.bossRoom,
-      hm,
-    );
+    let x = summon.originX + summon.axisX * dist;
+    let y = summon.originY + summon.axisY * dist;
+    if (rect && state.activeRoom >= 0) {
+      x = clamp(x, rect.x * ts + radius, (rect.x + rect.w) * ts - radius);
+      y = clamp(y, rect.y * ts + radius, (rect.y + rect.h) * ts - radius);
+    }
+    if (rect && Math.hypot(x - px, y - py) < ENEMY_TYPES.chaser.attackRange) {
+      const c = apart[moved++ % apart.length];
+      x = c.x;
+      y = c.y;
+    }
+    if (!spawnEnemy(state.enemies, x, y, state.run.depth, 'bossadd', state.bossRoom, hm)) break;
+    const e = state.enemies[slot]; // spawnEnemy takes the first free slot
+    if (Math.hypot(e.x - px, e.y - py) < ROOM_KINDS.waveClear) standStill(e);
   }
   state.boss!.pendingSummon = null;
 }

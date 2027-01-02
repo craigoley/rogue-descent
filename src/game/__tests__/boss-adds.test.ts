@@ -11,13 +11,14 @@
  *   - Pool capacity: boss + wave <= POOL.enemies; summon respects a full pool.
  */
 import { describe, expect, it } from 'vitest';
-import { createGameState, update, consumeBossSummon, type GameState } from '../GameState';
+import { createGameState, startNewRun, update, consumeBossSummon, type GameState } from '../GameState';
 import { createIntent } from '../Input';
 import { spawnEnemy, roomEnemyCount, activeEnemyCount } from '../Enemy';
 import { createBossState, updateBoss } from '../Boss';
 import { damageEnemy } from '../Combat';
 import { bossGimmickForDepth, bossPhasesForDepth } from '../Difficulty';
-import { BOSS, DESCENT, POOL, SIM_DT } from '../../utils/constants';
+import { BOSS, DESCENT, ENEMY_TYPES, POOL, ROOM_KINDS, SIM_DT } from '../../utils/constants';
+import { placeInRoom as enterRoom } from './l1-harness';
 
 const DT = SIM_DT;
 const idle = createIntent;
@@ -271,3 +272,87 @@ describe('KEY GATING — boss death clears the room even with adds alive', () =>
 });
 
 const activePickups = (s: GameState): number => s.pickups.filter((p) => p.active).length;
+
+/** The boss room of a seed, entered for real, so the boss stands in its middle. */
+function bossFight(seed: number): { s: GameState; e: GameState['enemies'][number] } {
+  const s = createGameState();
+  startNewRun(s, seed);
+  enterRoom(s, s.bossRoom);
+  update(s, idle(), DT);
+  return { s, e: s.enemies[s.boss!.slot] };
+}
+
+/** Let the boss call: record the request from where the boss and the hero stand, then step. */
+function callFrom(s: GameState, e: GameState['enemies'][number], px: number, py: number): void {
+  for (const a of addsOf(s)) a.active = false;
+  s.player.x = px;
+  s.player.y = py;
+  s.player.health = 1e6;
+  const d = Math.hypot(px - e.x, py - e.y);
+  const [ux, uy] = d > 0 ? [(px - e.x) / d, (py - e.y) / d] : [1, 0];
+  s.boss!.pendingSummon = { count: BOSS.summon.count, originX: e.x, originY: e.y, axisX: ux, axisY: uy };
+  update(s, idle(), DT);
+}
+
+describe('ROGUEDESCENT-T71 the skulls a boss calls', () => {
+  it('ROGUEDESCENT-T71 no skull appears beside the hero', () => {
+    const reach = ENEMY_TYPES.chaser.attackRange;
+    for (const seed of [1, 2, 3]) {
+      for (const nearWall of [false, true]) {
+        const { s, e } = bossFight(seed);
+        const r = s.rooms[s.bossRoom].rect;
+        const ts = s.room.tileSize;
+        if (nearWall) {
+          e.x = r.x * ts + 1;
+          e.y = r.y * ts + 1;
+        }
+        let called = 0;
+        for (let ty = r.y; ty < r.y + r.h; ty++) {
+          for (let tx = r.x; tx < r.x + r.w; tx++) {
+            const px = (tx + 0.5) * ts;
+            const py = (ty + 0.5) * ts;
+            callFrom(s, e, px, py);
+            for (let step = 0; step < 2; step++) {
+              const adds = addsOf(s);
+              if (step === 0 && adds.length > 0) called++;
+              for (const a of adds) expect(Math.hypot(a.x - s.player.x, a.y - s.player.y)).toBeGreaterThanOrEqual(reach);
+              update(s, idle(), DT);
+            }
+          }
+        }
+        expect(called).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('ROGUEDESCENT-T71 a skull near the hero waits a moment', () => {
+    const { s, e } = withBoss(4);
+    fireSummon(s, e); // hero 5 tiles away: the skulls stand 3.2, 2.3 and 1.4 tiles from the hero
+    const adds = addsOf(s).sort((a, b) => a.x - b.x);
+    expect(adds).toHaveLength(BOSS.summon.count);
+    const [far, mid, close] = adds;
+    expect(far.phase).not.toBe('recover');
+    for (const a of [mid, close]) {
+      expect(a.phase).toBe('recover');
+      expect(a.timer).toBe(ROOM_KINDS.waveArrive);
+      const before = a.health;
+      damageEnemy(a, 1, -1, 0, 0, s);
+      expect(a.health).toBeLessThan(before);
+    }
+  });
+
+  it('ROGUEDESCENT-T71 skulls called from afar come in a line', () => {
+    const { s, e } = withBoss(4, 20, 20);
+    s.player.x = e.x + 9;
+    s.player.y = e.y;
+    s.boss!.pendingSummon = { count: BOSS.summon.count, originX: e.x, originY: e.y, axisX: 1, axisY: 0 };
+    consumeBossSummon(s);
+    const adds = addsOf(s).sort((a, b) => a.x - b.x);
+    expect(adds).toHaveLength(BOSS.summon.count);
+    adds.forEach((a, k) => {
+      expect(a.x).toBeCloseTo(20 + BOSS.summon.lineOffset + k * BOSS.summon.lineSpacing, 9);
+      expect(a.y).toBeCloseTo(20, 9);
+      expect(a.phase).not.toBe('recover');
+    });
+  });
+});
