@@ -41,6 +41,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameState } from '../game/GameState';
+import { roomGivenUp } from '../game/Encounter';
 import type { BossGimmick } from '../game/Boss';
 import { guards, type Enemy } from '../game/Enemy';
 import { altarDeal, type AltarDeal } from '../game/Altar';
@@ -596,6 +597,9 @@ export class EntityRenderer {
    *  dead figure scale-overshoots-then-vanishes before it's hidden. Render-only. */
   private readonly enemyPrevActive: boolean[] = [];
   private readonly enemyDyingTimer: number[] = [];
+  /** The room that was active at the end of the last syncEnemies() (-1 = none), so the
+   *  next frame can tell a fight given up from a fight won (roomGivenUp). */
+  private lastActiveRoom = -1;
   /** Spawn SCALE-IN (juice, B): per enemy-slot, frame-diff active→true sets this to
    *  SPAWN.scaleInDuration; it counts down so the figure scales 0→full (ease-out).
    *  Multiplied on top of the slot's base render scale. Render-only; reduce-motion
@@ -1150,9 +1154,9 @@ export class EntityRenderer {
 
     this.syncTrail(p, px, py);
     const mimicWobbling = this.syncChests(state, now);
-    this.syncEnemies(state, alpha, px, py, now, frameDt, mimicWobbling);
+    const gaveUp = this.syncEnemies(state, alpha, px, py, now, frameDt, mimicWobbling);
     this.syncHeatSigns(state, alpha);
-    this.syncBoss(state, alpha, px, py, now, frameDt);
+    this.syncBoss(state, alpha, px, py, now, frameDt, gaveUp);
     this.dangerMarks.sync(state, alpha);
     this.syncProjectiles(state, alpha);
     this.syncEnemyProjectiles(state, alpha);
@@ -1451,7 +1455,7 @@ export class EntityRenderer {
     now: number,
     frameDt: number,
     mimicWobbling: boolean,
-  ): void {
+  ): boolean {
     const list = state.enemies;
     this.championRing.visible = false;
     this.mimicFig.group.visible = false;
@@ -1468,13 +1472,17 @@ export class EntityRenderer {
     // (the wildfire kill), used to place the one-shot label. -1 = none captured.
     let wfX = NaN;
     let wfY = NaN;
+    // Enemies of a room the hero just left were sent away, not slain: they vanish at once
+    // and do not fall over. After a restart an old room number meeting the rooms of the
+    // new floor gives the same answer, which is right too. Asked once, before the loop.
+    const gaveUp = roomGivenUp(this.lastActiveRoom, state);
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       // Death-POP trigger (frame-diff active→false). The boss is excluded (its
       // death is juiced separately); reduce-motion skips the pop (motion) — the
       // colored burst (information) still fires from the sim regardless.
       const justDied = this.enemyPrevActive[i] && !e.active;
-      if (justDied && e.type !== 'boss' && !this.reduceMotion) {
+      if (justDied && e.type !== 'boss' && !this.reduceMotion && !gaveUp) {
         this.enemyDyingTimer[i] = KILL.popDuration;
       }
       // WILDFIRE cue (A): a chain-SPREAD enemy (ignitedByChain) dying this frame IS the
@@ -1617,7 +1625,9 @@ export class EntityRenderer {
       this.wildfireCued = true;
     }
     this.prevWildfireKills = wk;
+    this.lastActiveRoom = state.activeRoom;
     this.syncWildfireLabel(frameDt);
+    return gaveUp;
   }
 
   /** Fire the one-shot WILDFIRE label at (x, y) — the world position of the wildfire
@@ -1651,16 +1661,15 @@ export class EntityRenderer {
    *  Shows the rotating weak-side ARC (gimmick #1 tell — the green floor wedge), the
    *  phase-2 escalation tint, the slam telegraph grow, the clean-hit flash, and the
    *  armored-side DEFLECT clink (off blockedFlash). */
-  private syncBoss(state: GameState, alpha: number, px: number, py: number, now: number, frameDt: number): void {
+  private syncBoss(state: GameState, alpha: number, px: number, py: number, now: number, frameDt: number, gaveUp: boolean): void {
     const boss = state.boss;
     const e = boss ? state.enemies[boss.slot] : null;
     if (!boss || !e || !e.active) {
       this.bossBlob.visible = false;
       this.bossWeakArc.visible = false; // no weak-side tell once the boss is dead/popping
-      // Boss death-POP (juice PR-5): the death frame nulls state.boss, so detect the
-      // transition via bossWasAlive and play a grand pop at the captured position.
+      // A kill and a retreat both clear state.boss. Only a kill starts the death pop.
       if (this.bossWasAlive) {
-        this.bossDyingTimer = BOSS_DEATH.popDuration;
+        this.bossDyingTimer = gaveUp ? 0 : BOSS_DEATH.popDuration;
         this.bossWasAlive = false;
       }
       if (this.bossDyingTimer > 0) {

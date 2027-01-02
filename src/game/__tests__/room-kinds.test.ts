@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ENEMY_TYPES, POOL, ROOM_KINDS, SIM_DT } from '../../utils/constants';
+import { ENEMY_TYPES, ISO_YAW, POOL, ROOM_KINDS, SIM_DT } from '../../utils/constants';
 import { damageEnemy } from '../Combat';
 import { generateDungeon } from '../Dungeon';
 import { buildEncounters } from '../Encounter';
 import { createGameState, regenerate, update, type GameState } from '../GameState';
 import { createIntent } from '../Input';
+import { activePickupCount } from '../Pickup';
 import type { RoomKind } from '../RoomKinds';
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => 101 + i * 37);
@@ -297,5 +298,94 @@ describe('room kinds — where the first enemies start', () => {
     expect(boss.type).toBe('boss');
     expect(dist(boss, mid)).toBeLessThanOrEqual(SLACK);
     expect(boss.phase).not.toBe('recover');
+  });
+});
+
+describe('room kinds — leaving a fight is no kill', () => {
+  function atDoor(kind: 'champion' | 'boss') {
+    const s = createGameState();
+    regenerate(s, 777);
+    const room = kind === 'boss' ? s.bossRoom : s.rooms.findIndex((r) => r.kind === kind);
+    const door = s.rooms[room].doorCells[0];
+    s.player.x = s.player.prevX = (door.tx + 0.5) * s.room.tileSize;
+    s.player.y = s.player.prevY = (door.ty + 0.5) * s.room.tileSize;
+
+    // On seed 777 these doors enter south into the champion room and east into the boss room.
+    const worldX = kind === 'boss' ? 1 : 0;
+    const worldY = kind === 'champion' ? 1 : 0;
+    function walkTo(target: number, direction: number): void {
+      const intent = createIntent();
+      intent.moveX = direction * (worldX * Math.cos(ISO_YAW) - worldY * Math.sin(ISO_YAW));
+      intent.moveY = direction * (worldX * Math.sin(ISO_YAW) + worldY * Math.cos(ISO_YAW));
+      for (let step = 0; step < 30 && s.activeRoom !== target; step++) update(s, intent, SIM_DT);
+      expect(s.activeRoom).toBe(target);
+    }
+    return { s, room, stepIn: () => walkTo(room, 1), stepOut: () => walkTo(-1, -1) };
+  }
+  const loot = (s: GameState) => ({
+    kills: s.run.kills,
+    pickups: activePickupCount(s.pickups),
+    drops: { ...s.dropCounts },
+  });
+
+  it('ROGUEDESCENT-T72 leaving a champion brings no power', () => {
+    const { s, room, stepIn, stepOut } = atDoor('champion');
+    const before = loot(s);
+    stepIn();
+    expect(live(s).some((e) => e.champion)).toBe(true);
+    stepOut();
+    expect(s.rooms[room].phase).toBe('idle');
+    expect(live(s).length).toBe(0);
+    expect(loot(s)).toEqual(before);
+    expect(s.rooms[room].spawns.some((q) => q.champion)).toBe(true);
+  });
+
+  it('ROGUEDESCENT-T72 leaving the boss brings no power', () => {
+    const { s, room, stepIn, stepOut } = atDoor('boss');
+    const before = loot(s);
+    stepIn();
+    expect(live(s).some((e) => e.type === 'boss')).toBe(true);
+    stepOut();
+    expect(s.rooms[room].phase).toBe('idle');
+    expect(live(s).length).toBe(0);
+    expect(loot(s)).toEqual(before);
+    expect(s.bossDefeated).toBe(false);
+    expect(s.stairs.active).toBe(false);
+  });
+
+  it('ROGUEDESCENT-T72 going in and out adds no kill and no drop', () => {
+    const { s, stepIn, stepOut } = atDoor('champion');
+    const before = loot(s);
+    for (let k = 0; k < 20; k++) {
+      stepIn();
+      stepOut();
+    }
+    expect(loot(s)).toEqual(before);
+  });
+
+  it('ROGUEDESCENT-T72 a slain champion still counts and pays', () => {
+    const { s, room } = enter('champion', 1);
+    const kills = s.run.kills;
+    const champs = live(s).filter((e) => e.champion);
+    Object.assign(champs[0], { health: 0.01, burnTimer: 1, burnDps: 100 });
+    update(s, createIntent(), SIM_DT);
+    expect(s.run.kills).toBe(kills + 1);
+    const picks = s.pickups.filter((p) => p.active && p.pairId >= 0);
+    expect(picks.length).toBe(2);
+    expect(picks.every((p) => p.room === room)).toBe(true);
+  });
+
+  it('ROGUEDESCENT-T72 a room that was left can be entered again', () => {
+    const { s, room, stepIn, stepOut } = atDoor('champion');
+    stepIn();
+    const before = live(s).length;
+    stepOut();
+    for (const door of s.rooms[room].doorCells) {
+      expect(s.room.solid[door.ty * s.room.tilesX + door.tx]).toBe(false);
+    }
+    stepIn();
+    expect(s.rooms[room].phase).toBe('active');
+    expect(live(s).length).toBe(before);
+    expect(live(s).some((e) => e.champion)).toBe(true);
   });
 });

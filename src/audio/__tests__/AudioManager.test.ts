@@ -521,3 +521,24 @@ describe('AudioManager — mute', () => {
     expect(sink.calls).toEqual(['hit']);
   });
 });
+
+describe('AudioManager — a fight given up', () => {
+  it('ROGUEDESCENT-T72 leaving a fight sounds like no death', () => {
+    // The room is active, then idle again with its enemy gone: sent away, not slain.
+    expect(heard({ room: 0, phase: 'active', enemyActive: true }, { phase: 'idle', enemyActive: false })).toEqual([]);
+    // The other sounds of that frame stay.
+    expect(
+      heard(
+        { room: 0, phase: 'active', enemyActive: true },
+        { phase: 'idle', enemyActive: false, player: { meleeAnimTimer: 1 } },
+      ),
+    ).toEqual(['swing']);
+  });
+
+  it('ROGUEDESCENT-T72 a slain enemy is still heard', () => {
+    // A fight that goes on: the enemy dies, the room stays active.
+    expect(heard({ room: 0, phase: 'active', enemyActive: true }, { room: 0, phase: 'active', enemyActive: false })).toEqual(['death']);
+    // The last enemy of a room: the room is cleared in the same frame.
+    expect(heard({ room: 0, phase: 'active', enemyActive: true }, { phase: 'cleared', enemyActive: false })).toEqual(['death', 'clear']);
+  });
+});

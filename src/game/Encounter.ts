@@ -249,15 +249,31 @@ function deactivateRoom(state: GameState, enc: RoomEncounter, idx: number): void
   enc.phase = 'idle'; // re-arm: re-entering AND staying re-activates + re-seals
   state.activeRoom = -1;
   const left: Spawn[] = [];
-  for (const e of state.enemies) {
+  for (let i = 0; i < state.enemies.length; i++) {
+    const e = state.enemies[i];
     if (!e.active || e.roomIndex !== idx) continue;
     left.push({ x: e.x, y: e.y, type: e.type, champion: e.champion });
     e.active = false; // despawn this room's fight
+    // Sent away is not slain: update() noted this enemy as alive before the step, and
+    // its loop over the deaths would count a kill and roll a drop or a power for it.
+    // One slain earlier in the step is inactive already, so it is skipped above and
+    // still counts.
+    state.prevEnemyActive[i] = false;
   }
   // The dead stay dead: only those still standing come back. Otherwise a player could
   // slip out through the door that is not shut yet and farm the same room for powers.
   if (idx !== state.bossRoom && left.length < fighters(enc)) enc.spawns = left;
   if (idx === state.bossRoom) state.boss = null; // a fled boss respawns on re-entry
+}
+
+/** True in the frame in which the hero has just given up a fight: a room was active
+ *  (prevRoom), none is now, and that room is idle again rather than cleared. The
+ *  enemies that vanish in such a frame were sent away, not slain. */
+export function roomGivenUp(
+  prevRoom: number,
+  game: { activeRoom: number; rooms: ReadonlyArray<{ phase: string }> },
+): boolean {
+  return prevRoom >= 0 && game.activeRoom < 0 && game.rooms[prevRoom]?.phase === 'idle';
 }
 
 /** How many enemies this room has sent into the fight so far. */
