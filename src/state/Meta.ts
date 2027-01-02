@@ -36,9 +36,7 @@ export interface MetaState {
     /** Most burn-tick kills on chain-ignited enemies in one run. An older save's
      *  cumulative total counts as its starting best. */
     wildfireKills: number;
-    /** META L3 — the HIGHEST Heat total at which the player has WON (reached the
-     *  win-depth W). The reward-stat Heat unlocks dispense against (a Heat win at N
-     *  records max(prev, N)); 0 = never won at any Heat. */
+    /** Highest Heat at which the player reached the final floor, for the Fire Rate reward. */
     highestHeatWin: number;
   };
   /** Layer 2 — chosen run-start LEAN direction (a powerup-kind id, or null). */
@@ -50,6 +48,8 @@ export interface MetaState {
    *  precise than `deepestDepth >= W` (which only means "reached the floor"); set only on
    *  a true victory. Drives the won-badge. Monotonic (once true, stays true). */
   hasWon: boolean;
+  /** Highest Heat of a recorded victory. Absent until a victory has been recorded. */
+  bestHeatWon?: number;
 }
 
 /** The milestone stat a given unlock tracks (a key of MetaState.stats). */
@@ -183,8 +183,6 @@ export function applyRunResult(
     bossKills: meta.stats.bossKills + (outcome.bossDefeated ? 1 : 0),
     cleanBossKills: meta.stats.cleanBossKills + (outcome.cleanBossKill ? 1 : 0),
     wildfireKills: Math.max(meta.stats.wildfireKills, outcome.wildfireKills),
-    // L3: a WIN (reached W) records the Heat it was won at; a non-win records nothing.
-    // Monotonic max → the highest Heat ever cleared, the reward stat.
     highestHeatWin: Math.max(meta.stats.highestHeatWin, outcome.reachedWinDepth ? outcome.heat : 0),
   };
   // MILESTONES — DERIVED from the catalog (the single source of truth): an unlock fires
@@ -193,6 +191,7 @@ export function applyRunResult(
   // catalog, so display + rule can't drift.
   const unlocked = new Set(meta.unlocked);
   for (const u of UNLOCKS) if (stats[u.statKey] >= u.target) unlocked.add(u.id);
+  const bestHeatWon = outcome.won ? Math.max(meta.bestHeatWon ?? 0, outcome.heat) : meta.bestHeatWon;
   return {
     version: VERSION,
     unlocked: [...unlocked].sort(), // sorted → stable/deterministic persisted order
@@ -200,6 +199,7 @@ export function applyRunResult(
     runStart: meta.runStart,
     heat: meta.heat,
     hasWon: meta.hasWon || (outcome.won ?? false), // monotonic — once won, stays won
+    ...(bestHeatWon === undefined ? {} : { bestHeatWon }),
   };
 }
 
@@ -263,6 +263,7 @@ export function loadMeta(): MetaState {
     const raw = unsaved ?? localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultMeta();
     const parsed = JSON.parse(raw) as Partial<MetaState>;
+    const { bestHeatWon } = parsed;
     const base = defaultMeta();
     return {
       version: VERSION,
@@ -280,6 +281,7 @@ export function loadMeta(): MetaState {
       // migration needed; an absent/invalid heat falls back to NO_HEAT.
       heat: normalizeHeat(parsed.heat as Partial<HeatConfig> | undefined),
       hasWon: typeof parsed.hasWon === 'boolean' ? parsed.hasWon : base.hasWon,
+      ...(typeof bestHeatWon === 'number' && Number.isInteger(bestHeatWon) && bestHeatWon >= 0 ? { bestHeatWon } : {}),
     };
   } catch {
     return defaultMeta();

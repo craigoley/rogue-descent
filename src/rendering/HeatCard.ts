@@ -14,6 +14,7 @@ import { HEAT_MODS, NO_HEAT, heatTotal, normalizeHeat, type HeatConfig } from '.
 
 export class HeatCard {
   private readonly root: HTMLDivElement;
+  private readonly subtitle: HTMLDivElement;
   private readonly list: HTMLDivElement;
   private readonly totalEl: HTMLSpanElement;
   /** The working config (a copy; steppers mutate it, CONFIRM resolves it). */
@@ -33,9 +34,8 @@ export class HeatCard {
     title.className = 'run-start-title';
     title.textContent = 'SET YOUR HEAT';
 
-    const sub = document.createElement('div');
-    sub.className = 'run-start-sub';
-    sub.textContent = `Make the enemies harder. You stay as strong as you are. Win at Heat ${HEAT.fireRateRewardHeat}+ to unlock Fire Rate.`;
+    this.subtitle = document.createElement('div');
+    this.subtitle.className = 'run-start-sub';
 
     this.list = document.createElement('div');
     this.list.className = 'run-start-list';
@@ -61,16 +61,20 @@ export class HeatCard {
     confirm.addEventListener('touchstart', fire, { passive: false });
     footer.append(total, confirm);
 
-    card.append(title, sub, this.list, footer);
+    card.append(title, this.subtitle, this.list, footer);
     this.root.appendChild(card);
     container.appendChild(this.root);
   }
 
   /** Show the card pre-loaded with `current` ranks. Resolves by invoking `onConfirm`
    *  with the chosen HeatConfig, then hides. */
-  offer(current: HeatConfig, onConfirm: (heat: HeatConfig) => void): void {
+  offer(current: HeatConfig, onConfirm: (heat: HeatConfig) => void, bestWon = 0): void {
     this.onConfirm = onConfirm;
     this.heat = normalizeHeat(current);
+    let subtitle = 'Make the enemies harder. You stay as strong as you are.';
+    if (bestWon < HEAT.fireRateRewardHeat) subtitle += ` Win at Heat ${HEAT.fireRateRewardHeat}+ to unlock Fire Rate.`;
+    if (bestWon > 0) subtitle += ` Your best win: Heat ${bestWon}.`;
+    this.subtitle.textContent = subtitle;
     this.list.replaceChildren(...HEAT_MODS.map((m) => this.makeRow(m.id)));
     this.refreshTotal();
     this.root.classList.add('is-visible');
