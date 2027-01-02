@@ -11,7 +11,7 @@
  */
 
 import { clamp } from '../utils/math';
-import { ISO_YAW } from '../utils/constants';
+import { ISO_YAW, TOUCH } from '../utils/constants';
 
 export interface InputIntent {
   /** Horizontal move axis: -1 = left, +1 = right, 0 = none (screen space). */
@@ -70,10 +70,30 @@ export function keyAxes(pressed: ReadonlySet<string>): MoveAxes {
  *  range (px). Up-screen drag (dy < 0) yields moveY < 0, matching the up keys
  *  — so touch and keyboard produce the SAME axes for the same direction. */
 export function dragAxes(dx: number, dy: number, range: number): MoveAxes {
+  // A thumb inside the dead zone is at rest: it neither walks nor aims.
+  if (Math.hypot(dx, dy) < TOUCH.deadZone) return { moveX: 0, moveY: 0 };
   return {
     moveX: clamp(dx / range, -1, 1),
     moveY: clamp(dy / range, -1, 1),
   };
+}
+
+/** The new middle of a stick whose thumb is at (x, y). While the thumb is at most
+ *  `range` from the middle (ox, oy) the middle stays; farther out it trails the
+ *  thumb, on the line between the two, exactly `range` away from it. Pure. */
+export function trailOrigin(
+  ox: number,
+  oy: number,
+  x: number,
+  y: number,
+  range: number,
+): { x: number; y: number } {
+  const dx = x - ox;
+  const dy = y - oy;
+  const len = Math.hypot(dx, dy);
+  if (len <= range) return { x: ox, y: oy };
+  const k = (len - range) / len;
+  return { x: ox + dx * k, y: oy + dy * k };
 }
 
 /**

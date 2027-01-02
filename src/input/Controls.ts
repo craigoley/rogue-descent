@@ -16,7 +16,7 @@
  * melee hold keeps swinging at the sword's cooldown rate.
  */
 
-import { createIntent, dragAxes, keyAxes, MOVE_KEYS, type InputIntent, type MoveAxes } from '../game/Input';
+import { createIntent, dragAxes, keyAxes, MOVE_KEYS, trailOrigin, type InputIntent, type MoveAxes } from '../game/Input';
 import { AIM, TOUCH } from '../utils/constants';
 import { aimHomeTop } from './aimHome';
 
@@ -456,14 +456,22 @@ export class Controls {
   private onTouchMove = (e: TouchEvent): void => {
     for (const t of e.changedTouches) {
       if (t.identifier === this.moveTouchId) {
-        const a = dragAxes(t.clientX - this.moveOX, t.clientY - this.moveOY, TOUCH.range);
+        const o = trailOrigin(this.moveOX, this.moveOY, t.clientX, t.clientY, TOUCH.range);
+        this.moveOX = o.x;
+        this.moveOY = o.y;
+        Controls.placeBase(this.moveBase, o.x, o.y);
+        const a = dragAxes(t.clientX - o.x, t.clientY - o.y, TOUCH.range);
         this.moveTouchAxes = a;
         this.intent.moveX = a.moveX;
         this.intent.moveY = a.moveY;
         Controls.moveThumbTo(this.moveThumb, this.moveOX, this.moveOY, a.moveX, a.moveY);
         e.preventDefault();
       } else if (t.identifier === this.aimTouchId) {
-        const a = dragAxes(t.clientX - this.aimOX, t.clientY - this.aimOY, TOUCH.range);
+        const o = trailOrigin(this.aimOX, this.aimOY, t.clientX, t.clientY, TOUCH.range);
+        this.aimOX = o.x;
+        this.aimOY = o.y;
+        Controls.placeBase(this.aimBase, o.x, o.y);
+        const a = dragAxes(t.clientX - o.x, t.clientY - o.y, TOUCH.range);
         // Only a DEFLECTED ring changes aim; resting at the origin keeps the last
         // direction. intent.aim is the RETAINED aim — it is not zeroed on release
         // (see onTouchEnd), so the thumb is free to tap MELEE/DASH without
@@ -533,6 +541,11 @@ export class Controls {
     thumb.style.left = `${x}px`;
     thumb.style.top = `${y}px`;
     thumb.classList.add('is-active');
+  }
+
+  private static placeBase(base: HTMLDivElement, x: number, y: number): void {
+    base.style.left = `${x}px`;
+    base.style.top = `${y}px`;
   }
 
   private static moveThumbTo(
