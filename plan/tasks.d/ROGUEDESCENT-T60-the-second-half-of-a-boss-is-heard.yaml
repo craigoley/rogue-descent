@@ -1,0 +1,65 @@
+- id: ROGUEDESCENT-T60
+  title: "The player hears when a boss enters the second half of the fight"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/audio/AudioManager.ts
+    - src/audio/__tests__/AudioManager.test.ts
+    - src/utils/constants.ts
+  design: |
+    From floor 3 on a boss fights harder below half of its health. From now on it roars when that begins. No rule of the fight changes.
+    1. In src/utils/constants.ts add one tune `bossAngry` to AUDIO.tunes, after `boss`. SfxTrigger and AudioEngine.play() take a new tune by its name, so
+       src/audio/AudioEngine.ts stays as it is. It is a relative of `boss`, the growl at the start of the fight: low, rough and with a low-pass, but rising at
+       the end, so that it means more and not the end. For example 73.4 Hz sawtooth, low-pass 700, notes at semitones 0, -2 and 5, all started within 0.25
+       seconds, decay about 0.4. Keep its gain at or below that of `boss` (0.26), and its pitch below that of the warning `slamSoon` (110 Hz), because the next
+       wind-up can begin in the same moment. Choose the final values by ear, together with `slamSoon`.
+    2. In src/audio/AudioManager.ts the boss in AudioView gets `outerPhase?: number`. The real GameState has it. It is optional, so the tests that are there
+       keep their boss as it is. Keep the last value in a number field that snapshot() fills, 0 when there is no boss.
+       In sync(), beside the two sounds of the shield and inside the block that `fire` guards, play `bossAngry` when the value goes from 1 to 2. From 0 to 2
+       is no roar. Make no object per frame. Add the edge to the list in the comment at the top of the file.
+    3. Add the new tests to AudioManager.test.ts. At least one goes through a real game: a boss of floor 3, its health set to the half, and steps of update()
+       with sync() after each. Do not test in which step the roar comes, because ROGUEDESCENT-T59 moves it to the end of a blow.
+    Change nothing in src/game/ or src/rendering/. Listen to it in a browser on a fight from floor 3 on, with and without the music.
+    INVARIANT warning-kept: a wind-up that begins in the same frame as the second half still has its own warning.
+    INVARIANT early-bosses-quiet: a boss of floor 1 or 2 never roars this way.
+    INVARIANT mute-stays: with the sound off there is no roar, and none is made up for later.
+  acceptance:
+    - claim: "A boss roars once when the second half of the fight begins."
+      proof: "unit test: ROGUEDESCENT-T60 the second half of a boss is heard once"
+    - claim: "The roar has a sound of its own, lower than the warning before a blow and not louder than the growl at the start of the fight."
+      proof: "unit test: ROGUEDESCENT-T60 the roar leaves the warning its place"
+    - claim: "invariant:warning-kept a wind-up that begins in the same frame is still warned of."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T60 a wind-up at the half keeps its warning"
+    - claim: "invariant:early-bosses-quiet a boss of floor 1 or 2 is brought down to its last health without a roar."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T60 the early bosses never roar"
+    - claim: "invariant:mute-stays with the sound off there is no roar, also not after it is turned on again."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T60 no roar while the sound is off"
+  rationale: |
+    Roadmap goal 6 (decided): it feels good to hit and to dodge. Each action has its own sound, sight and moment.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they bring the bar of THE HEADSMAN to the white line in its middle, and the boss roars. They know that they got it half-way, and
+    that it will now be faster. Today the bar and the body only turn a brighter red, while the player watches the floor and the swing.
+    The numbers: in the second half a wind-up takes 0.7 of its time, so a slam comes after 0.63 seconds instead of 0.9. Its blows reach 1.3 times as far, and
+    its weak side turns 1.6 times as fast (BOSS in src/utils/constants.ts). This happens in six of the eight fights of a run, from floor 3 on.
+    Found by reading the code, not by playing.
+    Settled by lookup: is it silent today? -> yes; AudioManager.ts reads blockedFlash and staggerTimer of the boss and nothing else, and the music knows only
+    that a boss fight is on (src/audio/Music.ts, src/audio/score.ts).
+    Settled by lookup: does the picture show it? -> yes; syncBoss() gives the body another glow and the HUD gives the bar another colour. Only the sound is missing.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T18 gave the wind-ups a sound and ROGUEDESCENT-T20 the shield. No task is about the half.
+    Settled by lookup: do earlier goals have work left? -> ROGUEDESCENT-T59 for goal 3, filed with this one. For goals 1, 2, 4 and 5 nothing was found in the start, the
+    controls, the room kinds and the storage that is worth a task.
+    Settled by lookup: does it change a fight or a seed? -> no; src/audio/ only reads the state.
+    Settled by lookup: which existing tests change? -> none; the new field is optional, and no test lists the tunes. New tests join AudioManager.test.ts.
+    Settled by lookup: does other open work touch these files? -> no; pull request 325 (ROGUEDESCENT-T57) changes HUD.ts and foeText.ts, and ROGUEDESCENT-T59 changes
+    Boss.ts and two test files. This task needs neither, so all can be built at the same time.
+    Why it is one task (Rule 19): a tune that nothing plays is of no use, and the manager cannot play it without its values. The risk is high for this span only.

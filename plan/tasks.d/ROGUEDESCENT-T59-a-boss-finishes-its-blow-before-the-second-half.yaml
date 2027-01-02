@@ -1,0 +1,76 @@
+- id: ROGUEDESCENT-T59
+  title: "A boss finishes its blow before the second half of the fight begins"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the rule and a test helper of the rendering layer that relies on it (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Boss.ts
+    - src/game/__tests__/boss-order.test.ts
+    - src/rendering/__tests__/dangerShape.test.ts
+  design: |
+    From floor 3 on a boss fights harder below half of its health: it winds up faster, reaches farther, and two bosses get another list of attacks. Today this
+    begins in the very step in which its health reaches the half, also in the middle of a wind-up. Then the blow that is already on its way changes. From now
+    on the blow ends as it began, and the second half begins right after it.
+    1. In updateBoss() in src/game/Boss.ts, the line that sets `boss.outerPhase = 2` gets one more condition: the boss is in 'chase' or in 'recover', so it is
+       neither in 'telegraph' nor in 'strike'. Keep the line where it is, before currentAttack() is read, so that a wind-up that starts in this step is already
+       one of the second half. Correct the comment there and the lines about the two phases in the head of the file.
+    2. Nothing else changes. bossBlowReach(), the mark on the floor, the colour of the boss and its bar all read outerPhase, and follow by themselves.
+    3. The helper windUpBoss() in src/rendering/__tests__/dangerShape.test.ts halves the health while the first wind-up already runs, and then waits for a first
+       wind-up of the second half. Let it put the boss back to the phase 'chase' when it halves the health. Every expected value in that file stays.
+    Add the new tests to src/game/__tests__/boss-order.test.ts and change none that is there. Its enterFight() opens a real boss room with the boss under test,
+    and the loop of its test "every boss can be beaten on an early floor" is the model for the scripted hero. Go through update(). Compare the mark with the
+    blow through bossBlowReach(). The task adds no new file and no new export.
+    Look at it in a browser with THE LAST KING or THE HEADSMAN at the half of its bar. A local build may start the run there; do not commit that change.
+    INVARIANT half-kept: a boss that is not in the middle of a blow begins its second half in the step in which its health reaches the half.
+    INVARIANT early-bosses-kept: the bosses of floors 1 and 2 have no second half.
+    INVARIANT still-winnable: every boss with a second half can be beaten with the sword alone and with the bow alone.
+  acceptance:
+    - claim: "When a boss drops to half of its health during a wind-up, the blow lands as far as its mark showed at the start, and a hero just outside is not hurt."
+      proof: "unit test: ROGUEDESCENT-T59 a blow on its way reaches no farther"
+    - claim: "The last king's slam stays a slam when its health reaches the half during the wind-up, and does no more damage than a slam."
+      proof: "unit test: ROGUEDESCENT-T59 a slam never turns into a cleave"
+    - claim: "A sword hit with KNOCKBACK that takes the last king below the half still stops the cleave it was winding up."
+      proof: "unit test: ROGUEDESCENT-T59 the sword still stops the cleave at the half"
+    - claim: "The second half begins as soon as that blow is over, and the next wind-up is the faster one."
+      proof: "unit test: ROGUEDESCENT-T59 the second half begins right after the blow"
+    - claim: "invariant:half-kept a boss that is walking or resting begins its second half at once."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T59 a boss between two blows changes at once"
+    - claim: "invariant:early-bosses-kept a boss on floor 1 or 2 never has a second half."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T59 the early bosses have no second half"
+    - claim: "invariant:still-winnable a scripted hero beats all four kinds of boss from floor 3 on, with either weapon."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T59 every boss with a second half can be beaten"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first, and the dash is a way out of each one.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they hit the boss while it winds up and stand one step outside the amber mark. Its bar passes the half, the blow lands, and they
+    are safe, because the mark told the truth. Today the mark jumps outward in that moment and the blow hits them, with as little as one frame to react.
+    The numbers: the slam grows from 4 to 5.2 tiles and the cleave from 5 to 6.5 (BOSS.phase2.reachMult is 1.3). THE LAST KING also changes its list from slam
+    and cleave to slam, helpers and cleave. So its third blow, a slam for 30 that reaches 4 tiles, becomes a cleave for 45 that reaches 6.5, after the short
+    wind-up of the slam. Its second blow, a cleave, becomes a call for helpers, which the sword cannot stop.
+    Each boss from floor 3 to floor 8 passes the half once, so this can happen six times in a run. A wind-up of 0.9 in a round of 1.9 seconds makes it about
+    every second time (ENEMY_TYPES.boss: 0.9, 0.2, 0.8).
+    Found by reading the code, not by playing.
+    Settled by lookup: does the blow really change on its way? -> yes; updateBoss() sets outerPhase before the switch on the phase, and SLAM.run(), CLEAVE.run()
+    and currentAttack() read it when the blow lands. Only the countdown keeps its old length (src/game/Boss.ts).
+    Settled by lookup: does the mark warn? -> only from that step on; dangerShape.ts asks bossBlowReach() every frame, so the mark grows with the blow.
+    Settled by lookup: was the immediate change decided? -> no; ROGUEDESCENT-T35 wanted mark and blow to agree, and ROGUEDESCENT-T44 dealt the order of the bosses. No
+    document says that a blow may change on its way.
+    Settled by lookup: does the boss get weaker? -> it keeps its first half for 1.5 seconds longer at most (the cleave, 1.3 and 0.2). It can be hurt as
+    before in that time. No number of the fight changes.
+    Settled by lookup: does a run stay winnable, and the same for its seed? -> yes; a blow only gets smaller, no random number is used, and a scripted hero
+    checks it on both weapons.
+    Settled by lookup: which existing tests change? -> only the helper in dangerShape.test.ts; boss-order.test.ts only gains tests. boss.test.ts halves the health of a boss in 'chase', and the
+    tests of the helpers and of the stopped cleave set the phase themselves or keep the health full.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show the first frame, and e2e/play/player.ts does not read the half.
+    Settled by lookup: is this already filed? -> no task in plan/tasks.d/ is about the moment at which the second half begins.
+    Settled by lookup: does open work touch these files? -> no; pull request 325 (ROGUEDESCENT-T57) changes HUD.ts and foeText.ts. ROGUEDESCENT-T60 shares no file with
+    this task, so both can be built at the same time.
