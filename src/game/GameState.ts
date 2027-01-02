@@ -50,7 +50,7 @@ import {
   updateEncounterResolve,
   type RoomEncounter,
 } from './Encounter';
-import { aimDirection, dashStrike, meleeAttack, swingDirection, type HitSource } from './Combat';
+import { dashStrike, meleeAttack, shotDirection, swingDirection, type HitSource } from './Combat';
 import { NO_HEAT, heatStatMults, type HeatConfig } from './Heat';
 import { createRng, type Rng } from '../utils/rng';
 import type { InputIntent } from './Input';
@@ -596,8 +596,10 @@ export function update(state: GameState, intent: InputIntent, dt: number): void 
   // RANGED level changes the COUNT; the FIRE-RATE track (meta PR2, unlockable) shortens
   // the interval (cooldownMult, ×1 at level 0 → base unchanged).
   if (intent.ranged && p.rangedCdTimer <= 0) {
-    const aim = aimDirection(p, intent, _aim);
+    const aim = shotDirection(state, intent, _aim);
     fireProjectile(state.projectiles, p.x, p.y, aim.x, aim.y, p.rangedLevel); // Phase 9: multishot by level
+    p.shotX = aim.x;
+    p.shotY = aim.y;
     p.rangedCdTimer = RANGED.cooldown * FIRE_RATE_LEVELS.cooldownMult[p.fireRateLevel];
   }
 

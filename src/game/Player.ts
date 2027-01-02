@@ -67,6 +67,9 @@ export interface PlayerState {
   riposteTimer: number;
   /** Ranged fire cooldown, seconds. */
   rangedCdTimer: number;
+  /** World direction resolved when the bow fired. */
+  shotX: number;
+  shotY: number;
   /** Hit-flash window, seconds. */
   hitFlashTimer: number;
   /** MELEE powerup LEVEL (0..3, within-run; Phase 9 escalating powerups). 0 = base
@@ -177,6 +180,8 @@ export function createPlayer(x: number, y: number): PlayerState {
     riposteSwing: false,
     riposteTimer: 0,
     rangedCdTimer: 0,
+    shotX: 0,
+    shotY: 0,
     hitFlashTimer: 0,
     dodgeFxTimer: 0,
     meleeLevel: 0,
