@@ -1,0 +1,74 @@
+- id: ROGUEDESCENT-T66
+  title: "Enemies no longer stand inside one another"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/game/Enemy.ts
+    - src/game/__tests__/enemy-swarmer.test.ts
+  design: |
+    Nothing keeps two enemies apart today, except beetles from beetles. Give every enemy a soft body: two that overlap slide apart while they walk and wind up.
+    All of it is in updateEnemies() in src/game/Enemy.ts, in the shared part after the switch over the kinds, where the speed is worked out.
+    1. Work out a push for enemy e. For every other active enemy o that is not the boss, `touch` is the sum of the two radii in ENEMY_TYPES. When their distance is below touch,
+       add the unit vector from o to e times (1 - distance / touch). When both stand on the same point, use the direction across the line to the hero, one way for the lower index in
+       the pool and the other way for the higher, so that the result is the same every time. Limit the length of the sum to 1.
+    2. Add the push times e.moveSpeed to the speed that the behaviour chose, before the factor for FREEZE. Then limit the sum to the larger of e.moveSpeed and the speed that the
+       behaviour chose, so that a push turns an enemy and never makes it faster. Knockback is added after that, as now. Walls and the edge of the room hold as now.
+    3. These are not pushed: the boss, any enemy in its strike, an ogre in its wind-up, because the floor already shows where it will land, and an enemy that is lit
+       by Short Fuse. The others still give way to them, except to the boss. A stunned enemy is pushed, because a stun stops its decisions and not its body.
+    4. Use the reused scratch and plain numbers: no allocation, no random number, and no new constant.
+    A ghoul that comes up behind another must still get to its blow. The push is weak at first and grows, so it slides past and ends beside the other one.
+    Do not make enemies wait for a free place.
+    In enemy-swarmer.test.ts the test 'a swarmer pair keeps more separation than a chaser pair (which converges)' expects that two ghouls come closer than they started. Turn that last
+    expectation round: they do not come closer. Keep the other two, and bring its title and comment up to date.
+    The new tests go in the same file, in a describe block of their own. Add no new file. Put a scripted hero there for the full room, like the one in heat.test.ts, with Heat off, on floor 1
+    and on floor 8, once with the sword alone and once with the bow alone. It may restore the hero's health, because the question is whether the room can end.
+    Run `npm run play` and look at the pictures of the fights.
+    INVARIANT lone-enemy-kept: an enemy with nobody near moves and attacks as before.
+    INVARIANT leap-kept: an ogre that winds up or leaps is not moved by others, so it lands where the floor shows it.
+    INVARIANT both-strike: two ghouls that come one behind the other both get to strike.
+    INVARIANT winnable: a full room can be cleared, and no enemy leaves it.
+  acceptance:
+    - claim: "Two ghouls that walk up from the same side stand beside each other when they strike, at least 0.6 tiles apart."
+      proof: "unit test: ROGUEDESCENT-T66 two ghouls from one side end up beside each other"
+    - claim: "Enemies that stand on the same point slide apart within half a second, in the same way every time."
+      proof: "unit test: ROGUEDESCENT-T66 enemies on one point slide apart"
+    - claim: "invariant:lone-enemy-kept a ghoul with nobody near stands still while it winds up, and a beetle creeps."
+      kind: guard
+      proof: "unit test: moves DURING its telegraph; the chaser stands still during its telegraph"
+    - claim: "invariant:leap-kept an ogre with others around it lands where its leap was marked."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T66 a crowd does not move an ogre that winds up"
+    - claim: "invariant:both-strike two ghouls in one line both get to strike."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T66 a ghoul behind another still gets to strike"
+    - claim: "invariant:winnable a full room on floor 1 and on floor 8 can be cleared with either weapon alone, and every enemy stays inside it."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T66 a full room can still be won"
+  rationale: |
+    Roadmap goal 3 (decided): death is permanent, and it is fair. Every attack that hurts shows itself first.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they back away from three ghouls and see three ghouls, each with its own raised arms. Today the three walk into one another and look like one, so the
+    player cannot count them, and the wind-up of one is hidden inside another.
+    Why they end up on one spot: a ghoul walks straight at the hero and stops 1.3 tiles away. Then it winds up, strikes and waits for 1.12 seconds together. The next one walks 3.7 tiles in
+    that time, so it comes from the same side and stops at the same distance. Two ghouls are 0.8 tiles wide together (ENEMY_TYPES in src/utils/constants.ts).
+    Found by reading the code, not by playing.
+    Settled by lookup: does anything keep enemies apart today? -> only beetles from other beetles, in updateSwarmer(). All others share the last part of updateEnemies(), which knows
+    walls and the edge of the room. enemy-swarmer.test.ts even measures that two ghouls "converge".
+    Settled by lookup: is that a ruling? -> no; the test uses ghouls only to show that beetles behave differently. No task and no line of the roadmap asks for it.
+    Settled by lookup: is this already filed? -> no task in plan/tasks.d/ is about enemies that overlap. ROGUEDESCENT-T41, T45 and T56 made the wind-up and the health of each enemy visible, which
+    helps only when they stand apart.
+    Settled by lookup: is there room for all of them around the hero? -> yes; the circle at 1.3 tiles is 8.2 tiles long, so ten ghouls fit, and the pool holds 8 enemies.
+    Settled by lookup: does a ghoul that is pushed still hit? -> yes; it strikes from 1.3 tiles and reaches 1.7. A push to the side by half its width leaves it at less than 1.6.
+    Settled by lookup: does it make a run less winnable? -> it should not. No number of an enemy changes, a hit still gives the hero 0.4 seconds without damage, and the sword covers 120 degrees up
+    to 2.1 tiles away. Enemies stand wider, so one swing may hit fewer of them. The test with the scripted hero checks that rooms end.
+    Settled by lookup: does a run stay the same for its seed? -> yes; positions decide the push, and no random stream is read. The places where enemies start do not overlap, so a room opens as before.
+    Settled by lookup: do the helpers of a boss still come in a line for PIERCE? -> yes; they start 0.9 tiles apart and touch at 0.6.
+    Settled by lookup: which existing tests change? -> one, as named in the design. The other tests that step more than one enemy put them farther apart than they touch.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show the first frame, and e2e/play/player.ts reads where each enemy is.
+    Settled by lookup: do earlier goals have work left? -> goal 2 has ROGUEDESCENT-T65, filed with this one. None was found for goal 1.
+    Settled by lookup: does other open work touch these files? -> no; pull request 334 (ROGUEDESCENT-T63) and ROGUEDESCENT-T65 change neither of them, so all can be built at the same time.

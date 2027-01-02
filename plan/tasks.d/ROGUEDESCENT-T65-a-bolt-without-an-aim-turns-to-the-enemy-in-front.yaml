@@ -1,0 +1,88 @@
+- id: ROGUEDESCENT-T65
+  title: "A bolt without an aim turns to the enemy in front"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Combat.ts
+    - src/game/GameState.ts
+    - src/game/Player.ts
+    - src/game/__tests__/aim-facing.test.ts
+    - src/rendering/figureMotion.ts
+    - src/rendering/__tests__/figureMotion.test.ts
+    - src/utils/constants.ts
+  design: |
+    With the keys alone there are eight directions to shoot in, and most enemies stand between two of them. From now on a bolt without an aim flies at the
+    enemy in front, when one stands close to the direction of the last step. The player still chooses where to shoot, by stepping that way.
+    A. The shot.
+    1. In src/utils/constants.ts add `boltTurn: Math.PI / 6` to AIM, with a comment: the most that a bolt without an aim turns from the last step. Eight directions
+       are 45 degrees apart, so every enemy lies within 22.5 degrees of one of them, and the rest is room for an enemy that moves.
+    2. In src/game/Combat.ts export `shotDirection(state, intent, out): Vec2`. It starts with aimDirection() and keeps that result when the player aims (intent.aimX or
+       aimY is not 0). Otherwise it looks at the active enemies whose angle from that direction is at most AIM.boltTurn and whose edge a bolt can reach in its life
+       (RANGED.speed times RANGED.lifetime). It takes the one with the smallest angle, and of two with the same angle the nearer one, and writes the unit
+       vector to it. With nobody there the result stays. Skip an enemy that stands exactly on the hero. Allocate nothing, and roll no dice.
+    3. In update() in src/game/GameState.ts the block for the bow calls shotDirection() in place of aimDirection(). The fan of RANGED stays centred on it.
+    4. PlayerState gets `shotX` and `shotY`, both 0 in createPlayer(). The same block stores the direction there. Do not touch facingX and facingY: the dash and the
+       sword still start from the last step.
+    B. The picture.
+    5. In heroFacing() in src/rendering/figureMotion.ts, without an aim: while the sword recovers it stays the direction of the swing, as now. Else, while rangedCdTimer is
+       above 0, it is the stored direction of the shot. Else it is the last step. EntityRenderer.ts already draws the hero with heroFacing() and needs no change.
+    Bring the comments on aimDirection() and at the top of aim-facing.test.ts up to date. The tests for the shot go in aim-facing.test.ts, through update(), and the
+    one for the picture in figureMotion.test.ts. Every test that is there stays as it is.
+    Try it by hand with the keys alone (no movement of the mouse after the page has loaded) and in touch emulation at 390 by 844 with a thumb that rests on AIM: shoot
+    a ghoul that walks up, and a cultist on floor 3. `npm run play` always aims, so it does not show this.
+    INVARIANT aimed-bolt-kept: a bolt with an aim goes exactly where the player aims, also when it hits nobody.
+    INVARIANT last-step-kept: an enemy behind the hero turns no bolt, and the dash follows the last step.
+    INVARIANT empty-room-kept: with no enemy in front, a bolt flies along the last step.
+  acceptance:
+    - claim: "A hero who stepped roughly toward an enemy and fires without an aim hits it, at any angle between two of the eight directions."
+      proof: "unit test: ROGUEDESCENT-T65 a bolt without an aim flies at the enemy in front"
+    - claim: "With several enemies in front, the bolt goes to the one closest to the direction of the last step."
+      proof: "unit test: ROGUEDESCENT-T65 the last step chooses between two enemies"
+    - claim: "While the hero fires without an aim, the figure is turned to where the bolts go, and after that to the last step again."
+      proof: "unit test: ROGUEDESCENT-T65 the hero looks where the bolt goes"
+    - claim: "invariant:aimed-bolt-kept a bolt with an aim is never turned."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T65 a bolt with an aim stays where the player aims"
+    - claim: "invariant:last-step-kept an enemy behind turns no bolt, and the dash goes where the hero stepped."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T55 the dash and the bow still follow the last step"
+    - claim: "invariant:empty-room-kept with no enemy in front the bolt follows the last step."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T26 the keys take the aim from a mouse that rests"
+  rationale: |
+    Roadmap goal 2 (decided): it plays on a phone as well as with a mouse and keys. Every control works by touch and by key. The page names the player as "someone with a phone
+    or a keyboard".
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on a laptop without a mouse they step toward a cultist, hold K, and the bolts hit it. Today most of them fly past, and they have to walk until the
+    enemy stands exactly in line. On a phone the same happens to a thumb that rests on AIM without a drag.
+    The numbers: a bolt hits when it passes within 0.58 tiles of a ghoul and 0.51 tiles of a cultist (RANGED.radius plus the radius of its kind). At 4 tiles a ghoul is
+    17 degrees wide for it, and the eight directions are 45 degrees apart, so about 63 of 100 places around the hero cannot be hit from where the hero stands. A cultist keeps
+    6 tiles away, where it is 10 degrees wide. There it is about 78 of 100.
+    Found by reading the code, not by playing.
+    Settled by lookup: does anything turn a bolt today? -> no; the block for the bow in src/game/GameState.ts uses aimDirection(), which falls back to the last step.
+    Settled by lookup: is this already filed or decided? -> no. ROGUEDESCENT-T26 settled that the keys take the aim from a mouse that rests, and not whether one can hit with them.
+    ROGUEDESCENT-T55 turned the sword and left the bow out, because "on a phone the bow only fires from the ring, which is an aim". That leaves the keys out, and a thumb that
+    rests on the ring gives no aim either: onTouchMove() in src/input/Controls.ts sets one only for a drag. T55 kept the bow on the last step for an enemy behind the hero, and
+    its test for that stays and passes.
+    Settled by lookup: why not turn to any enemy around the hero, as the sword does? -> a sword reaches 2 tiles, and a bow the whole room. Then K alone would hit everything
+    without a step, and the roadmap asks for a fight that is hard and fair.
+    Settled by lookup: can a wall stand between the hero and the enemy? -> not in a fight; a room is one open rectangle (carveRoom() in src/game/Dungeon.ts), the doors are shut,
+    and updateEnemies() keeps the enemies inside it.
+    Settled by lookup: does it make the player stronger, or a run less winnable? -> neither. Damage, speed and cooldown stay, a mouse can already do it, and it is the same in every
+    run. It only turns misses into hits, so no simulated run is needed.
+    Settled by lookup: does a run stay the same for its seed? -> yes; the turn is worked out from positions, and no random stream is read.
+    Settled by lookup: which existing tests change? -> none of their expected values. In combat.test.ts, burn.test.ts, freeze.test.ts and lifesteal.test.ts the shots without an aim
+    have their enemies straight ahead, in controls-hint.test.ts and meta-pr2.test.ts there is no enemy, and heat.test.ts and boss-order.test.ts aim.
+    Settled by lookup: do the stored pictures, the play script or a hint change? -> no; the pictures show the first frame, e2e/play/player.ts aims whenever it fires, and the hint
+    for the keys already says "WASD move and aim".
+    Settled by lookup: does goal 1 have work left? -> none found; ROGUEDESCENT-T1, T10 and T24 built it.
+    Settled by lookup: does other open work touch these files? -> pull request 334 (ROGUEDESCENT-T63) adds a function to GameState.ts and a number to constants.ts, both elsewhere in
+    the file. Neither needs the other. ROGUEDESCENT-T66 shares no file with this task.
+    Why it is one task (Rule 19): bolts that leave the hero at an angle while the figure looks elsewhere would mislead. The risk is high for this span only.
