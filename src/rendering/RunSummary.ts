@@ -16,11 +16,12 @@ import { heatTotal } from '../game/Heat';
 import { recordRunDepth } from '../state/Best';
 import { loadDayBest, recordDayResult } from '../state/DayBest';
 import { dayOf } from '../game/DayRun';
-import { applyRunResult, loadMeta, newlyUnlocked, saveMeta, UNLOCKS } from '../state/Meta';
+import { applyRunResult, loadMeta, newlyUnlocked, nextUnlock, saveMeta, UNLOCKS } from '../state/Meta';
 import { CSS_PALETTE, HEAT } from '../utils/constants';
 import { DAY_NAME, dayNote } from './dayText';
 import { deathText } from './foeText';
 import { DROP_COLOR, heldPowers, POWER_TEXT } from './powerText';
+import { unlockStatus } from './UnlocksOverlay';
 
 /** Seconds -> "m:ss". */
 function formatTime(totalSec: number): string {
@@ -32,6 +33,22 @@ function formatTime(totalSec: number): string {
  *  CATALOG (the single source of truth) so the toast + the Unlocks surface never drift. */
 const UNLOCK_LABELS: Record<string, string> = Object.fromEntries(UNLOCKS.map((u) => [u.id, u.label]));
 const labelFor = (id: string): string => UNLOCK_LABELS[id] ?? id.toUpperCase();
+/** What a gained unlock does — the first catalog row of the id (Fire Rate has two). */
+const describe = (id: string): string => UNLOCKS.find((u) => u.id === id)?.description ?? '';
+
+/** The two lines of the unlock block: the headline, and below it what it does or how the
+ *  next one opens. Both are empty once everything is open. PURE. */
+function unlockLines(gained: readonly string[], next: ReturnType<typeof nextUnlock>): { head: string; what: string } {
+  if (gained.length > 0) {
+    const head = `🔓 UNLOCKED: ${gained.map(labelFor).join(', ')}`;
+    if (gained.length === 1) return { head, what: describe(gained[0]) };
+    if (gained.length === 2) return { head, what: gained.map((id) => `${labelFor(id)} · ${describe(id)}`).join('\n') };
+    return { head, what: 'Settings › Unlocks says what each one does.' };
+  }
+  if (!next) return { head: '', what: '' };
+  const count = unlockStatus(next);
+  return { head: `NEXT UNLOCK: ${next.label}`, what: count ? `${next.hint} · ${count}` : next.hint };
+}
 
 export class RunSummary {
   private readonly root: HTMLDivElement;
@@ -44,6 +61,8 @@ export class RunSummary {
   private readonly powersEl: HTMLDivElement;
   /** Meta unlock line ("🔓 UNLOCKED: Freeze") — shown only when a run earns one. */
   private readonly unlockEl: HTMLDivElement;
+  /** Under the unlock line: what the new unlock does, or the deed for the next one. */
+  private readonly unlockWhatEl: HTMLDivElement;
   /** After a day's run: DAY_NAME and the day. Empty (no room) after a normal run. */
   private readonly dayEl: HTMLDivElement;
   /** The button of the dungeon of the day, and the note under its name. */
@@ -109,7 +128,8 @@ export class RunSummary {
     // Meta unlock line — empty (no visible space) unless this run earned an unlock.
     this.unlockEl = document.createElement('div');
     this.unlockEl.className = 'run-summary-best';
-    this.unlockEl.style.color = CSS_PALETTE.freeze;
+    this.unlockWhatEl = document.createElement('div');
+    this.unlockWhatEl.className = 'run-summary-unlock-what';
 
     const btn = document.createElement('button');
     btn.className = 'run-summary-restart';
@@ -144,7 +164,7 @@ export class RunSummary {
     buttons.className = 'run-summary-buttons';
     buttons.append(btn, dayBtn);
 
-    this.root.append(title, this.dayEl, this.causeEl, this.tipEl, stats, this.powersEl, this.bestEl, this.unlockEl, buttons);
+    this.root.append(title, this.dayEl, this.causeEl, this.tipEl, stats, this.powersEl, this.bestEl, this.unlockEl, this.unlockWhatEl, buttons);
     container.appendChild(this.root);
 
     window.addEventListener('keydown', this.onKey);
@@ -230,7 +250,13 @@ export class RunSummary {
       const bestHeatWon = after.bestHeatWon ?? 0;
       this.bestEl.textContent = bestHeatWon > 0 ? `BEST: WON AT HEAT ${bestHeatWon}` : `BEST: DEPTH ${best.depth}`;
       const gained = newlyUnlocked(before, after);
-      this.unlockEl.textContent = gained.length > 0 ? `🔓 UNLOCKED: ${gained.map(labelFor).join(', ')}` : '';
+      const { head, what } = unlockLines(gained, nextUnlock(after));
+      // A gained unlock glows in the Freeze blue; the next deed is quieter (the .is-next rule).
+      const isNext = gained.length === 0;
+      this.unlockEl.classList.toggle('is-next', isNext);
+      this.unlockEl.style.color = isNext ? '' : CSS_PALETTE.freeze;
+      this.unlockEl.textContent = head;
+      this.unlockWhatEl.textContent = what;
       this.root.classList.add('is-visible');
       this.shown = true;
     } else if (ended && this.shown) {

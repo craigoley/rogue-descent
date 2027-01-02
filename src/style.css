@@ -968,6 +968,7 @@ body {
 
 .run-summary-cause:empty,
 .run-summary-tip:empty,
+.run-summary-unlock-what:empty,
 .run-summary-powers:empty,
 .run-summary-best:empty {
   display: none;
@@ -979,6 +980,22 @@ body {
   letter-spacing: 0.14em;
   color: var(--stairs);
   text-shadow: 0 0 10px currentColor;
+}
+
+/* The next deed reads quieter than a new unlock: the colour of the other text, no glow. */
+.run-summary-best.is-next {
+  color: inherit;
+  text-shadow: none;
+  opacity: 0.85;
+}
+
+/* What the new unlock does, or the deed for the next one (lines joined by \n). */
+.run-summary-unlock-what {
+  max-width: 60ch;
+  font-size: 13px;
+  line-height: 1.4;
+  opacity: 0.8;
+  white-space: pre-line;
 }
 
 .run-summary-restart {
@@ -1635,6 +1652,10 @@ body {
   .run-summary-best {
     font-size: 14px;
   }
+  .run-summary-unlock-what {
+    font-size: 11px;
+    line-height: 1.3;
+  }
   .run-summary-restart {
     margin-top: 0;
   }
@@ -1666,5 +1687,12 @@ body {
   }
   .hud-pickup-what {
     margin-top: 0;
+  }
+}
+
+/* Too short for the line under the unlock: the line above it says enough. */
+@media (max-height: 360px) {
+  .run-summary-unlock-what {
+    display: none;
   }
 }
