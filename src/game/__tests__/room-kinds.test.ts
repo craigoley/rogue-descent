@@ -299,3 +299,100 @@ describe('room kinds — where the first enemies start', () => {
     expect(boss.phase).not.toBe('recover');
   });
 });
+
+describe('room kinds — leaving a fight is no kill', () => {
+  /** The hero steps out before the last door shuts: one door is open, the hero stands outside. */
+  function slipOut(s: GameState, room: number): void {
+    const door = s.rooms[room].doorCells[0];
+    s.room.solid[door.ty * s.room.tilesX + door.tx] = false;
+    s.player.x = s.player.prevX = s.spawn.x;
+    s.player.y = s.player.prevY = s.spawn.y;
+    update(s, createIntent(), SIM_DT);
+  }
+  /** The hero steps onto the body floor of the room again. */
+  function stepIn(s: GameState, room: number): void {
+    const r = s.rooms[room].rect;
+    for (let ty = r.y; ty < r.y + r.h && s.activeRoom < 0; ty++) {
+      for (let tx = r.x; tx < r.x + r.w && s.activeRoom < 0; tx++) {
+        if (s.room.corridor?.[ty * s.room.tilesX + tx]) continue;
+        s.player.x = s.player.prevX = tx + 0.5;
+        s.player.y = s.player.prevY = ty + 0.5;
+        update(s, createIntent(), SIM_DT);
+      }
+    }
+  }
+  const powers = (s: GameState) => s.pickups.filter((p) => p.active).length;
+  const drops = (s: GameState) => Object.values(s.dropCounts).reduce((a, b) => a + b, 0);
+
+  it('ROGUEDESCENT-T72 leaving a champion brings no power', () => {
+    const { s, room } = enter('champion', 1);
+    const [kills, active, dropped] = [s.run.kills, powers(s), drops(s)];
+    slipOut(s, room);
+    expect(s.rooms[room].phase).toBe('idle');
+    expect(live(s).length).toBe(0);
+    expect(s.run.kills).toBe(kills);
+    expect(powers(s)).toBe(active);
+    expect(drops(s)).toBe(dropped);
+    expect(s.pickups.some((p) => p.active && p.pairId >= 0)).toBe(false);
+    // The champion still waits.
+    expect(s.rooms[room].spawns.some((q) => q.champion)).toBe(true);
+  });
+
+  it('ROGUEDESCENT-T72 leaving the boss brings no power', () => {
+    const s = createGameState();
+    s.run.depth = 1;
+    regenerate(s, 777);
+    stepIn(s, s.bossRoom);
+    expect(s.activeRoom).toBe(s.bossRoom);
+    expect(live(s).some((e) => e.type === 'boss')).toBe(true);
+    const [kills, active, dropped, armed] = [s.run.kills, powers(s), drops(s), s.stairs.armed];
+    slipOut(s, s.bossRoom);
+    expect(s.rooms[s.bossRoom].phase).toBe('idle');
+    expect(s.run.kills).toBe(kills);
+    expect(powers(s)).toBe(active);
+    expect(drops(s)).toBe(dropped);
+    expect(s.pickups.some((p) => p.active && p.pairId >= 0)).toBe(false);
+    expect(s.bossDefeated).toBe(false);
+    expect(s.stairs.armed).toBe(armed);
+  });
+
+  it('ROGUEDESCENT-T72 going in and out adds no kill and no drop', () => {
+    const { s, room } = enter('champion', 1);
+    const [kills, active, dropped] = [s.run.kills, powers(s), drops(s)];
+    for (let k = 0; k < 20; k++) {
+      slipOut(s, room);
+      expect(s.activeRoom).toBe(-1);
+      stepIn(s, room);
+      expect(s.activeRoom).toBe(room);
+    }
+    expect(s.run.kills).toBe(kills);
+    expect(powers(s)).toBe(active);
+    expect(drops(s)).toBe(dropped);
+  });
+
+  it('ROGUEDESCENT-T72 a slain champion still counts and pays', () => {
+    const { s, room } = enter('champion', 1);
+    const kills = s.run.kills;
+    const champs = live(s).filter((e) => e.champion);
+    Object.assign(champs[0], { health: 0.01, burnTimer: 1, burnDps: 100 });
+    update(s, createIntent(), SIM_DT);
+    expect(s.run.kills).toBe(kills + 1);
+    const picks = s.pickups.filter((p) => p.active && p.pairId >= 0);
+    expect(picks.length).toBe(2);
+    expect(picks.every((p) => p.room === room)).toBe(true);
+  });
+
+  it('ROGUEDESCENT-T72 a room that was left can be entered again', () => {
+    const { s, room } = enter('champion', 1);
+    const before = live(s).length;
+    slipOut(s, room);
+    expect(s.activeRoom).toBe(-1);
+    const door = s.rooms[room].doorCells[0];
+    expect(s.room.solid[door.ty * s.room.tilesX + door.tx]).toBe(false);
+    stepIn(s, room);
+    expect(s.activeRoom).toBe(room);
+    expect(s.rooms[room].phase).toBe('active');
+    expect(live(s).length).toBe(before);
+    expect(live(s).some((e) => e.champion)).toBe(true);
+  });
+});

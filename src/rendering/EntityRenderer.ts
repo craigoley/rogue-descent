@@ -41,6 +41,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameState } from '../game/GameState';
+import { roomGivenUp } from '../game/Encounter';
 import type { BossGimmick } from '../game/Boss';
 import { guards, type Enemy } from '../game/Enemy';
 import { altarDeal, type AltarDeal } from '../game/Altar';
@@ -596,6 +597,9 @@ export class EntityRenderer {
    *  dead figure scale-overshoots-then-vanishes before it's hidden. Render-only. */
   private readonly enemyPrevActive: boolean[] = [];
   private readonly enemyDyingTimer: number[] = [];
+  /** The room that was active at the end of the last syncEnemies() (-1 = none), so the
+   *  next frame can tell a fight given up from a fight won (roomGivenUp). */
+  private lastActiveRoom = -1;
   /** Spawn SCALE-IN (juice, B): per enemy-slot, frame-diff active→true sets this to
    *  SPAWN.scaleInDuration; it counts down so the figure scales 0→full (ease-out).
    *  Multiplied on top of the slot's base render scale. Render-only; reduce-motion
@@ -1468,13 +1472,17 @@ export class EntityRenderer {
     // (the wildfire kill), used to place the one-shot label. -1 = none captured.
     let wfX = NaN;
     let wfY = NaN;
+    // Enemies of a room the hero just left were sent away, not slain: they vanish at once
+    // and do not fall over. After a restart an old room number meeting the rooms of the
+    // new floor gives the same answer, which is right too. Asked once, before the loop.
+    const gaveUp = roomGivenUp(this.lastActiveRoom, state);
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       // Death-POP trigger (frame-diff active→false). The boss is excluded (its
       // death is juiced separately); reduce-motion skips the pop (motion) — the
       // colored burst (information) still fires from the sim regardless.
       const justDied = this.enemyPrevActive[i] && !e.active;
-      if (justDied && e.type !== 'boss' && !this.reduceMotion) {
+      if (justDied && e.type !== 'boss' && !this.reduceMotion && !gaveUp) {
         this.enemyDyingTimer[i] = KILL.popDuration;
       }
       // WILDFIRE cue (A): a chain-SPREAD enemy (ignitedByChain) dying this frame IS the
@@ -1617,6 +1625,7 @@ export class EntityRenderer {
       this.wildfireCued = true;
     }
     this.prevWildfireKills = wk;
+    this.lastActiveRoom = state.activeRoom;
     this.syncWildfireLabel(frameDt);
   }
 

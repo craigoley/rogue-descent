@@ -32,6 +32,7 @@
  */
 
 import type { SfxSink, TuneName } from './AudioEngine';
+import { roomGivenUp } from '../game/Encounter';
 
 const WIND_UP_TUNES = new Map<string, TuneName>([
   ['boss', 'slamSoon'],
@@ -128,11 +129,13 @@ export class AudioManager {
       for (let i = 0; i < game.projectiles.length; i++) {
         if (!this.prevProjActive[i] && game.projectiles[i].active) this.sink.play('shoot');
       }
+      // Enemies of a room the hero walked away from were sent away, not slain: no death.
+      const gaveUp = roomGivenUp(this.prevRoom, game);
       // Enemy contact and wind-up warnings.
       for (let i = 0; i < game.enemies.length; i++) {
         const e = game.enemies[i];
         if (rose(this.prevEnemyFlash[i] ?? 0, e.flashTimer)) this.sink.play('hit');
-        if (this.prevEnemyActive[i] && !e.active) this.sink.play('death');
+        if (this.prevEnemyActive[i] && !e.active && !gaveUp) this.sink.play('death');
         // Each stopped bolt counts, even one that only refreshes a running blockTimer.
         if ((e.blocks ?? 0) > (this.prevEnemyBlocks[i] ?? 0) || (e.blockTimer ?? 0) > (this.prevEnemyBlock[i] ?? 0)) {
           this.sink.play('blocked');
