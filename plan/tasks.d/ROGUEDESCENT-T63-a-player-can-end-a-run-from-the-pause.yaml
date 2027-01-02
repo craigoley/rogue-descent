@@ -1,0 +1,97 @@
+- id: ROGUEDESCENT-T63
+  title: "A player can end a run from the pause and start another"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/game/GameState.ts
+    - src/game/__tests__/permadeath.test.ts
+    - src/rendering/EndRunRow.ts
+    - src/rendering/__tests__/endRunRow.test.ts
+    - src/rendering/RunSummary.ts
+    - src/rendering/__tests__/runSummary.test.ts
+    - src/state/__tests__/keptFloor.test.ts
+    - src/main.ts
+    - src/style.css
+    - src/utils/constants.ts
+  design: |
+    The pause gets one more row, 'End this run'. It leads to the end screen, which has RESTART and the dungeon of the day.
+    1. In src/game/GameState.ts export `endRun(state: GameState): void`. It does nothing when the hero is dead or the run is over or won. Otherwise it sets
+       player.alive to false, run.lastHitBy to null and runOver to true. There is no death pause and no particle. Everything that follows a lost run today then
+       follows by itself: the sound, the end screen, the unlocks, the best floor, the result of the day, and the removal of both records of an unfinished run.
+    2. New file src/rendering/EndRunRow.ts.
+       `canEndRun(state)` is true while the hero lives, the run is neither over nor won, and the run has a kill or is on floor 2 or deeper. Before that there is
+       nothing to leave behind, and the stored pictures of the settings stay as they are.
+       The class EndRunRow makes a button with the class hud-settings-row, puts it at the end of the panel it is given, and takes the callback onEnd.
+       `show(on: boolean)` shows or hides it (style.display) and puts it back to its first state: text 'End this run', no class is-armed.
+       A press goes through onPress() from src/input/menuKeys.ts. The first one changes the text to 'Sure? Press again' and adds is-armed. A second one calls onEnd, but only
+       when HUD_UI.endRunSettleMs (400, new in constants.ts) has passed since the first, so that a double tap ends nothing. An earlier one is ignored.
+       Holding Enter must not confirm either: on keydown with `repeat`, call preventDefault(), which stops the click that the browser would send.
+    3. In src/main.ts make the row after the row for the unlocks. Its callback calls closeSettings() and then `endRun(game);`, with these words, because a proof looks
+       for them. openSettings() calls `endRunRow.show(canEndRun(game))`. The arrow keys walk over the rows that are shown, so a hidden row never gets the focus.
+       The run stands still while the settings are open, so the answer cannot change under the player.
+    4. In src/rendering/RunSummary.ts a repeated Enter (`e.repeat`) no longer restarts. Otherwise the Enter that confirms, held a moment too long, skips the end screen.
+    5. In src/style.css `.hud-settings-row.is-armed` takes the colour var(--accent). With five rows the panel is 198 px high and starts at 172 px, which is too low for a phone on its
+       side. In the media query for that shape (max-width 960px and max-height 500px), write a rule for .hud-settings-panel after its normal one: top at
+       calc(var(--safe-top) + var(--hud-band-top)) and `right: calc(var(--safe-right) + 146px);`, which is beside the map: 10 px, the map of 128 px, and a gap of 8 px.
+    The end screen names no killer then, and the line stays empty as it does after a win. Add no second question and no button to the end screen.
+    Put the tests in the files listed, with the stand-ins that are there. Look at it in a browser at 390 by 844, 844 by 390, 667 by 340 and 1280 by 720: every row in view, by touch, by
+    mouse and by keys. End a run on floor 1 after a kill and one on floor 2, restart, and reload the page: no card YOUR LAST RUN may open.
+    INVARIANT death-kept: a death still has its pause before the end screen, on the same floor.
+    INVARIANT first-pause-kept: in a run without a kill, the settings have the same rows as before.
+    INVARIANT enter-kept: one press of Enter on the end screen still restarts.
+  acceptance:
+    - claim: "Ending a run stops it at once as lost, with no killer, and does nothing to a run that was already won or lost."
+      proof: "unit test: ROGUEDESCENT-T63 the player can end a run"
+    - claim: "After the first kill, and on every deeper floor, the pause offers to end the run."
+      proof: "unit test: ROGUEDESCENT-T63 the pause offers to end a run that is under way"
+    - claim: "The run ends on a second press only. A double tap or a held Enter does not end it, and opening the pause anew asks from the start."
+      proof: "unit test: ROGUEDESCENT-T63 one press or a double tap ends nothing"
+    - claim: "The end screen of such a run names no killer, lists the powers, and counts the floor and the unlocks."
+      proof: "unit test: ROGUEDESCENT-T63 an ended run counts like any other"
+    - claim: "A run that the player ended on floor 2 or deeper cannot go on at the next visit."
+      proof: "unit test: ROGUEDESCENT-T63 an ended run cannot go on"
+    - claim: "Holding Enter does not skip the end screen."
+      proof: "unit test: ROGUEDESCENT-T63 a held Enter does not restart"
+    - claim: "The row is connected to the running game."
+      proof: "grep: endRun(game); in src/main.ts"
+    - claim: "On a phone on its side the settings open beside the map, where five rows fit."
+      proof: "grep: right: calc(var(--safe-right) + 146px) in src/style.css"
+    - claim: "invariant:death-kept a death still has its pause before the run is over."
+      kind: guard
+      proof: "unit test: after the death pause the run is over and the floor is NOT reloaded"
+    - claim: "invariant:first-pause-kept without a kill on floor 1 the settings show no such row."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T63 a run without a kill has nothing to end"
+    - claim: "invariant:enter-kept one press of Enter on the end screen restarts."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T34 restart still starts a normal run"
+  rationale: |
+    Roadmap goal 4 (decided): every run takes another shape. The page also says who the player is: someone with five minutes, who wants the next run to go differently.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: on floor 3 they see that this run is not the one they want, or they would rather play the dungeon of the day. They open the pause, press 'End this
+    run' twice, and see the end screen with RESTART and DUNGEON OF THE DAY. Today no button does this. They have to let enemies kill them, or load the page again and press NEW RUN, and
+    the game on the home screen of a phone has no button to load again.
+    Found by reading the code, not by playing. The heights are sums over src/style.css.
+    Settled by lookup: is there any way out of a run today? -> only death, the win, or a new visit. startNewRun() is reached in src/main.ts from the end screen, from the cards
+    before a run and at the start of the page. The settings hold sound, music, motion and unlocks.
+    Settled by lookup: is this already filed or decided? -> no task in plan/tasks.d/ and no line of the roadmap is about leaving a run. ROGUEDESCENT-T58 made it matter more: closing
+    the page used to end a run, and now the run is kept.
+    Settled by lookup: why does it lead to the end screen and not straight to a new run? -> that screen already counts the run, shows the powers and holds both ways on. A second
+    path would have to repeat all of it.
+    Settled by lookup: does it reward grinding or make the player stronger? -> no; the run counts exactly like one that was lost at the same point.
+    Settled by lookup: does death stay permanent? -> yes; nothing is given back. createFloorKeeper() and createRunKeeper() in src/state/ remove their records when runOver is true.
+    Settled by lookup: do the stored pictures change? -> no; tests/e2e/hud-baselines.spec.ts opens the settings at the start of a run, without a kill, in windows at least 780 px high.
+    Settled by lookup: do other browser tests or the play script change? -> no; keyboard-smoke.spec.ts and validation.spec.ts open the settings in runs without a kill, and ArrowUp there
+    must still reach 'Unlocks…', which it does while the row is hidden. The script finds that row by its words.
+    Settled by lookup: which existing tests change? -> none; the listed ones only gain tests. The stand-in for Enter in runSummary.test.ts has no `repeat`, so it still restarts.
+    Settled by lookup: do earlier goals have work left? -> goal 2 has ROGUEDESCENT-T61, open as pull request 331, and goal 3 has ROGUEDESCENT-T64, filed with this one.
+    Settled by lookup: does other open work touch these files? -> pull request 331 changes src/style.css, but no rule for the settings. This task does not need it. ROGUEDESCENT-T64
+    shares no file with this one, so both can be built at the same time.
+    Why it is one task (Rule 19): the rule, the row and its place on a low screen are of no use alone. The risk is high for this span only.
