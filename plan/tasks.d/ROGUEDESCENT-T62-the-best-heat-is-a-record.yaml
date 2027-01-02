@@ -1,0 +1,89 @@
+- id: ROGUEDESCENT-T62
+  title: "The end screen names the Heat of the run and the best Heat won"
+  repo: rogue-descent
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/state/Meta.ts
+    - src/state/__tests__/Meta.test.ts
+    - src/rendering/RunSummary.ts
+    - src/rendering/HeatCard.ts
+    - src/rendering/__tests__/runSummary.test.ts
+    - src/main.ts
+  design: |
+    A player who has won may make the next run harder with Heat. Nothing after that run says at which Heat it was played, and the record stays BEST: DEPTH 8 for ever.
+    From now on the end screen and the card SET YOUR HEAT name it.
+    1. In src/state/Meta.ts MetaState gets `bestHeatWon?: number`, the highest Heat of a run that was won. It is absent until the first win from now on. applyRunResult() sets
+       it to the greater of the old value and outcome.heat when outcome.won is true, and otherwise hands the old one on. loadMeta() takes a whole number of 0 or more and
+       drops anything else. Leave stats.highestHeatWin as it is: it counts a run that only reached floor 8, and opens Fire Rate.
+    2. In src/rendering/RunSummary.ts the value beside DEPTH becomes '5 · HEAT 3' when heatTotal(state.config.heat) is above 0, and stays '5' otherwise. No row is added, so
+       that the screen still fits on a phone on its side.
+    3. The line with the record becomes 'BEST: WON AT HEAT 4' once bestHeatWon is above 0, and stays 'BEST: DEPTH 8' otherwise. Write it after applyRunResult(), so that a
+       win counts at once. recordRunDepth() is still called for every run.
+    4. In src/rendering/HeatCard.ts offer() gets a third parameter `bestWon?: number` and writes the text under the title anew each time. The first two sentences stay. The
+       sentence about Fire Rate stays while bestWon is absent or below HEAT.fireRateRewardHeat, and goes after that. With bestWon above 0 the text ends with
+       'Your best win: Heat 4.'
+    5. In src/main.ts beginRun() hands over `loadMeta().bestHeatWon`, with these words, because a proof looks for them.
+    No rule of a fight changes. Tests go in Meta.test.ts and runSummary.test.ts, with the stand-ins that are there. Look at the end screen at 360 by 640, 844 by 390 and 1280 by
+    720, after a win at Heat 17, which is the highest.
+    INVARIANT no-heat-kept: a run without Heat, by a player who never won with Heat, ends with the same words as before.
+    INVARIANT reward-kept: reaching floor 8 at Heat 2 still opens Fire Rate, won or not.
+    INVARIANT old-save-kept: an older save loads as before and loses nothing.
+  acceptance:
+    - claim: "The highest Heat of a run that was won is kept, also for the next visit, and a later win at less Heat does not lower it."
+      proof: "unit test: ROGUEDESCENT-T62 the highest heat of a win is kept"
+    - claim: "The end screen names the Heat of the run, after a death and after a win."
+      proof: "unit test: ROGUEDESCENT-T62 the end screen names the heat of the run"
+    - claim: "After a win with Heat the record on the end screen is that Heat, and it is there after the next death too."
+      proof: "unit test: ROGUEDESCENT-T62 the record is the best heat won"
+    - claim: "The card SET YOUR HEAT names the best win, and speaks of Fire Rate only until a win at Heat 2 or more."
+      proof: "unit test: ROGUEDESCENT-T62 the heat card names the best win"
+    - claim: "The running game gives the card the best win."
+      proof: "grep: loadMeta().bestHeatWon in src/main.ts"
+    - claim: "A death on floor 8 is no win and sets no such record."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T62 a death on the last floor is no win"
+    - claim: "A damaged value in the save gives no record and throws nothing."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T62 a damaged record is dropped"
+    - claim: "invariant:no-heat-kept without Heat the end screen has the same words as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T62 a run without heat ends as before"
+    - claim: "invariant:reward-kept the way to Fire Rate through Heat stays."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T36 the way through heat still opens fire rate"
+    - claim: "invariant:old-save-kept an older save loads as before."
+      kind: guard
+      proof: "unit test: ROGUEDESCENT-T36 an older save loses nothing"
+  rationale: |
+    Roadmap goal 9 (proposed): the end says what happened. It also serves goal 13 (proposed), a harder run plays differently, and goal 5 (decided), what was earned is never lost.
+    https://github.com/craigoley/rogue-descent/blob/HEAD/plan/roadmap.md
+    What the player notices: they beat THE LAST KING at Heat 4. The end screen says DEPTH 8 · HEAT 4 and BEST: WON AT HEAT 4, and the next time the card for Heat says "Your
+    best win: Heat 4." So there is something left to beat. Today the same win reads DEPTH 8 and BEST: DEPTH 8, word for word like one without Heat.
+    The numbers: the six options add up to 17 Heat (HEAT and HEAT_MODS), and floor 8 is the last one. So after the first win the record on the end screen can never change again.
+    Found by reading the code, not by playing. The play script never plays with Heat.
+    Settled by lookup: is the Heat of a win shown anywhere? -> no; RunSummary.ts only hands it to applyRunResult(), and the list of unlocks stops counting at 2
+    (unlockProgress() in src/state/Meta.ts).
+    Settled by lookup: why not show stats.highestHeatWin? -> KeptRun.ts and RunSummary.ts set it when floor 8 is reached, also by a run that dies there. ROGUEDESCENT-T36 kept
+    that rule on purpose. "Won at" would be untrue, so a win gets a value of its own. An older win with Heat is not known and shows from the next one on.
+    Settled by lookup: does the card still promise Fire Rate to players who have it? -> yes, the text is fixed in the constructor of HeatCard.ts. It changes here because the same line
+    is written anew.
+    Settled by lookup: does it make the player stronger or reward grinding? -> no; it is a record to read, and no run adds to it but a better one.
+    Settled by lookup: can a dungeon of the day set it? -> no; it is always played without Heat (startDayRun() in src/game/DayRun.ts).
+    Settled by lookup: do earlier goals have work left? -> ROGUEDESCENT-T61 for goal 2, filed with this one, and ROGUEDESCENT-T60 for goal 6, which is being built. In goals 1, 3 and 4 nothing
+    was found in the start, the attacks and the rooms that is worth a task.
+    Settled by lookup: which existing tests change? -> none; the new field is optional and absent without a win, and toEqual() ignores an absent field. No test reads the text under
+    SET YOUR HEAT. Meta.test.ts and runSummary.test.ts only gain tests.
+    Settled by lookup: do the stored pictures or the play script change? -> no; the pictures show the opening screen and the settings, and the script only copies the words of
+    the end screen into its report.
+    Settled by lookup: is this already filed or decided? -> no; ROGUEDESCENT-T27 added the cause and the powers to the end screen, W1-T20509 added two options, and no task names
+    a record for Heat.
+    Settled by lookup: does other open work touch these files? -> no; pull request 328 (ROGUEDESCENT-T60) changes AudioManager.ts, its test and constants.ts. ROGUEDESCENT-T61
+    changes the style sheet and a browser test. All can be built at the same time.
+    Why it is one task (Rule 19): a record that nothing shows is of no use, and neither screen can show it before it is kept. The risk is high for this span only.
