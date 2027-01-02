@@ -263,6 +263,54 @@ export function roomEnemyCount(pool: Enemy[], roomIndex: number): number {
  *  dispatch allocates nothing per enemy per frame. */
 const _vel = { x: 0, y: 0 };
 
+/** Reused scratch for the soft-body push (see pushApart). */
+const _push = { x: 0, y: 0 };
+
+/** SOFT BODIES: the push on enemy `e` (pool index `index`) from every other live enemy
+ *  it overlaps, as a vector of length 0..1 in `_push`. Each neighbour (not the boss)
+ *  adds the unit vector from it to `e`, weak at first and growing as they sink in.
+ *  Two on ONE point have no such direction: they part across the line to the hero, the
+ *  lower pool index one way and the higher the other, so it is the same every time. */
+function pushApart(e: Enemy, index: number, enemies: Enemy[], dx: number, dy: number, d: number): void {
+  _push.x = 0;
+  _push.y = 0;
+  const radius = ENEMY_TYPES[e.type].radius;
+  for (let j = 0; j < enemies.length; j++) {
+    const o = enemies[j];
+    if (o === e || !o.active || o.type === 'boss') continue;
+    const touch = radius + ENEMY_TYPES[o.type].radius;
+    const ox = e.x - o.x;
+    const oy = e.y - o.y;
+    const od = Math.hypot(ox, oy);
+    if (od >= touch) continue;
+    const w = 1 - od / touch;
+    if (od > 0) {
+      _push.x += (ox / od) * w;
+      _push.y += (oy / od) * w;
+    } else {
+      const side = index < j ? 1 : -1;
+      if (d > 0) {
+        _push.x -= (dy / d) * side;
+        _push.y += (dx / d) * side;
+      } else {
+        _push.y += side;
+      }
+    }
+  }
+  const len = Math.hypot(_push.x, _push.y);
+  if (len > 1) {
+    _push.x /= len;
+    _push.y /= len;
+  }
+}
+
+/** Whether `e` is pushed by others this step: not the boss, not in its strike, not an
+ *  ogre winding up (the floor shows where it lands), not lit by Short Fuse. */
+function canBePushed(e: Enemy): boolean {
+  if (e.type === 'boss' || e.phase === 'strike' || e.fuse > 0) return false;
+  return !(e.type === 'bruiser' && e.phase === 'telegraph');
+}
+
 /** Boss-add AI (Phase 8, gimmick #2): a weak summoned minion that marches STRAIGHT
  *  at the player and melees — chase -> telegraph -> strike -> recover, same shape
  *  as the chaser but reading its OWN (weak) ENEMY_TYPES.bossadd timings. No kiting,
@@ -563,7 +611,8 @@ export function updateEnemies(state: GameState, dt: number): void {
   const kbDecay = Math.pow(ENEMY_COMMON.knockbackDecay, dt);
   const heat = state.config.heat;
 
-  for (const e of enemies) {
+  for (let index = 0; index < enemies.length; index++) {
+    const e = enemies[index];
     if (!e.active) continue;
     e.prevX = e.x;
     e.prevY = e.y;
@@ -609,6 +658,11 @@ export function updateEnemies(state: GameState, dt: number): void {
     const dy = player.y - e.y;
     const d = Math.hypot(dx, dy);
 
+    // Judged BEFORE the behaviour runs as well as after: an ogre's last leap step flips
+    // its phase to recover, and its wind-up's last step flips it to the strike, and neither
+    // step may be pushed.
+    const pushable = canBePushed(e);
+
     // STUN (Phase 9 PR2): a stunned enemy FREEZES its AI — skip the per-type
     // behaviour and hold its phase/timer — but the integrate tail below still
     // runs, so knockback keeps shoving it (stun freezes decisions, not physics).
@@ -640,6 +694,24 @@ export function updateEnemies(state: GameState, dt: number): void {
           break;
         default:
           updateChaser(e, state, dt, dx, dy, d);
+      }
+    }
+
+    // SOFT BODIES: overlapping enemies slide apart while they walk and wind up. The push
+    // turns the chosen velocity and never speeds it up past the larger of the enemy's own
+    // speed and what it chose. It goes in BEFORE the FREEZE factor; knockback comes after.
+    if (pushable && canBePushed(e)) {
+      pushApart(e, index, enemies, dx, dy, d);
+      if (_push.x !== 0 || _push.y !== 0) {
+        const chosen = Math.hypot(_vel.x, _vel.y);
+        _vel.x += _push.x * e.moveSpeed;
+        _vel.y += _push.y * e.moveSpeed;
+        const cap = Math.max(e.moveSpeed, chosen);
+        const sum = Math.hypot(_vel.x, _vel.y);
+        if (sum > cap) {
+          _vel.x *= cap / sum;
+          _vel.y *= cap / sum;
+        }
       }
     }
 
